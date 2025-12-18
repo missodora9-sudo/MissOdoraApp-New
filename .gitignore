@@ -30,8 +30,9 @@ yarn-error.*
 
 # local env files
 .env*.local
-
-# typescript
-*.tsbuildinfo
-".env" 
-".env" 
+.env
+MissOdora.apk
+local.properties
+*.apk
+Task
+node

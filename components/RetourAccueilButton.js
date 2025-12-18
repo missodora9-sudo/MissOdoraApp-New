@@ -1,28 +1,29 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { TouchableOpacity, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 export default function RetourAccueilButton() {
   const navigation = useNavigation();
 
+  const handlePress = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('Accueil'); // fallback
+    }
+  };
+
   return (
-    <TouchableOpacity style={styles.bouton} onPress={() => navigation.navigate('Accueil')}>
-      <Text style={styles.texte}>← Accueil</Text>
+    <TouchableOpacity style={styles.button} onPress={handlePress}>
+      <Ionicons name="arrow-back" size={24} color="#4c669f" />
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  bouton: {
+  button: {
     marginLeft: 10,
-    backgroundColor: '#4c669f',
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  texte: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 14,
+    padding: 6,
   },
 });

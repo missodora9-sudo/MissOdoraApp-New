@@ -1,53 +1,116 @@
-import React from 'react';
-import { View, Text, FlatList, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, FlatList, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
+import { useCommandes } from '../context/CommandesContext';
 
 export default function DetailCommandeScreen({ route }) {
   const { commande } = route.params;
   const navigation = useNavigation();
   const { user } = useAuth();
+  const { 
+    supprimerProduitDeCommande, 
+    rechargerCommandes,
+    getNomAffichageArticle 
+  } = useCommandes();
 
-  // 🔹 Fusionner les articles identiques
-  const articlesFusionnes = () => {
+  // Local state pour la commande (articles + totaux)
+  const [commandeLocale, setCommandeLocale] = useState({ ...commande, articles: [...commande.articles] });
+  
+  // Vérifie si la commande est en attente
+  const isEnAttente = commande.statut === 'en_attente' || commande.statut === 'En attente de paiement';
+
+  // Fonction pour obtenir le nom complet avec contenance
+  const getNomAvecContenance = (article) => {
+    if (getNomAffichageArticle) return getNomAffichageArticle(article);
+    if (article.nomComplet) return article.nomComplet;
+    if (article.contenance) return `${article.nom} - ${article.contenance}`;
+    return article.nom || article.name || "Produit sans nom";
+  };
+
+  // Fusion des articles identiques
+  const articlesFusionnes = (articles) => {
     const map = {};
-    commande.articles.forEach(item => {
-      if (map[item.id]) {
-        map[item.id].quantite += item.quantite;
+    articles.forEach((item, index) => {
+      const key = `${item.id}_${item.contenance || 'standard'}_${item.cartItemId || index}`;
+      if (map[key]) {
+        map[key].quantite += item.quantite || item.quantity || 1;
       } else {
-        map[item.id] = { ...item };
+        map[key] = { 
+          ...item,
+          quantite: item.quantite || item.quantity || 1,
+          nomAffichage: getNomAvecContenance(item),
+          uniqueKey: key
+        };
       }
     });
     return Object.values(map);
   };
 
-  const articles = articlesFusionnes();
+  const articles = articlesFusionnes(commandeLocale.articles);
 
-  // Fonction pour obtenir l'adresse de livraison
-  const getAdresseLivraison = () => {
-    if (commande.statut === 'En attente de paiement') {
-      if (user) {
-        if (user.adresse && typeof user.adresse === 'object') return user.adresse;
-        if (user.adresseLivraison) return user.adresseLivraison;
-        if (user.address) return user.address;
-        if (user.rue || user.ville || user.codePostal) {
-          return {
-            adresse: user.rue || '',
-            ville: user.ville || '',
-            codePostal: user.codePostal || ''
-          };
-        }
-      }
-      if (commande.adresseLivraison) return commande.adresseLivraison;
-    } else {
-      if (commande.adresseLivraison) return commande.adresseLivraison;
-      if (user?.adresse) return user.adresse;
+  // Fonction pour récupérer l'ID unique de l'article
+  const getArticleId = (article) => article.cartItemId || article.id || article.productId || article._id;
+
+  // Calcul des totaux dynamiques
+  const calculerTotaux = (cmd) => {
+    const sousTotalHT = cmd.articles.reduce((acc, a) => {
+      const prix = a.prix || a.price || 0;
+      const quantite = a.quantite || a.quantity || 1;
+      return acc + prix * quantite;
+    }, 0);
+
+    const tva = sousTotalHT * 0.2;
+    const pourcentageReduction = cmd.reductionAppliquee || 0;
+    let reduction = cmd.montantReduction;
+    if (reduction === undefined || reduction === null) {
+      const totalTTCInitial = sousTotalHT + tva;
+      reduction = totalTTCInitial * (pourcentageReduction / 100);
     }
-    return { adresse: 'Adresse non renseignée', ville: '', codePostal: '' };
+
+    const totalTTC = sousTotalHT + tva - reduction;
+
+    return { sousTotalHT, tva, reduction, pourcentageReduction, totalTTC };
   };
 
-  const adresseLivraison = getAdresseLivraison();
+  // State pour les totaux
+  const [totaux, setTotaux] = useState(calculerTotaux(commandeLocale));
 
+  // Fonction pour supprimer un produit
+  const handleSupprimerProduit = (article, produitNom) => {
+    const articleId = getArticleId(article);
+    if (!articleId) {
+      Alert.alert("Erreur", "Impossible d'identifier le produit");
+      return;
+    }
+
+    Alert.alert(
+      "Supprimer le produit",
+      `Êtes-vous sûr de vouloir supprimer "${produitNom}" ?`,
+      [
+        { text: "Annuler", style: "cancel" },
+        { text: "Supprimer", style: "destructive", onPress: async () => {
+          try {
+            if (supprimerProduitDeCommande) {
+              await supprimerProduitDeCommande(commande.id, articleId);
+            }
+            // Mise à jour locale
+            setCommandeLocale(prev => {
+              const nouvellesArticles = prev.articles.filter(a => getArticleId(a) !== articleId);
+              const nouvelleCommande = { ...prev, articles: nouvellesArticles };
+              setTotaux(calculerTotaux(nouvelleCommande));
+              return nouvelleCommande;
+            });
+            await rechargerCommandes();
+          } catch (error) {
+            Alert.alert("Erreur", "Impossible de supprimer le produit: " + error.message);
+          }
+        }}
+      ]
+    );
+  };
+
+  // Fonction pour obtenir l'adresse de livraison
   const formatAdresse = (adresse) => {
     if (!adresse) return 'Adresse non renseignée';
     if (typeof adresse === 'string') return adresse;
@@ -62,143 +125,84 @@ export default function DetailCommandeScreen({ route }) {
     return 'Adresse non renseignée';
   };
 
-  // Calcul des totaux
-  const calculerTotaux = () => {
-    const sousTotalHT = commande.totalHT || commande.total || 0;
-    let tva = commande.montantTVA;
-    if (tva === undefined || tva === null) tva = sousTotalHT * 0.2;
+  const adresseLivraison = commandeLocale.adresseLivraison || user?.adresse || {};
 
-    const pourcentageReduction = commande.reductionAppliquee || 0;
-    let reduction = commande.montantReduction;
-    if (reduction === undefined || reduction === null) {
-      const totalTTCInitial = commande.totalTTCInitial || (sousTotalHT + tva);
-      reduction = totalTTCInitial * (pourcentageReduction / 100);
-    }
+  const renderArticle = ({ item }) => {
+    const prix = item.prix || item.price || 0;
+    const quantite = item.quantite || item.quantity || 1;
+    const sousTotal = prix * quantite;
+    const nomAffichage = item.nomAffichage || getNomAvecContenance(item);
 
-    const totalTTCInitial = commande.totalTTCInitial || (sousTotalHT + tva);
-    const totalTTC = commande.totalTTC || (totalTTCInitial - reduction);
-
-    return {
-      sousTotalHT,
-      tva,
-      reduction,
-      pourcentageReduction,
-      totalTTC,
-      totalTTCInitial
-    };
-  };
-
-  const totaux = calculerTotaux();
-
-  const renderArticle = ({ item }) => (
-    <View style={styles.articleItem}>
-      <Text style={styles.articleNom}>{item.nom}</Text>
-      <View style={styles.articleDetails}>
-        <Text style={styles.articleQuantite}>Quantité: {item.quantite}</Text>
-        <Text style={styles.articlePrix}>{item.prix?.toFixed(2)} €</Text>
+    return (
+      <View style={styles.articleItem}>
+        <View style={styles.articleInfo}>
+          <Text style={styles.articleNom}>{nomAffichage}</Text>
+          {item.contenance && (
+            <View style={styles.contenanceBadge}>
+              <Text style={styles.contenanceText}>{item.contenance}</Text>
+            </View>
+          )}
+          <View style={styles.articleDetails}>
+            <Text style={styles.articleQuantite}>Quantité: {quantite}</Text>
+            <Text style={styles.articlePrix}>{prix.toFixed(2)} €</Text>
+            <Text style={styles.articleSousTotal}>Sous-total: {sousTotal.toFixed(2)} €</Text>
+          </View>
+        </View>
+        {isEnAttente && (
+          <TouchableOpacity style={styles.supprimerBtn} onPress={() => handleSupprimerProduit(item, nomAffichage)}>
+            <Text style={styles.supprimerText}>✕</Text>
+          </TouchableOpacity>
+        )}
       </View>
-    </View>
-  );
-
-  const handlePayer = () => {
-    navigation.navigate('Paiement', { commande });
+    );
   };
+
+  const handlePayer = () => navigation.navigate('Paiement', { commande: commandeLocale });
 
   return (
     <ScrollView style={styles.container}>
       <Text style={styles.titre}>Détail de la commande</Text>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitre}>Informations de la commande</Text>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Numéro de commande:</Text>
-          <Text style={styles.infoValue}>#{commande.id?.slice(-6) || commande._id?.slice(-6) || 'N/A'}</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Date:</Text>
-          <Text style={styles.infoValue}>{new Date(commande.date).toLocaleDateString('fr-FR')}</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Statut:</Text>
-          <Text style={[
-            styles.infoValue,
-            styles.statut,
-            commande.statut === 'En attente de paiement' && styles.statutAttente,
-            commande.statut === 'Payée' && styles.statutPaye,
-            commande.statut === 'Livré' && styles.statutLivre
-          ]}>{commande.statut}</Text>
-        </View>
-      </View>
-
-      <View style={styles.section}>
         <Text style={styles.sectionTitre}>Articles commandés</Text>
         <FlatList
           data={articles}
           renderItem={renderArticle}
-          keyExtractor={(item) => item.id.toString()}
+          keyExtractor={(item, index) => item.uniqueKey || `${item.id}_${item.contenance || 'standard'}_${index}`}
           scrollEnabled={false}
         />
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitre}>Adresse de livraison</Text>
-        <Text style={styles.adresse}>{formatAdresse(adresseLivraison)}</Text>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitre}>Détail du total</Text>
-
+        <Text style={styles.sectionTitre}>Total</Text>
         <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Sous-total HT:</Text>
-          <Text style={styles.totalValue}>{totaux.sousTotalHT.toFixed(2)} €</Text>
+          <Text>Sous-total HT:</Text>
+          <Text>{totaux.sousTotalHT.toFixed(2)} €</Text>
         </View>
-
         <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>TVA (20%):</Text>
-          <Text style={styles.totalValue}>{totaux.tva.toFixed(2)} €</Text>
+          <Text>TVA 20%:</Text>
+          <Text>{totaux.tva.toFixed(2)} €</Text>
         </View>
-
-        {commande.codePromo && (
-          <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: '#27ae60', fontWeight: 'bold' }]}>Code promo:</Text>
-            <Text style={[styles.totalValue, { color: '#27ae60', fontWeight: 'bold' }]}>{commande.codePromo}</Text>
-          </View>
-        )}
-
-        {totaux.pourcentageReduction > 0 && (
-          <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: '#27ae60', fontWeight: 'bold' }]}>Réduction ({totaux.pourcentageReduction}%):</Text>
-            <Text style={[styles.totalValue, { color: '#27ae60', fontWeight: 'bold' }]}>-{totaux.reduction.toFixed(2)} €</Text>
-          </View>
-        )}
-
-        {(totaux.reduction > 0 || totaux.pourcentageReduction > 0) && (
-          <View style={[styles.totalRow, {marginTop: 5}]}>
-            <Text style={styles.totalLabel}>Total TTC initial:</Text>
-            <Text style={[styles.totalValue, { textDecorationLine: 'line-through', color: '#999' }]}>{totaux.totalTTCInitial.toFixed(2)} €</Text>
-          </View>
-        )}
-
-        <View style={[styles.totalRow, styles.totalFinal]}>
-          <Text style={styles.totalFinalLabel}>Total TTC:</Text>
-          <Text style={styles.totalFinalValue}>{totaux.totalTTC.toFixed(2)} €</Text>
-        </View>
-
         {totaux.reduction > 0 && (
-          <View style={styles.savingsBadge}>
-            <Text style={styles.savingsText}>🎉 Vous avez économisé {totaux.reduction.toFixed(2)} € !</Text>
+          <View style={styles.totalRow}>
+            <Text>Réduction:</Text>
+            <Text>-{totaux.reduction.toFixed(2)} €</Text>
           </View>
         )}
+        <View style={[styles.totalRow, { marginTop: 5 }]}>
+          <Text style={{ fontWeight: 'bold' }}>Total TTC:</Text>
+          <Text style={{ fontWeight: 'bold' }}>{totaux.totalTTC.toFixed(2)} €</Text>
+        </View>
       </View>
 
-      {commande.statut === 'En attente de paiement' && (
+      {isEnAttente && (
         <TouchableOpacity style={styles.bouton} onPress={handlePayer}>
-          <Text style={styles.boutonTexte}>Payer maintenant</Text>
+          <Text style={styles.boutonTexte}>💳 Payer maintenant</Text>
         </TouchableOpacity>
       )}
 
       <TouchableOpacity style={styles.retourBtn} onPress={() => navigation.goBack()}>
-        <Text style={styles.retourText}>← Retour à mes commandes</Text>
+        <Text style={styles.retourText}>← Retour</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -206,32 +210,23 @@ export default function DetailCommandeScreen({ route }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff', padding: 20 },
-  titre: { fontSize: 28, fontWeight: 'bold', textAlign: 'center', marginVertical: 20, color: '#333' },
-  section: { backgroundColor: '#f9f9f9', padding: 15, borderRadius: 10, marginBottom: 15, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3 },
-  sectionTitre: { fontSize: 18, fontWeight: 'bold', marginBottom: 10, color: '#333' },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
-  infoLabel: { fontSize: 14, color: '#666' },
-  infoValue: { fontSize: 14, fontWeight: '500', color: '#333' },
-  statut: { fontWeight: 'bold' },
-  statutAttente: { color: '#ff9800' },
-  statutPaye: { color: '#4caf50' },
-  statutLivre: { color: '#2196f3' },
-  articleItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#eee' },
-  articleNom: { fontSize: 14, color: '#333', flex: 2 },
-  articleDetails: { flex: 1, alignItems: 'flex-end' },
-  articleQuantite: { fontSize: 12, color: '#666' },
+  titre: { fontSize: 24, fontWeight: 'bold', textAlign: 'center', marginBottom: 20 },
+  section: { backgroundColor: '#f9f9f9', padding: 15, borderRadius: 10, marginBottom: 15 },
+  sectionTitre: { fontSize: 18, fontWeight: 'bold', marginBottom: 10 },
+  articleItem: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  articleInfo: { flex: 1 },
+  articleNom: { fontSize: 16, fontWeight: '500', marginBottom: 5 },
+  contenanceBadge: { backgroundColor: '#e3f2fd', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10, alignSelf: 'flex-start', marginBottom: 5 },
+  contenanceText: { fontSize: 12, fontWeight: '600', color: '#1976d2' },
+  articleDetails: { flexDirection: 'row', justifyContent: 'space-between' },
+  articleQuantite: { fontSize: 14, color: '#666' },
   articlePrix: { fontSize: 14, fontWeight: '500', color: '#333' },
-  adresse: { fontSize: 14, color: '#666', lineHeight: 20, backgroundColor: '#fff', padding: 10, borderRadius: 5, borderWidth: 1, borderColor: '#eee' },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#eee' },
-  totalLabel: { fontSize: 14, color: '#666' },
-  totalValue: { fontSize: 14, fontWeight: '500', color: '#333' },
-  totalFinal: { borderBottomWidth: 0, marginTop: 8, paddingTop: 10, borderTopWidth: 2, borderTopColor: '#ddd' },
-  totalFinalLabel: { fontSize: 16, fontWeight: 'bold', color: '#333' },
-  totalFinalValue: { fontSize: 18, fontWeight: 'bold', color: '#2196F3' },
-  savingsBadge: { backgroundColor: '#e8f5e8', padding: 10, borderRadius: 8, marginTop: 10, alignItems: 'center' },
-  savingsText: { color: '#27ae60', fontWeight: 'bold', fontSize: 14 },
-  bouton: { backgroundColor: '#28a745', padding: 15, borderRadius: 10, alignItems: 'center', marginVertical: 20, elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 3 },
-  boutonTexte: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  retourBtn: { marginTop: 10, marginBottom: 40 },
-  retourText: { color: '#2196F3', fontWeight: 'bold', textAlign: 'center', fontSize: 16 },
+  articleSousTotal: { fontSize: 14, fontWeight: 'bold', color: '#2196F3' },
+  supprimerBtn: { backgroundColor: '#ff3b30', width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  supprimerText: { color: '#fff', fontWeight: 'bold' },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
+  bouton: { backgroundColor: '#28a745', padding: 15, borderRadius: 10, alignItems: 'center', marginVertical: 20 },
+  boutonTexte: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  retourBtn: { marginBottom: 40 },
+  retourText: { color: '#2196F3', fontWeight: 'bold', textAlign: 'center' }
 });

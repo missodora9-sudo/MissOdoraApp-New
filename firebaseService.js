@@ -1,5 +1,5 @@
 // services/firebaseService.js
-import { db } from '../firebase'; // Ton fichier d'initialisation Firebase
+import { db } from '../firebaseConfig';   // ✅ BON FICHIER
 import { collection, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 /**
@@ -14,10 +14,11 @@ export const enregistrerCommandeFirebase = async (commande, user) => {
       return;
     }
 
-    const docRef = doc(collection(db, 'commandes'), commande.id || `${Date.now()}`);
+    const docRef = doc(db, 'commandes', commande.id || `${Date.now()}`);
+
     await setDoc(docRef, {
       ...commande,
-      userId: user.uid,       // ⚠ Assure-toi que user.uid n'est pas undefined
+      userId: user.uid,
       createdAt: serverTimestamp(),
     });
 

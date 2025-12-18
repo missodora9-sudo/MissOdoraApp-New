@@ -1,4 +1,3 @@
-// screens/ProfilEditScreen.js
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -12,9 +11,12 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Dimensions,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../context/AuthContext';
+
+const { width } = Dimensions.get('window');
 
 export default function ProfilEditScreen() {
   const { user, updateUserProfile, loading } = useAuth();
@@ -22,17 +24,18 @@ export default function ProfilEditScreen() {
 
   const [prenom, setPrenom] = useState('');
   const [nom, setNom] = useState('');
+  const [email, setEmail] = useState(''); // <-- nouveau champ
   const [telephone, setTelephone] = useState('');
   const [adresse, setAdresse] = useState('');
   const [ville, setVille] = useState('');
   const [codePostal, setCodePostal] = useState('');
   const [avatar, setAvatar] = useState(null);
 
-  // Charger les données utilisateur dès que user est défini
   useEffect(() => {
     if (!loading && user && user.uid && user.uid !== 'guest') {
       setPrenom(user.prenom || '');
       setNom(user.nom || '');
+      setEmail(user.email || ''); // <-- initialisation email
       setTelephone(user.telephone || '');
       setAdresse(user.adresse?.adresse || '');
       setVille(user.adresse?.ville || '');
@@ -69,13 +72,10 @@ export default function ProfilEditScreen() {
     const newData = {
       prenom,
       nom,
+      email, // <-- ajout de l'email
       telephone,
       avatar,
-      adresse: {
-        adresse,
-        ville,
-        codePostal,
-      },
+      adresse: { adresse, ville, codePostal },
     };
 
     try {
@@ -94,6 +94,16 @@ export default function ProfilEditScreen() {
       </View>
     );
   }
+
+  const fields = [
+    { label: 'Prénom', value: prenom, setter: setPrenom, placeholder: 'Prénom' },
+    { label: 'Nom', value: nom, setter: setNom, placeholder: 'Nom' },
+    { label: 'Email', value: email, setter: setEmail, placeholder: 'Email', keyboardType: 'email-address' }, // <-- nouveau
+    { label: 'Téléphone', value: telephone, setter: setTelephone, placeholder: 'Téléphone', keyboardType: 'phone-pad' },
+    { label: 'Adresse', value: adresse, setter: setAdresse, placeholder: 'Adresse' },
+    { label: 'Ville', value: ville, setter: setVille, placeholder: 'Ville' },
+    { label: 'Code postal', value: codePostal, setter: setCodePostal, placeholder: 'Code postal', keyboardType: 'number-pad' },
+  ];
 
   return (
     <KeyboardAvoidingView
@@ -119,15 +129,7 @@ export default function ProfilEditScreen() {
           <Text style={styles.changeAvatarText}>Changer la photo</Text>
         </TouchableOpacity>
 
-        {/** Champs utilisateur **/}
-        {[
-          { label: 'Prénom', value: prenom, setter: setPrenom, placeholder: 'Prénom' },
-          { label: 'Nom', value: nom, setter: setNom, placeholder: 'Nom' },
-          { label: 'Téléphone', value: telephone, setter: setTelephone, placeholder: 'Téléphone', keyboardType: 'phone-pad' },
-          { label: 'Adresse', value: adresse, setter: setAdresse, placeholder: 'Adresse' },
-          { label: 'Ville', value: ville, setter: setVille, placeholder: 'Ville' },
-          { label: 'Code postal', value: codePostal, setter: setCodePostal, placeholder: 'Code postal', keyboardType: 'number-pad' },
-        ].map((field, index) => (
+        {fields.map((field, index) => (
           <View style={styles.card} key={index}>
             <Text style={styles.label}>{field.label}</Text>
             <TextInput
@@ -136,9 +138,8 @@ export default function ProfilEditScreen() {
               onChangeText={field.setter}
               placeholder={field.placeholder}
               keyboardType={field.keyboardType || 'default'}
-              onFocus={() => {
-                scrollViewRef.current?.scrollTo({ y: index * 80, animated: true });
-              }}
+              onFocus={() => scrollViewRef.current?.scrollTo({ y: index * 100, animated: true })}
+              autoCapitalize={field.keyboardType === 'email-address' ? 'none' : 'sentences'}
             />
           </View>
         ))}
@@ -158,34 +159,34 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   title: { 
-    fontSize: 28, 
-    fontWeight: 'bold', 
+    fontSize: 26, 
+    fontWeight: '700', 
     marginBottom: 25, 
     textAlign: 'center', 
     color: '#333',
   },
   avatarContainer: {
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 25,
   },
   avatar: {
-    width: 100, 
-    height: 100, 
-    borderRadius: 50, 
+    width: width * 0.25, 
+    height: width * 0.25, 
+    borderRadius: (width * 0.25)/2, 
     marginBottom: 10,
   },
   avatarPlaceholder: {
-    width: 100, 
-    height: 100, 
-    borderRadius: 50, 
+    width: width * 0.25, 
+    height: width * 0.25, 
+    borderRadius: (width * 0.25)/2, 
     backgroundColor: '#ddd', 
     justifyContent: 'center', 
     alignItems: 'center',
     marginBottom: 10,
   },
   avatarText: {
-    fontSize: 36, 
-    fontWeight: 'bold', 
+    fontSize: width * 0.12, 
+    fontWeight: '700', 
     color: '#555',
   },
   changeAvatarText: {
@@ -219,10 +220,10 @@ const styles = StyleSheet.create({
   },
   button: { 
     backgroundColor:'#FF6B8B', 
-    padding:15, 
+    paddingVertical: 15, 
     borderRadius:12, 
     alignItems:'center',
-    marginTop:10,
+    marginTop:15,
     shadowColor: '#FF6B8B',
     shadowOffset: { width:0, height:5 },
     shadowOpacity: 0.3,
@@ -231,7 +232,7 @@ const styles = StyleSheet.create({
   },
   buttonText: { 
     color:'#fff', 
-    fontWeight:'bold', 
+    fontWeight:'700', 
     fontSize:18,
   },
 });

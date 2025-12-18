@@ -1,7 +1,6 @@
-// firebaseConfig.js
+// firebaseNode.js
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { initializeAuth, getAuth, getReactNativePersistence } from "firebase/auth";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
 // --- Configuration Firebase ---
@@ -18,17 +17,8 @@ const firebaseConfig = {
 // --- Initialisation de l'app ---
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
-// --- Initialisation Auth avec persistance ---
-let auth;
-try {
-  auth = initializeAuth(app, {
-    persistence: getReactNativePersistence(AsyncStorage),
-  });
-} catch (e) {
-  auth = getAuth(app);
-}
-
-// --- Firestore ---
+// --- Auth et Firestore ---
+const auth = getAuth(app);
 const db = getFirestore(app);
 
 export { app, auth, db };

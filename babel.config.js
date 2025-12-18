@@ -3,16 +3,11 @@ module.exports = function(api) {
   return {
     presets: ['babel-preset-expo'],
     plugins: [
-      'react-native-reanimated/plugin',
+      'react-native-reanimated/plugin', // déjà présent
+      ['module:react-native-dotenv', {   // Ajout du plugin dotenv
+        moduleName: '@env',
+        path: '.env',
+      }],
     ],
-    // AJOUTEZ CES LIGNES pour désactiver le compilateur React
-    env: {
-      development: {
-        plugins: [],
-      },
-      production: {
-        plugins: [],
-      },
-    },
   };
 };
