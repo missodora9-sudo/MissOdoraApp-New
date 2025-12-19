@@ -2,7 +2,7 @@
   "expo": {
     "name": "MissOdoraApp-New",
     "slug": "MissOdoraApp-New",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/MissOdoraLogo.png",
     "userInterfaceStyle": "light",
@@ -27,7 +27,12 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.salssa.MissOdoraAppNew",
-      "versionCode": 9
+      "versionCode": 10,
+      "splash": {
+        "image": "./assets/splash-android.png",
+        "resizeMode": "cover",
+        "backgroundColor": "#ffffff"
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -49,7 +54,7 @@
         }
       ]
     ],
-    "runtimeVersion": "1.0.6",
+    "runtimeVersion": "1.0.7",
     "updates": {
       "url": "https://u.expo.dev/e7ac90f1-034a-4c68-83fc-080c8606b6fc",
       "fallbackToCacheTimeout": 0
