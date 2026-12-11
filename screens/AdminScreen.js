@@ -394,37 +394,45 @@ export default function AdminScreen({ navigation }) {
     setFlashStock("");
   };
 
-  const createFlashSale = async () => {
-    const duree = Number(flashDuree);
+const createFlashSale = async () => {
+  const duree = Number(flashDuree);
 
-    if (flashProduits.length === 0) {
-      Alert.alert("Erreur", "Ajoutez au moins un produit.");
-      return;
-    }
-    if (!Number.isFinite(duree) || duree <= 0 || duree > 168) {
-      Alert.alert("Erreur", "La durée doit être entre 1 et 168 heures.");
-      return;
-    }
+  if (flashProduits.length === 0) {
+    Alert.alert("Erreur", "Ajoutez au moins un produit.");
+    return;
+  }
+  if (!Number.isFinite(duree) || duree <= 0 || duree > 168) {
+    Alert.alert("Erreur", "La durée doit être entre 1 et 168 heures.");
+    return;
+  }
 
-    try {
-      const token = await getAdminToken();
-      const response = await fetch(`${API_URL}/admin/flash-sale`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ produitsDetail: flashProduits, dureeHeures: duree }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Opération impossible.");
-      Alert.alert("MissOdora", `Vente flash créée (${flashProduits.length} produits, ${duree}h)`);
-      setFlashProduits([]);
-      await loadFlashSale();
-    } catch (err) {
-      Alert.alert("Erreur", err.message);
-    }
-  };
+  try {
+    const token = await getAdminToken();
+    const response = await fetch(`${API_URL}/admin/flash-sale`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ produitsDetail: flashProduits, dureeHeures: duree }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Opération impossible.");
+
+    setFlashSale({
+      produitsDetail: flashProduits,
+      endTimestamp: data.endTimestamp,
+      stockLeft: flashProduits.reduce((sum, p) => sum + Number(p.stockLeft || 0), 0),
+      isActive: true,
+      timeLeft: Math.floor((data.endTimestamp - Date.now()) / 1000),
+    });
+
+    Alert.alert("MissOdora", `Vente flash créée (${flashProduits.length} produits, ${duree}h)`);
+    setFlashProduits([]);
+  } catch (err) {
+    Alert.alert("Erreur", err.message);
+  }
+};
 
   const stopFlashSale = () => {
     Alert.alert(
