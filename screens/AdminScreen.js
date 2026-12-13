@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -12,9 +12,87 @@ import {
   ScrollView,
 } from "react-native";
 
+import { getAllProduits } from "../data/produitsData";
+import { getPrixParContenance } from "../data/prixParContenance";
 import { auth } from "../src/firebaseConfig";
 
 const API_URL = "https://missodora-backend-server.onrender.com";
+
+function contenancesTarifees(produit) {
+  if (!produit || typeof produit.nom !== "string") return [];
+  const grille = getPrixParContenance(produit.nom);
+  const candidats =
+    Array.isArray(produit.contenances) && produit.contenances.length > 0
+      ? produit.contenances
+      : Object.keys(grille);
+  return candidats.filter((contenance) => {
+    const prix = grille[contenance];
+    return typeof prix === "number" && Number.isFinite(prix) && prix > 0;
+  });
+}
+
+
+function quantiteDisponibleFlash(ligne) {
+  const initial = Number(ligne?.quotaInitial);
+  const reservee = Number(ligne?.quantiteReservee ?? 0);
+  const consommee = Number(ligne?.quantiteConsommee ?? 0);
+  if (![initial, reservee, consommee].every(Number.isFinite)) return "—";
+  return Math.max(0, initial - reservee - consommee);
+}
+
+
+function prixOfficielContenance(produit, contenance) {
+  if (!produit || !contenance) return null;
+  const prix = getPrixParContenance(produit.nom)[contenance];
+  if (typeof prix !== "number" || !Number.isFinite(prix) || prix <= 0) return null;
+  return prix;
+}
+
+function entierStrict(valeur) {
+  if (typeof valeur !== "string" || !/^\d+$/.test(valeur.trim())) return null;
+  const nombre = Number(valeur.trim());
+  return Number.isSafeInteger(nombre) ? nombre : null;
+}
+
+function nombrePrix(valeur) {
+  if (typeof valeur !== "string") return null;
+  const texte = valeur.trim().replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(texte)) return null;
+  const nombre = Number(texte);
+  return Number.isFinite(nombre) ? nombre : null;
+}
+
+function prixFlashAcceptable(prixFlash, prixNormal) {
+  if (typeof prixFlash !== "number" || !Number.isFinite(prixFlash)) return false;
+  if (typeof prixNormal !== "number" || !Number.isFinite(prixNormal) || prixNormal <= 0) return false;
+  const produit = prixFlash * 100;
+  const centimes = Math.round(produit);
+  const centimesNormal = Math.round(prixNormal * 100);
+  if (!Number.isSafeInteger(centimes) || Math.abs(produit - centimes) > 1e-6) return false;
+  return centimes > 0 && centimes < centimesNormal;
+}
+
+function messageReponseApi(response, data, secours) {
+  const code = typeof data?.error === "string" ? data.error : "";
+  const message =
+    typeof data?.message === "string" && data.message.trim() ? data.message.trim() : "";
+  const texte = message || code || secours;
+  if (code && message && code !== message) {
+    return `${texte} (${response.status} ${code})`;
+  }
+  return `${texte} (${response.status})`;
+}
+
+function campagneBrouillonNonPubliee(data) {
+  return (
+    data?.published === false &&
+    data?.status === "draft" &&
+    data?.campagne?.status === "draft" &&
+    data?.campagne?.published === false &&
+    typeof data?.campagne?.campaignId === "string" &&
+    data.campagne.campaignId.trim() !== ""
+  );
+}
 
 const STATUTS_FILTRES = [
   { key: "all", label: "Toutes" },
@@ -55,14 +133,41 @@ export default function AdminScreen({ navigation }) {
   const [newPromoCode, setNewPromoCode] = useState("");
   const [newPromoReduction, setNewPromoReduction] = useState("");
 
-  const [flashSale, setFlashSale] = useState(null);
-  const [flashSaleLoading, setFlashSaleLoading] = useState(false);
+  const [flashCampagnes, setFlashCampagnes] = useState([]);
+  const [flashCampagnesLoading, setFlashCampagnesLoading] = useState(false);
+  const [flashFermetureId, setFlashFermetureId] = useState("");
+  const [flashFermeturePhase, setFlashFermeturePhase] = useState("");
+  const [flashPublicationId, setFlashPublicationId] = useState("");
+  const [flashPublicationPhase, setFlashPublicationPhase] = useState("");
+  const verrouPublicationFlash = useRef("");
+  const verrouFermetureFlash = useRef("");
+  const [flashCreationEnCours, setFlashCreationEnCours] = useState(false);
   const [flashDuree, setFlashDuree] = useState("24");
   const [flashProductId, setFlashProductId] = useState("");
-  const [flashPrixNormal, setFlashPrixNormal] = useState("");
+  const [flashContenance, setFlashContenance] = useState("");
   const [flashPrixFlash, setFlashPrixFlash] = useState("");
-  const [flashStock, setFlashStock] = useState("");
+  const [flashQuota, setFlashQuota] = useState("");
   const [flashProduits, setFlashProduits] = useState([]);
+  const [catalogueProduits, setCatalogueProduits] = useState([]);
+  const [searchCatalogue, setSearchCatalogue] = useState("");
+
+useEffect(() => {
+  try {
+    const produits = getAllProduits();
+    setCatalogueProduits(produits);
+  } catch (e) {
+    console.log("Erreur chargement catalogue:", e);
+  }
+}, []);
+
+  useEffect(() => {
+    const produit = catalogueProduits.find(
+      (item) => String(item.id) === flashProductId.trim()
+    );
+    const options = contenancesTarifees(produit);
+    if (options.includes(flashContenance)) return;
+    setFlashContenance(options.length === 1 ? options[0] : "");
+  }, [catalogueProduits, flashProductId, flashContenance]);
 
   const getAdminToken = useCallback(async () => {
     const currentUser = auth.currentUser;
@@ -158,21 +263,25 @@ export default function AdminScreen({ navigation }) {
     }
   }, [getAdminToken]);
 
-  const loadFlashSale = useCallback(async () => {
+  const loadFlashCampaigns = useCallback(async () => {
     try {
       setError("");
-      setFlashSaleLoading(true);
+      setFlashCampagnesLoading(true);
       const token = await getAdminToken();
-      const response = await fetch(`${API_URL}/admin/flash-sale`, {
+      const response = await fetch(`${API_URL}/admin/flash-campaigns`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Impossible de charger la vente flash.");
-      setFlashSale(data.flashSale || null);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          messageReponseApi(response, data, "Impossible de charger les campagnes flash.")
+        );
+      }
+      setFlashCampagnes(Array.isArray(data.campagnes) ? data.campagnes : []);
     } catch (err) {
       setError(err.message || "Une erreur est survenue.");
     } finally {
-      setFlashSaleLoading(false);
+      setFlashCampagnesLoading(false);
       setRefreshing(false);
     }
   }, [getAdminToken]);
@@ -194,8 +303,8 @@ export default function AdminScreen({ navigation }) {
   }, [tab, loadPromos]);
 
   useEffect(() => {
-    if (tab === "flash") loadFlashSale();
-  }, [tab, loadFlashSale]);
+    if (tab === "flash") loadFlashCampaigns();
+  }, [tab, loadFlashCampaigns]);
 
   const filteredUsers = users.filter((item) => {
     const q = searchUsers.trim().toLowerCase();
@@ -367,99 +476,263 @@ export default function AdminScreen({ navigation }) {
 
   const addFlashProduct = () => {
     const productId = flashProductId.trim();
-    const prixNormal = Number(flashPrixNormal);
-    const prixFlash = Number(flashPrixFlash);
-    const stock = Number(flashStock || 0);
+    const produit = catalogueProduits.find((item) => String(item.id) === productId);
+    const contenance = flashContenance.trim();
+    const prixNormal = prixOfficielContenance(produit, contenance);
+    const prixFlash = nombrePrix(flashPrixFlash);
+    const quota = entierStrict(flashQuota);
 
-    if (!productId) {
-      Alert.alert("Erreur", "L'ID du produit est requis.");
+    if (!produit) {
+      Alert.alert("Erreur", "Choisissez un produit du catalogue.");
       return;
     }
-    if (!Number.isFinite(prixNormal) || prixNormal <= 0) {
-      Alert.alert("Erreur", "Prix normal invalide.");
+    if (!contenance || prixNormal === null) {
+      Alert.alert("Erreur", "Choisissez une contenance qui possède un prix officiel.");
       return;
     }
-    if (!Number.isFinite(prixFlash) || prixFlash <= 0 || prixFlash >= prixNormal) {
-      Alert.alert("Erreur", "Le prix flash doit être inférieur au prix normal.");
+    if (!prixFlashAcceptable(prixFlash, prixNormal)) {
+      Alert.alert(
+        "Erreur",
+        "Le prix flash doit être un montant positif, au centime près, strictement inférieur au prix officiel."
+      );
+      return;
+    }
+    if (quota === null || quota < 0) {
+      Alert.alert("Erreur", "Le quota doit être un nombre entier supérieur ou égal à zéro.");
+      return;
+    }
+    if (
+      flashProduits.some(
+        (ligne) => ligne.productId === productId && ligne.contenance === contenance
+      )
+    ) {
+      Alert.alert("Erreur", `Le produit ${productId} (${contenance}) est déjà dans la campagne.`);
       return;
     }
 
     setFlashProduits([
       ...flashProduits,
-      { productId, prixNormal, prixFlash, stockLeft: stock },
+      {
+        productId,
+        nom: produit.nom,
+        contenance,
+        prixNormal,
+        prixFlash,
+        quota,
+      },
     ]);
     setFlashProductId("");
-    setFlashPrixNormal("");
+    setFlashContenance("");
     setFlashPrixFlash("");
-    setFlashStock("");
+    setFlashQuota("");
   };
 
-const createFlashSale = async () => {
-  const duree = Number(flashDuree);
+  const createFlashCampaign = async () => {
+    const dureeHeures = entierStrict(flashDuree);
 
-  if (flashProduits.length === 0) {
-    Alert.alert("Erreur", "Ajoutez au moins un produit.");
-    return;
-  }
-  if (!Number.isFinite(duree) || duree <= 0 || duree > 168) {
-    Alert.alert("Erreur", "La durée doit être entre 1 et 168 heures.");
-    return;
-  }
+    if (flashProduits.length === 0) {
+      Alert.alert("Erreur", "Ajoutez au moins un produit.");
+      return;
+    }
+    if (dureeHeures === null || dureeHeures < 1 || dureeHeures > 168) {
+      Alert.alert("Erreur", "La durée doit être un nombre entier d'heures, entre 1 et 168.");
+      return;
+    }
 
-  try {
-    const token = await getAdminToken();
-    const response = await fetch(`${API_URL}/admin/flash-sale`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ produitsDetail: flashProduits, dureeHeures: duree }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Opération impossible.");
+    const produitsDetail = flashProduits.map((ligne) => ({
+      productId: ligne.productId,
+      contenance: ligne.contenance,
+      prixFlash: ligne.prixFlash,
+      quota: ligne.quota,
+    }));
 
-    setFlashSale({
-      produitsDetail: flashProduits,
-      endTimestamp: data.endTimestamp,
-      stockLeft: flashProduits.reduce((sum, p) => sum + Number(p.stockLeft || 0), 0),
-      isActive: true,
-      timeLeft: Math.floor((data.endTimestamp - Date.now()) / 1000),
-    });
+    if (flashCreationEnCours) return;
 
-    Alert.alert("MissOdora", `Vente flash créée (${flashProduits.length} produits, ${duree}h)`);
-    setFlashProduits([]);
-  } catch (err) {
-    Alert.alert("Erreur", err.message);
-  }
-};
+    try {
+      setFlashCreationEnCours(true);
+      const token = await getAdminToken();
+      const response = await fetch(`${API_URL}/admin/flash-campaigns`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ produitsDetail, dureeHeures }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(messageReponseApi(response, data, "Opération impossible."));
+      }
+      if (!campagneBrouillonNonPubliee(data)) {
+        throw new Error(
+          "Le serveur n'a pas confirmé une campagne en brouillon non publiée."
+        );
+      }
 
-  const stopFlashSale = () => {
+      Alert.alert(
+        "MissOdora",
+        `Campagne brouillon créée (${data.campagne.campaignId}). Elle n'est pas publiée.`
+      );
+      setFlashProduits([]);
+      await loadFlashCampaigns();
+    } catch (err) {
+      Alert.alert("Erreur", err.message);
+    } finally {
+      setFlashCreationEnCours(false);
+    }
+  };
+
+  const closeFlashCampaign = (campagne) => {
+    const campaignId = String(campagne?.campaignId || "").trim();
+    if (!campaignId || campagne?.status !== "draft" || campagne?.published !== false) {
+      Alert.alert("Erreur", "Seule une campagne en brouillon peut être fermée.");
+      return;
+    }
+    if (verrouPublicationFlash.current || verrouFermetureFlash.current) {
+      return;
+    }
+    verrouFermetureFlash.current = campaignId;
+    setFlashFermetureId(campaignId);
+    setFlashFermeturePhase("confirmation");
+
+    const libererVerrou = () => {
+      if (verrouFermetureFlash.current === campaignId) {
+        verrouFermetureFlash.current = "";
+      }
+      setFlashFermetureId((actuel) => (actuel === campaignId ? "" : actuel));
+      setFlashFermeturePhase("");
+    };
+    let demandeLancee = false;
+
     Alert.alert(
-      "Arrêter",
-      "Arrêter la vente flash en cours ?",
+      "Fermer le brouillon",
+      `Fermer la campagne ${campaignId} ? Elle restera non publiée.`,
       [
-        { text: "Annuler", style: "cancel" },
+        { text: "Annuler", style: "cancel", onPress: libererVerrou },
         {
-          text: "Arrêter",
+          text: "Fermer",
           style: "destructive",
           onPress: async () => {
+            demandeLancee = true;
+            setFlashFermeturePhase("requete");
             try {
               const token = await getAdminToken();
-              const response = await fetch(`${API_URL}/admin/flash-sale`, {
-                method: "DELETE",
-                headers: { Authorization: `Bearer ${token}` },
-              });
-              const data = await response.json();
-              if (!response.ok) throw new Error(data.error || "Opération impossible.");
-              Alert.alert("MissOdora", "Vente flash arrêtée");
-              await loadFlashSale();
+              const response = await fetch(
+                `${API_URL}/admin/flash-campaigns/${encodeURIComponent(campaignId)}/close`,
+                {
+                  method: "POST",
+                  headers: { Authorization: `Bearer ${token}` },
+                }
+              );
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok) {
+                throw new Error(messageReponseApi(response, data, "Opération impossible."));
+              }
+              if (data.published !== false || data.campagne?.status !== "closed" || data.campagne?.published !== false) {
+                throw new Error("Le serveur n'a pas confirmé la fermeture sans publication.");
+              }
+              Alert.alert(
+                "MissOdora",
+                data.dejaFermee === true
+                  ? "Cette campagne était déjà fermée."
+                  : "Campagne fermée. Elle n'est pas publiée."
+              );
+              await loadFlashCampaigns();
             } catch (err) {
               Alert.alert("Erreur", err.message);
+            } finally {
+              libererVerrou();
+              setFlashFermetureId("");
             }
           },
         },
-      ]
+      ],
+      { cancelable: true, onDismiss: () => { if (!demandeLancee) libererVerrou(); } }
+    );
+  };
+
+  const publishFlashCampaign = (campagne) => {
+    const campaignId = String(campagne?.campaignId || "").trim();
+    if (!campaignId || campagne?.status !== "draft" || campagne?.published !== false) {
+      Alert.alert("Erreur", "Seule une campagne en brouillon peut être publiée.");
+      return;
+    }
+    if (verrouPublicationFlash.current || verrouFermetureFlash.current) {
+      return;
+    }
+    verrouPublicationFlash.current = campaignId;
+    setFlashPublicationId(campaignId);
+    setFlashPublicationPhase("confirmation");
+
+    const lignes = Array.isArray(campagne.produitsDetail) ? campagne.produitsDetail : [];
+    const detailProduits = lignes.length > 0
+      ? lignes.map((ligne) => (
+        `${ligne.nom || ligne.productId || "Produit"} — ${ligne.contenance || "—"}\n`
+        + `Prix normal : ${ligne.prixNormal ?? "—"} €\n`
+        + `Prix flash : ${ligne.prixFlash ?? "—"} €\n`
+        + `Quota initial : ${ligne.quotaInitial ?? "—"}\n`
+        + `Réservées : ${ligne.quantiteReservee ?? 0}\n`
+        + `Consommées : ${ligne.quantiteConsommee ?? 0}\n`
+        + `Disponibles : ${quantiteDisponibleFlash(ligne)}`
+      )).join("\n\n")
+      : "Aucun produit indiqué.";
+    const duree = campagne.dureeHeures ?? "—";
+
+    const libererVerrou = () => {
+      if (verrouPublicationFlash.current === campaignId) {
+        verrouPublicationFlash.current = "";
+      }
+      setFlashPublicationId((actuel) => (actuel === campaignId ? "" : actuel));
+      setFlashPublicationPhase("");
+    };
+    let demandeLancee = false;
+
+    Alert.alert(
+      "Publier la campagne",
+      `${detailProduits}\n\nDurée prévue : ${duree} h\n\nLa publication rendra cette vente flash accessible aux clients.`,
+      [
+        {
+          text: "Annuler",
+          style: "cancel",
+          onPress: libererVerrou,
+        },
+        {
+          text: "Publier",
+          onPress: async () => {
+            demandeLancee = true;
+            setFlashPublicationPhase("requete");
+            try {
+              const token = await getAdminToken();
+              const response = await fetch(
+                `${API_URL}/admin/flash-campaigns/${encodeURIComponent(campaignId)}/publish`,
+                {
+                  method: "POST",
+                  headers: { Authorization: `Bearer ${token}` },
+                }
+              );
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok) {
+                throw new Error(messageReponseApi(response, data, "Publication impossible."));
+              }
+              if (data.published !== true || data.status !== "active") {
+                throw new Error("Le serveur n'a pas confirmé la publication de la campagne.");
+              }
+              Alert.alert(
+                "MissOdora",
+                "Campagne publiée. La vente flash est accessible aux clients."
+              );
+              await loadFlashCampaigns();
+            } catch (err) {
+              Alert.alert("Erreur", err.message);
+            } finally {
+              libererVerrou();
+              setFlashPublicationId("");
+              setFlashPublicationPhase("");
+            }
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: () => { if (!demandeLancee) libererVerrou(); } }
     );
   };
 
@@ -531,6 +804,24 @@ const createFlashSale = async () => {
       <Text style={[styles.statValue, color ? { color } : null]}>{value}</Text>
     </View>
   );
+
+    const filteredCatalogue = catalogueProduits.filter((p) => {
+    const q = searchCatalogue.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(p.nom || "").toLowerCase().includes(q) ||
+      String(p.id || "").toLowerCase().includes(q)
+    );
+  });
+  const produitFlashSelectionne =
+    catalogueProduits.find((item) => String(item.id) === flashProductId.trim()) || null;
+  const contenancesFlash = contenancesTarifees(produitFlashSelectionne);
+  const prixNormalOfficiel = prixOfficielContenance(produitFlashSelectionne, flashContenance);
+  const campagnesFlashAffichees = [...flashCampagnes].sort((a, b) => {
+    if (a?.status === "draft" && b?.status !== "draft") return -1;
+    if (b?.status === "draft" && a?.status !== "draft") return 1;
+    return String(a?.campaignId || "").localeCompare(String(b?.campaignId || ""));
+  });
 
   if (loading) {
     return (
@@ -809,46 +1100,133 @@ const createFlashSale = async () => {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadFlashSale();
+                loadFlashCampaigns();
               }}
               tintColor="#d4af37"
             />
           }
         >
-          {flashSaleLoading ? (
+          {flashCampagnesLoading ? (
             <View style={styles.center}>
               <ActivityIndicator size="large" color="#d4af37" />
               <Text style={styles.loadingText}>Chargement...</Text>
             </View>
-          ) : flashSale ? (
+          ) : campagnesFlashAffichees.length > 0 ? (
             <>
-              <Text style={styles.sectionTitle}>Vente flash en cours</Text>
-              <View style={styles.formCard}>
-                <Text style={styles.detail}>
-                  Statut : {flashSale.isActive ? "Active" : "Terminée"}
-                </Text>
-                {flashSale.isActive && (
-                  <Text style={styles.detail}>
-                    Temps restant : {Math.floor(flashSale.timeLeft / 3600)}h{" "}
-                    {Math.floor((flashSale.timeLeft % 3600) / 60)}min
-                  </Text>
-                )}
-                <Text style={styles.detail}>
-                  {Array.isArray(flashSale.produitsDetail) ? flashSale.produitsDetail.length : 0} produit(s)
-                </Text>
-                {flashSale.isActive && (
-                  <TouchableOpacity style={[styles.primaryButton, { backgroundColor: "#8b2525", marginTop: 12 }]} onPress={stopFlashSale}>
-                    <Text style={styles.primaryButtonText}>Arrêter la vente flash</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+              <Text style={styles.sectionTitle}>Campagnes flash</Text>
+              {campagnesFlashAffichees.map((campagne) => {
+                const brouillon = campagne.status === "draft" && campagne.published === false;
+                const fermee = campagne.status === "closed" && campagne.published === false;
+                const libelle = brouillon ? "Brouillon" : fermee ? "Fermée" : campagne.status || "Inconnu";
+                return (
+                  <View key={campagne.campaignId || libelle} style={styles.formCard}>
+                    <Text style={styles.detail}>Statut : {libelle}</Text>
+                    <Text style={styles.detail}>
+                      Publication : {campagne.published === false ? "Non" : "Oui"}
+                    </Text>
+                    <Text style={styles.detail}>Identifiant : {campagne.campaignId || "—"}</Text>
+                    <Text style={styles.detail}>
+                      Durée prévue : {campagne.dureeHeures ?? "—"} h
+                    </Text>
+                    {Array.isArray(campagne.produitsDetail) &&
+                      campagne.produitsDetail.map((ligne, index) => (
+                        <Text key={`${campagne.campaignId}-${index}`} style={styles.detail}>
+                          • {ligne.nom || ligne.productId} {ligne.contenance} : {ligne.prixNormal}€ → {ligne.prixFlash}€
+                          {"\n"}Quota initial : {ligne.quotaInitial ?? "—"}
+                          {"\n"}Réservées : {ligne.quantiteReservee ?? 0}
+                          {"\n"}Consommées : {ligne.quantiteConsommee ?? 0}
+                          {"\n"}Disponibles : {quantiteDisponibleFlash(ligne)}
+                        </Text>
+                      ))}
+                    {brouillon && (
+                      <TouchableOpacity
+                        style={[styles.primaryButton, { marginTop: 12 }]}
+                        onPress={() => publishFlashCampaign(campagne)}
+                        disabled={flashPublicationId !== "" || flashFermetureId !== ""}
+                      >
+                        <Text style={styles.primaryButtonText}>
+                          {flashPublicationId === campagne.campaignId
+                            ? (flashPublicationPhase === "requete" ? "Publication..." : "Confirmation...")
+                            : "Publier la campagne"}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    {brouillon && (
+                      <TouchableOpacity
+                        style={[styles.primaryButton, { backgroundColor: "#8b2525", marginTop: 12 }]}
+                        onPress={() => closeFlashCampaign(campagne)}
+                        disabled={flashPublicationId !== "" || flashFermetureId !== ""}
+                      >
+                        <Text style={styles.primaryButtonText}>
+                          {flashFermetureId === campagne.campaignId
+                            ? (flashFermeturePhase === "requete" ? "Fermeture..." : "Confirmation...")
+                            : "Fermer le brouillon"}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })}
             </>
           ) : (
-            <Text style={styles.empty}>Aucune vente flash en cours.</Text>
+            <Text style={styles.empty}>Aucune campagne flash enregistrée.</Text>
           )}
+		  <Text style={styles.sectionTitle}>Produits disponibles</Text>
+<View style={styles.searchContainer}>
+  <TextInput
+    style={styles.searchInput}
+    placeholder="Rechercher un produit (nom ou ID)..."
+    placeholderTextColor="#999"
+    value={searchCatalogue}
+    onChangeText={setSearchCatalogue}
+    autoCapitalize="none"
+    autoCorrect={false}
+  />
+  {searchCatalogue.length > 0 && (
+    <TouchableOpacity onPress={() => setSearchCatalogue("")}>
+      <Text style={styles.clearSearch}>✕</Text>
+    </TouchableOpacity>
+  )}
+</View>
+<View style={styles.formCard}>
+  <Text style={styles.detail}>
+    Utilise ces IDs pour créer une vente flash :
+  </Text>
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      {filteredCatalogue.map((p) => (
+        <TouchableOpacity
+          key={p.id}
+          style={{
+            backgroundColor: "#0c0f2e",
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: "#4b4329",
+            alignItems: "center",
+          }}
+          onPress={() => {
+            setFlashProductId(String(p.id));
+          }}
+        >
+          <Text style={{ color: "#d4af37", fontWeight: "bold", fontSize: 12 }}>
+            ID: {p.id}
+          </Text>
+          <Text style={{ color: "#ffffff", fontSize: 10 }} numberOfLines={1}>
+            {p.nom}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  </ScrollView>
+</View>
 
-          <Text style={styles.sectionTitle}>Créer une vente flash</Text>
+          <Text style={styles.sectionTitle}>Créer un brouillon</Text>
           <View style={styles.formCard}>
+            <Text style={styles.detail}>
+              La campagne reste en brouillon et n'est pas publiée.
+            </Text>
             <TextInput
               style={styles.input}
               placeholder="ID produit (ex: 301)"
@@ -857,29 +1235,55 @@ const createFlashSale = async () => {
               onChangeText={setFlashProductId}
               keyboardType="numeric"
             />
-            <TextInput
-              style={styles.input}
-              placeholder="Prix normal (€)"
-              placeholderTextColor="#999"
-              value={flashPrixNormal}
-              onChangeText={setFlashPrixNormal}
-              keyboardType="numeric"
-            />
+            <Text style={styles.detail}>Contenance</Text>
+            {contenancesFlash.length === 0 ? (
+              <Text style={styles.detail}>
+                {produitFlashSelectionne
+                  ? "Aucune contenance tarifée pour ce produit."
+                  : "Choisissez d'abord un produit."}
+              </Text>
+            ) : (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {contenancesFlash.map((contenance) => (
+                  <TouchableOpacity
+                    key={contenance}
+                    style={{
+                      backgroundColor: flashContenance === contenance ? "#d4af37" : "#0c0f2e",
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: "#d4af37",
+                    }}
+                    onPress={() => setFlashContenance(contenance)}
+                  >
+                    <Text style={{ color: flashContenance === contenance ? "#0c0f2e" : "#ffffff" }}>
+                      {contenance}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+            <Text style={styles.detail}>
+              {prixNormalOfficiel === null
+                ? "Prix normal officiel : —"
+                : `Prix normal officiel : ${prixNormalOfficiel} €`}
+            </Text>
             <TextInput
               style={styles.input}
               placeholder="Prix flash (€)"
               placeholderTextColor="#999"
               value={flashPrixFlash}
               onChangeText={setFlashPrixFlash}
-              keyboardType="numeric"
+              keyboardType="decimal-pad"
             />
             <TextInput
               style={styles.input}
-              placeholder="Stock (optionnel)"
+              placeholder="Quota commercial (entier)"
               placeholderTextColor="#999"
-              value={flashStock}
-              onChangeText={setFlashStock}
-              keyboardType="numeric"
+              value={flashQuota}
+              onChangeText={setFlashQuota}
+              keyboardType="number-pad"
             />
             <TouchableOpacity style={styles.primaryButton} onPress={addFlashProduct}>
               <Text style={styles.primaryButtonText}>Ajouter ce produit</Text>
@@ -889,8 +1293,8 @@ const createFlashSale = async () => {
               <View style={{ marginTop: 12 }}>
                 <Text style={styles.detail}>{flashProduits.length} produit(s) ajouté(s) :</Text>
                 {flashProduits.map((p, i) => (
-                  <Text key={i} style={styles.detail}>
-                    • Produit {p.productId} : {p.prixNormal}€ → {p.prixFlash}€
+                  <Text key={`${p.productId}-${p.contenance}-${i}`} style={styles.detail}>
+                    • {p.nom} ({p.productId}, {p.contenance}) : {p.prixNormal}€ → {p.prixFlash}€, quota {p.quota}
                   </Text>
                 ))}
               </View>
@@ -902,10 +1306,16 @@ const createFlashSale = async () => {
               placeholderTextColor="#999"
               value={flashDuree}
               onChangeText={setFlashDuree}
-              keyboardType="numeric"
+              keyboardType="number-pad"
             />
-            <TouchableOpacity style={styles.primaryButton} onPress={createFlashSale}>
-              <Text style={styles.primaryButtonText}>Créer la vente flash</Text>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={createFlashCampaign}
+              disabled={flashCreationEnCours}
+            >
+              <Text style={styles.primaryButtonText}>
+                {flashCreationEnCours ? "Création..." : "Créer le brouillon"}
+              </Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
