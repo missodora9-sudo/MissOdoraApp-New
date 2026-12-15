@@ -36,3 +36,8 @@ local.properties
 *.apk
 Task
 node
+
+# Firebase private keys and local user data
+*firebase-adminsdk*.json
+serviceAccount*.json
+utilisateurs.json

@@ -2,14 +2,17 @@
   "expo": {
     "name": "MissOdoraApp-New",
     "slug": "MissOdoraApp-New",
+    "owner": "salssa",
     "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/MissOdoraLogo.png",
+    "scheme": "missodora",
     "userInterfaceStyle": "light",
+    "backgroundColor": "#0c0f2e",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#0c0f2e"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -17,22 +20,109 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.salssa.MissOdoraAppNew",
+      "buildNumber": "1",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "Cette application accède à votre galerie pour modifier votre photo de profil."
+        
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1",
+              "3B52.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "85F4.1",
+              "E174.1"
+            ]
+          }
+        ],
+                "NSPrivacyCollectedDataTypes": [
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeName",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailAddress",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhoneNumber",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeUserID",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+              "NSPrivacyCollectedDataTypePurposeAnalytics"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUsageData",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAnalytics"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeProductInteraction",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAnalytics",
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          }
+        ],
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": []
       }
     },
     "android": {
+      "package": "com.salssa.MissOdoraAppNew",
+      "versionCode": 11,
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo.png",
-        "backgroundColor": "#ffffff"
-      },
-      "package": "com.salssa.MissOdoraAppNew",
-      "versionCode": 10,
-      "splash": {
-        "image": "./assets/splash-android.png",
-        "resizeMode": "cover",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#0c0f2e"
       }
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#00000000",
+      "barStyle": "light-content"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -40,11 +130,19 @@
     "extra": {
       "eas": {
         "projectId": "e7ac90f1-034a-4c68-83fc-080c8606b6fc"
+      },
+      "google": {
+        "webClientId": "652011575809-i5k442o5bh88rj1qqfudll01acuhktjm.apps.googleusercontent.com",
+        "androidClientId": "652011575809-q1p4abop6slt2nsmm305k4a3raniprfu.apps.googleusercontent.com",
+        "iosClientId": "652011575809-b3q00p2ou3gsmu5b29o37ehva75lpcho.apps.googleusercontent.com"
       }
     },
     "plugins": [
       "expo-mail-composer",
       "expo-font",
+      "expo-web-browser",
+      "@react-native-google-signin/google-signin",
+      "react-native-localize",
       [
         "@stripe/stripe-react-native",
         {
@@ -52,7 +150,17 @@
           "enableGooglePay": false,
           "enableApplePay": false
         }
-      ]
+      ],
+	  [
+  "expo-image-picker",
+  {
+    "photosPermission": "Cette application accède à votre galerie pour modifier votre photo de profil.",
+    "cameraPermission": false
+  }
+],
+      "expo-video",
+      "expo-localization",
+      "rn-privacy"
     ],
     "runtimeVersion": "1.0.7",
     "updates": {

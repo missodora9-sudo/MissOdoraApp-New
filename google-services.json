@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "652011575809",
+    "project_id": "missodora-c1ced",
+    "storage_bucket": "missodora-c1ced.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:652011575809:android:949007d2b320c21941be00",
+        "android_client_info": {
+          "package_name": "com.salssa.MissOdoraAppNew"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "652011575809-q1p4abop6slt2nsmm305k4a3raniprfu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.salssa.MissOdoraAppNew",
+            "certificate_hash": "e6680a2f3774a4750bebe4607702d5adab8c6689"
+          }
+        },
+        {
+          "client_id": "652011575809-i5k442o5bh88rj1qqfudll01acuhktjm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDGI-RXwKURk0f13QfDxUorkis4dHennZI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "652011575809-0ejsbplbml9dhopbttera2bpdesiqs49.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "652011575809-b3q00p2ou3gsmu5b29o37ehva75lpcho.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.salssa.MissOdoraAppNew"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

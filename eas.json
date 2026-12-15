@@ -3,8 +3,17 @@
     "version": ">= 3.0.0"
   },
   "build": {
-    "production": {
-      "channel": "production",
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
+      },
+      "channel": "development"
+    },
+    "preview": {
+      "channel": "preview",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
@@ -13,12 +22,8 @@
         "simulator": false
       }
     },
-    "preview": {
-      "channel": "preview",
-      "distribution": "internal",
-      "android": {
-        "buildType": "apk"
-      },
+    "production": {
+      "channel": "production",
       "ios": {
         "simulator": false
       }

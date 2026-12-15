@@ -1,0 +1,87 @@
+# Exclure les gros dossiers inutiles pour le build
+node_modules/
+.expo/
+dist/
+web-build/
+
+# Dossiers natifs (EAS les recréera)
+android/
+ios/
+
+# Fichiers de logs et debug
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Fichiers sensibles
+*.pem
+*.p12
+*.key
+*.mobileprovision
+*.jks
+
+# Fichiers systèmes
+.DS_Store
+Thumbs.db
+
+# Fichiers d'environnement
+.env
+.env.*
+.env.local
+.env.development.local
+.env.production.local
+.env.test.local
+
+# Autres
+*.map
+*.js.map
+README.md
+LICENSE
+
+
+# Votre .apk existant
+*.apk
+MissOdora.apk
+
+# Fichiers Git
+.git/
+
+# Dossiers d'éditeurs
+.vscode/
+.idea/
+
+# Données locales et clés privées
+utilisateurs.json
+local.properties
+*firebase-adminsdk*.json
+serviceAccount*.json
+
+# Artefacts, documents et captures
+captures/
+captures_jpg/
+dossier aab/
+MEDIATION CM2C/
+*.aab
+*.pdf
+*.html
+
+# Sauvegardes de travail
+*.bak
+*.bak-*
+*.backup
+*.backup-*
+*.sauvegarde
+
+# Visuels et vidéo non utilisés localement par l'application
+assets/Génération publicité parfum.mp4
+assets/images/
+assets/fond*.png
+assets/MissOdora_*.png
+assets/burjkhalifa.png
+assets/qissa-blue1.png
+assets/sonia-bouhouta.jpg
+assets/bg-gradient.jpg
+assets/adaptive-icon.png
+assets/icon.png
+assets/splash-android.png
