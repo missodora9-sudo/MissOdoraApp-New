@@ -1,14 +1,147 @@
 // context/CommandesContext.js
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "./AuthContext";
 import { db } from "../src/firebaseConfig";
-import { 
-  doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, 
-  collection, query, where, serverTimestamp 
+import {
+  doc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  getDoc,
+  getDocs,
+  collection,
+  query,
+  where,
+  serverTimestamp,
 } from "firebase/firestore";
 
 const COMMANDES_KEY = "@app_commandes";
+const TEMP_COMMANDES_KEY = "@app_commandes_temp";
+const COMMANDES_MASQUEES_KEY = (uid) => `@commandes_masquees_${uid}`;
+
+function campaignIdArticle(article) {
+  if (typeof article?.campaignId !== "string") return null;
+  const campaignId = article.campaignId.trim();
+  return campaignId === "" ? null : campaignId;
+}
+
+function genererCleUniqueArticle(article) {
+  const productId = article.productId || article.id || "";
+  const contenance = article.contenance || "std";
+  const collection = article.collection || "";
+  const estVenteFlash = article.estVenteFlash ? "flash" : "normal";
+  const flashId = article.estVenteFlash
+    ? (article.flashId || "flash-sans-id")
+    : "";
+  const reductionAppliquee = article.reductionAppliquee || 0;
+  const base = `${productId}_${contenance}_${collection}_${estVenteFlash}_${flashId}_${reductionAppliquee}`;
+  if (article.estVenteFlash !== true) return base;
+  const campaignId = campaignIdArticle(article) || "flash-sans-campagne";
+  return `${base}_${campaignId}`;
+}
+
+function formaterArticlesAvecContenance(articles) {
+  if (!Array.isArray(articles)) return [];
+  return articles.map((article) => {
+    const venteFlash = article?.estVenteFlash === true;
+    const cleUnique = venteFlash
+      ? genererCleUniqueArticle(article)
+      : (article.cleUnique || genererCleUniqueArticle(article));
+
+    const formate = {
+      id: article.id ?? article.productId ?? `tmp-${Date.now()}`,
+      nom: article.nom ?? article.name ?? "Produit sans nom",
+      nomComplet:
+        article.nomComplet ??
+        (article.contenance
+          ? `${article.nom ?? article.name} - ${article.contenance}`
+          : article.nom ?? article.name),
+      contenance: article.contenance ?? "100ml",
+      prix: article.prix ?? article.price ?? 0,
+      quantite: article.quantite ?? article.quantity ?? 1,
+      image: article.image ?? "",
+      productId: article.productId ?? article.id ?? "",
+      cartItemId: venteFlash ? cleUnique : (article.cartItemId || cleUnique),
+      nomAffichage: article.nomAffichage ?? article.nomComplet ?? article.nom,
+      estVenteFlash: article.estVenteFlash ?? false,
+      flashId: article.flashId ?? null,
+      prixFlash: article.prixFlash ?? null,
+      prixNormal: article.prixNormal ?? article.ancienPrix ?? null,
+      ancienPrix: article.ancienPrix ?? article.prixNormal ?? null,
+      collection: article.collection ?? "",
+      reductionAppliquee: article.reductionAppliquee ?? 0,
+      cleUnique,
+    };
+    if (venteFlash) formate.campaignId = campaignIdArticle(article);
+    return formate;
+  });
+}
+
+function controlerArticlesFlash(articles) {
+  if (!Array.isArray(articles)) return;
+  for (const article of articles) {
+    if (!article || article.estVenteFlash !== true) continue;
+    const campaignId = campaignIdArticle(article);
+    if (!campaignId) {
+      const erreur = new Error(
+        "Cette vente flash n'a pas d'identifiant de campagne. La commande n'a pas été enregistrée."
+      );
+      erreur.code = "CAMPAGNE_FLASH_REQUISE";
+      throw erreur;
+    }
+  }
+}
+
+function fingerprintArticles(articles = []) {
+  if (!Array.isArray(articles)) return "";
+  return articles
+    .map((article) => {
+      const base = `${article.productId || article.id}|${article.contenance || ""}|${Number(article.prix || 0).toFixed(2)}|${article.quantite || 1}|${article.estVenteFlash ? 1 : 0}`;
+      if (article.estVenteFlash !== true) return base;
+      return `${base}|${campaignIdArticle(article) || ""}|${typeof article.flashId === "string" ? article.flashId : ""}`;
+    })
+    .sort()
+    .join("||");
+}
+
+function fusionnerArticlesIdentiques(articlesExistants, nouvelArticle) {
+  const articlesFusionnes = [...articlesExistants];
+  const cleNouvelArticle =
+    nouvelArticle.cleUnique || genererCleUniqueArticle(nouvelArticle);
+
+  const indexExistant = articlesFusionnes.findIndex((article) => {
+    const cleExistante = article.cleUnique || genererCleUniqueArticle(article);
+    return cleExistante === cleNouvelArticle;
+  });
+
+  if (indexExistant !== -1) {
+    articlesFusionnes[indexExistant] = {
+      ...articlesFusionnes[indexExistant],
+      quantite:
+        (articlesFusionnes[indexExistant].quantite || 1) +
+        (nouvelArticle.quantite || 1),
+      cartItemId: articlesFusionnes[indexExistant].cartItemId,
+    };
+    return { articles: articlesFusionnes, fusionne: true };
+  }
+
+  const cleUnique = genererCleUniqueArticle(nouvelArticle);
+  articlesFusionnes.push({
+    ...nouvelArticle,
+    cartItemId: cleUnique,
+    cleUnique,
+    quantite: nouvelArticle.quantite || 1,
+  });
+  return { articles: articlesFusionnes, fusionne: false };
+}
 
 const CommandesContext = createContext();
 export const useCommandes = () => useContext(CommandesContext);
@@ -17,349 +150,1163 @@ export const CommandesProvider = ({ children }) => {
   const { user, isGuest } = useAuth();
   const [commandes, setCommandes] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const isFetchingRef = useRef(false);
+  const lastFetchRef = useRef(0);
 
-  // --- UTILITAIRE : lire/écrire le stock global
-  const stockRef = doc(db, "stock_global", "stock_data");
+  /* ============================
+     UTILITAIRES
+  ============================ */
 
-  const _readStockGlobal = async () => {
-    const snap = await getDoc(stockRef);
-    return snap.exists() ? snap.data() : {};
-  };
-
-  const augmenterStockProduit = async (produitId, quantite = 1) => {
-    try {
-      const stockActuel = await _readStockGlobal();
-      const actuel = stockActuel[produitId] || 0;
-      const nouveau = actuel + quantite;
-      await setDoc(stockRef, { [produitId]: nouveau }, { merge: true });
-      console.log(`📦 Stock augmenté: Produit ${produitId}, ${actuel} → ${nouveau}`);
-    } catch (err) {
-      console.error("Erreur augmentation stock:", err);
+  const sanitizeForFirestore = (obj) => {
+    const cleanObj = {};
+    for (const key in obj) {
+      if (obj[key] !== undefined) cleanObj[key] = obj[key];
     }
+    return cleanObj;
   };
 
-  // --- UTILITAIRE: supprimer champs undefined
-  const removeUndefined = (obj) => {
-    return Object.fromEntries(
-      Object.entries(obj).filter(([_, v]) => v !== undefined)
+      // Construit une commande propre pour les migrations Firestore.
+  // Aucun champ Stripe ou champ serveur provenant du cache n'est recopié.
+  const construireCommandePourMigration = (
+    commande,
+    { id, userId, guestOrderId }
+  ) => {
+    controlerArticlesFlash(commande?.articles);
+    const articles = formaterArticlesAvecContenance(
+      commande?.articles || []
     );
+    controlerArticlesFlash(articles);
+
+    const totalSource =
+      commande?.total !== undefined && commande?.total !== null
+        ? Number(commande.total)
+        : NaN;
+
+    const total = Number.isFinite(totalSource)
+      ? totalSource
+      : articles.reduce(
+          (sum, article) =>
+            sum + (Number(article.prix) || 0) * (Number(article.quantite) || 1),
+          0
+        );
+
+    const statut = String(
+      commande?.statut || "en_attente"
+    ).toLowerCase();
+
+    if (
+      !["en_attente", "pending", "en attente", "non payé"].includes(statut)
+    ) {
+      throw new Error(
+        `Migration refusée : statut non autorisé (${statut})`
+      );
+    }
+
+    return sanitizeForFirestore({
+      id,
+      userId,
+      guestOrderId,
+      temp: false,
+      date: commande?.date,
+      articles,
+      total,
+      statut,
+
+      adresseLivraison: commande?.adresseLivraison || {},
+
+      clientSnapshot: {
+        prenom: commande?.clientSnapshot?.prenom || user?.prenom || "",
+        nom: commande?.clientSnapshot?.nom || user?.nom || "",
+        email: commande?.clientSnapshot?.email || user?.email || "",
+        telephone:
+          commande?.clientSnapshot?.telephone || user?.telephone || "",
+      },
+
+      provenance: commande?.provenance,
+
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      reductionAppliquee: commande?.reductionAppliquee ?? 0,
+      montantReduction: commande?.montantReduction ?? 0,
+      codePromo: commande?.codePromo,
+    });
   };
 
-  // --- FORMATER ARTICLES
-  const formaterArticlesAvecContenance = (articles) => {
-    if (!Array.isArray(articles)) return [];
-    return articles.map(article => ({
-      id: article.id,
-      cartItemId: article.cartItemId,
-      nom: article.nom,
-      nomComplet: article.nomComplet || (article.contenance ? `${article.nom} - ${article.contenance}` : article.nom),
-      contenance: article.contenance,
-      prix: article.prix,
-      quantite: article.quantite || 1,
-      type: article.type,
-      description: article.description,
-      image: article.image,
-      productId: article.id,
-      price: article.prix,
-      quantity: article.quantite || 1,
-      name: article.nomComplet || article.nom
-    }));
-  };
+  const getNomAffichageArticle = useCallback((article) => {
+    if (!article) return "Produit inconnu";
+    const nom =
+      article.nomAffichage ?? article.nomComplet ?? article.nom ?? article.name;
+    const contenance = article.contenance;
+    if (contenance && nom && !nom.includes(contenance)) {
+      return `${nom} - ${contenance}`;
+    }
+    return nom || "Produit";
+  }, []);
 
-  // --- CHARGER COMMANDES
-  const rechargerCommandes = async () => {
-    if (isLoading) return;
+  /* ============================
+     TEMP COMMANDES HELPERS
+  ============================ */
+
+  // ✅ Rend la suppression temp robuste (supprime aussi si on lui passe un commandeId “normal”)
+  const supprimerCommandeTemp = useCallback(async (tempIdOrCommandeId) => {
     try {
+      const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
+      const tempList = tempStored ? JSON.parse(tempStored) : [];
+      const updatedTemp = Array.isArray(tempList)
+        ? tempList.filter((c) => c.id !== tempIdOrCommandeId)
+        : [];
+      await AsyncStorage.setItem(TEMP_COMMANDES_KEY, JSON.stringify(updatedTemp));
+
+      setCommandes((prev) => prev.filter((c) => c.id !== tempIdOrCommandeId));
+      return true;
+    } catch (e) {
+      console.warn("❌ supprimerCommandeTemp error:", e);
+      return false;
+    }
+  }, []);
+
+  /* ============================
+     RECHARGER COMMANDES
+  ============================ */
+
+  const rechargerCommandes = useCallback(async () => {
+    if (isFetchingRef.current || isLoading) return;
+    const now = Date.now();
+    if (now - lastFetchRef.current < 2000) return;
+
+    try {
+      isFetchingRef.current = true;
       setIsLoading(true);
-      console.log('🔄 DEBUT rechargerCommandes');
+      lastFetchRef.current = now;
+
+      const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
+      const tempList = tempStored ? JSON.parse(tempStored) : [];
 
       if (isGuest || !user?.uid) {
         const stored = await AsyncStorage.getItem(COMMANDES_KEY);
-        const parsed = stored ? JSON.parse(stored) : [];
-        const commandesUniques = [];
-        const idsVus = new Set();
-        for (const cmd of parsed) {
-          if (!idsVus.has(cmd.id)) {
-            idsVus.add(cmd.id);
-            commandesUniques.push(cmd);
-          }
-        }
-        console.log('📦 Commandes invité chargées (uniques):', commandesUniques.length);
-        setCommandes(commandesUniques);
-        setIsLoading(false);
+        const saved = stored ? JSON.parse(stored) : [];
+        setCommandes([...(tempList || []), ...(saved || [])]);
         return;
       }
 
-      console.log('🔍 Début requête Firestore pour user:', user.uid);
       const commandesCol = collection(db, "commandes");
       const q = query(commandesCol, where("userId", "==", user.uid));
       const snapshot = await getDocs(q);
 
-      const data = [];
-      const idsVusFirestore = new Set();
-      snapshot.docs.forEach(d => {
-        const cmdData = { 
-          id: d.id, 
-          ...d.data(),
-          articles: formaterArticlesAvecContenance(d.data().articles)
-        };
-        if (!idsVusFirestore.has(cmdData.id)) {
-          idsVusFirestore.add(cmdData.id);
-          data.push(cmdData);
-        }
-      });
+      const firebaseCommandes = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+        articles: formaterArticlesAvecContenance(d.data().articles || []),
+      }));
 
-      console.log('📦 Commandes Firestore uniques:', data.length);
-      setCommandes(data);
-      await AsyncStorage.setItem(`${COMMANDES_KEY}_${user.uid}`, JSON.stringify(data));
-      console.log('✅ ID des commandes uniques:', data.map(c => c.id));
+         const stored = await AsyncStorage.getItem(`${COMMANDES_KEY}_${user.uid}`);
+const saved = stored ? JSON.parse(stored) : [];
+
+// Récupérer les commandes masquées sur ce téléphone
+const masquéesStored = await AsyncStorage.getItem(
+  COMMANDES_MASQUEES_KEY(user.uid)
+);
+
+const listeMasquees = masquéesStored
+  ? JSON.parse(masquéesStored)
+  : [];
+
+const commandesMasquees = new Set(
+  Array.isArray(listeMasquees) ? listeMasquees.map(String) : []
+);
+
+const commandesFusionnees = [
+  ...(tempList || []),
+  ...(saved || []).filter((s) => !firebaseCommandes.some((f) => f.id === s.id)),
+  ...firebaseCommandes,
+].filter((cmd) => !commandesMasquees.has(String(cmd.id)));
+
+      setCommandes(commandesFusionnees);
+      await AsyncStorage.setItem(
+        `${COMMANDES_KEY}_${user.uid}`,
+        JSON.stringify(commandesFusionnees)
+      );
+
+      // Migration sécurisée des commandes temporaires vers Firestore
+      for (const cmd of tempList || []) {
+        if (!user?.uid || !cmd?.temp || !cmd?.id) continue;
+
+        try {
+          const commandesCol = collection(db, "commandes");
+
+          // Vérifier si cette commande a déjà été migrée
+          const recherche = query(
+            commandesCol,
+            where("userId", "==", user.uid),
+            where("guestOrderId", "==", cmd.id)
+          );
+
+          const existante = await getDocs(recherche);
+
+          let commandeFirestoreId;
+
+          if (!existante.empty) {
+            commandeFirestoreId = existante.docs[0].id;
+          } else {
+            commandeFirestoreId = `CMD-${Date.now()}-${Math.random()
+              .toString(36)
+              .slice(2, 9)}`;
+
+            const commandePropre = construireCommandePourMigration(
+              cmd,
+              {
+                id: commandeFirestoreId,
+                userId: user.uid,
+                guestOrderId: cmd.id,
+              }
+            );
+
+            await setDoc(
+              doc(db, "commandes", commandeFirestoreId),
+              commandePropre
+            );
+          }
+
+          // Vérifier que la commande existe bien avant de supprimer la copie locale
+          const verification = await getDoc(
+            doc(db, "commandes", commandeFirestoreId)
+          );
+
+          if (!verification.exists()) {
+            throw new Error("Commande non retrouvée après migration");
+          }
+
+          await supprimerCommandeTemp(cmd.id);
+
+          if (__DEV__) console.log("✅ Commande temporaire migrée :", commandeFirestoreId);
+        } catch (migrationError) {
+          console.warn(
+            "❌ Migration temporaire impossible :",
+            cmd.id,
+            migrationError
+          );
+        }
+      }
+
     } catch (err) {
       console.warn("❌ Erreur rechargement commandes :", err);
-      throw err;
     } finally {
       setIsLoading(false);
+      isFetchingRef.current = false;
     }
-  };
+  }, [user?.uid, isGuest, isLoading, supprimerCommandeTemp]);
 
   useEffect(() => {
     rechargerCommandes();
-  }, [user, isGuest]);
+  }, [rechargerCommandes]);
 
-  // --- PERSIST COMMANDES
-  const persistCommandes = async (nextCommandes) => {
-    const commandesUniques = [];
-    const idsVus = new Set();
-    for (const cmd of nextCommandes) {
-      if (cmd.id && !idsVus.has(cmd.id)) {
-        idsVus.add(cmd.id);
-        commandesUniques.push(cmd);
-      }
-    }
-    setCommandes(commandesUniques);
+  /* ============================
+     FUSION COMMANDES INVITÉ -> FIRESTORE
+  ============================ */
+
+
+const fusionnerCommandesInvité = useCallback(
+  async (userId) => {
     try {
-      if (isGuest) {
-        await AsyncStorage.setItem(COMMANDES_KEY, JSON.stringify(commandesUniques));
-      } else if (user?.uid) {
-        await AsyncStorage.setItem(`${COMMANDES_KEY}_${user.uid}`, JSON.stringify(commandesUniques));
+      if (!userId) {
+        throw new Error("Utilisateur introuvable pour la migration");
       }
-    } catch (err) {
-      console.warn("Erreur sauvegarde commandes :", err);
+
+      if (__DEV__) console.log("🔄 Fusion des commandes invité pour user:", userId);
+
+      const stored = await AsyncStorage.getItem(COMMANDES_KEY);
+      const commandesInvite = stored ? JSON.parse(stored) : [];
+
+      if (!Array.isArray(commandesInvite) || commandesInvite.length === 0) {
+        return { success: true, count: 0, commandesFusionnees: [] };
+      }
+
+      const commandesFusionnees = [];
+      let fusionnees = 0;
+
+      for (const commandeInvite of commandesInvite) {
+        if (!commandeInvite?.id) {
+          throw new Error("Une commande invitée ne possède pas d'identifiant");
+        }
+
+        const commandesCol = collection(db, "commandes");
+
+        const q = query(
+          commandesCol,
+          where("userId", "==", userId),
+          where("guestOrderId", "==", commandeInvite.id)
+        );
+
+        const snapshot = await getDocs(q);
+
+        if (!snapshot.empty) {
+          const d = snapshot.docs[0];
+
+          commandesFusionnees.push({
+            id: d.id,
+            ...d.data(),
+            articles: formaterArticlesAvecContenance(d.data().articles || []),
+          });
+
+          fusionnees++;
+          continue;
+        }
+
+        const newId = `CMD-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 11)}`;
+
+        const cmdFirestore = construireCommandePourMigration(
+  commandeInvite,
+  {
+    id: newId,
+    userId,
+    guestOrderId: commandeInvite.id,
+  }
+);
+
+await setDoc(
+  doc(db, "commandes", newId),
+  cmdFirestore
+);
+
+        commandesFusionnees.push(cmdFirestore);
+        fusionnees++;
+      }
+
+      // Vérifie que toutes les commandes invitées ont été retrouvées
+      // dans Firestore avant de supprimer le stockage invité.
+      for (const commandeInvite of commandesInvite) {
+        const q = query(
+          collection(db, "commandes"),
+          where("userId", "==", userId),
+          where("guestOrderId", "==", commandeInvite.id)
+        );
+
+        const verification = await getDocs(q);
+
+        if (verification.empty) {
+          throw new Error(
+            `Commande non retrouvée après migration : ${commandeInvite.id}`
+          );
+        }
+      }
+
+      await AsyncStorage.removeItem(COMMANDES_KEY);
+
+      if (__DEV__) console.log(
+        `🎉 Migration vérifiée : ${fusionnees} commande(s)`
+      );
+
+      return {
+        success: true,
+        count: fusionnees,
+        commandesFusionnees,
+      };
+    } catch (error) {
+      console.error("❌ Erreur fusion commandes invité:", error);
+
+      return {
+        success: false,
+        error: error.message,
+        commandesFusionnees: [],
+      };
+    }
+  },
+  [rechargerCommandes]
+);
+
+
+  /* ============================
+     ✅ Migration auto après login (verrouillée par UID)
+  ============================ */
+
+  const migratedUidRef = useRef(null);
+const migratingUidRef = useRef(null);
+
+useEffect(() => {
+  let cancelled = false;
+
+  const migrateGuestOrders = async () => {
+    if (isGuest || !user?.uid) {
+      migratedUidRef.current = null;
+      return;
+    }
+
+    const uid = user.uid;
+
+    if (migratedUidRef.current === uid) return;
+    if (migratingUidRef.current === uid) return;
+
+    migratingUidRef.current = uid;
+
+    try {
+      const stored = await AsyncStorage.getItem(COMMANDES_KEY);
+      const guestOrders = stored ? JSON.parse(stored) : [];
+
+      if (!Array.isArray(guestOrders) || guestOrders.length === 0) {
+        migratedUidRef.current = uid;
+        return;
+      }
+
+      if (__DEV__) console.log(
+        `🔁 Migration auto: ${guestOrders.length} commande(s) invité → Firestore`
+      );
+
+      const result = await fusionnerCommandesInvité(uid);
+
+      if (!result?.success) {
+        throw new Error(result?.error || "Échec de la migration des commandes invitées");
+      }
+
+      await rechargerCommandes();
+
+      if (!cancelled) {
+        migratedUidRef.current = uid;
+        if (__DEV__) console.log("✅ Migration des commandes invitées terminée pour:", uid);
+      }
+    } catch (e) {
+      console.warn("❌ Erreur migration auto commandes invité:", e);
+      migratedUidRef.current = null;
+    } finally {
+      if (migratingUidRef.current === uid) {
+        migratingUidRef.current = null;
+      }
     }
   };
 
-  // --- AJOUTER COMMANDE
-  const ajouterCommande = async (commande, userIdOverride = null) => {
-    const targetUserId = userIdOverride || (isGuest ? "guest" : user?.uid);
-    if (!targetUserId) return;
+  migrateGuestOrders();
 
-    const uniqueId = `CMD-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    const articlesFormates = formaterArticlesAvecContenance(commande.articles);
+  return () => {
+    cancelled = true;
+  };
+}, [isGuest, user?.uid, fusionnerCommandesInvité, rechargerCommandes]);
 
-    const cmd = {
-      id: commande.id || uniqueId,
-      date: commande.date || new Date().toISOString(),
-      articles: articlesFormates,
-      total: commande.total || 0,
-      statut: commande.statut || "en_attente",
-      adresseLivraison: commande.adresseLivraison || { adresse: "", ville: "", codePostal: "" },
-      paiement: commande.paiement || {},
-      userId: targetUserId,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
+  /* ============================
+     ✅ GET COMMANDE BY guestOrderId (Option B)
+  ============================ */
 
-    console.log('➕ Ajout commande UNIQUE:', { id: cmd.id, statut: cmd.statut, userId: cmd.userId.slice(0,10) + '...' });
+  const getCommandeByGuestOrderId = useCallback(
+    async (guestOrderId) => {
+      if (!guestOrderId) return null;
 
-    const existeDeja = commandes.find(c => c.id === cmd.id);
-    if (existeDeja) {
-      console.log('⚠️ Commande déjà existante, mise à jour à la place');
-      await mettreAJourCommande(cmd.id, cmd);
+      // 1) Mémoire
+      const local = commandes.find(
+        (c) => c.guestOrderId === guestOrderId && c.userId === user?.uid
+      );
+      if (local) return local;
+
+      // 2) Firestore
+      if (isGuest || !user?.uid) return null;
+
+      try {
+        const commandesCol = collection(db, "commandes");
+        const q = query(
+          commandesCol,
+          where("userId", "==", user.uid),
+          where("guestOrderId", "==", guestOrderId)
+        );
+
+        const snapshot = await getDocs(q);
+        if (snapshot.empty) return null;
+
+        const d = snapshot.docs[0];
+        return {
+          id: d.id,
+          ...d.data(),
+          articles: formaterArticlesAvecContenance(d.data().articles || []),
+        };
+      } catch (e) {
+        console.warn("❌ getCommandeByGuestOrderId error:", e);
+        return null;
+      }
+    },
+    [commandes, isGuest, user?.uid]
+  );
+  // Vérifie la contenance des nouveaux articles avant leur enregistrement
+  const validerContenancesNouveauxArticles = (articles) => {
+    for (const article of articles || []) {
+      const contenance =
+        typeof article?.contenance === "string"
+          ? article.contenance.trim()
+          : "";
+
+      if (!contenance) {
+        const erreur = new Error(
+          `Contenance manquante pour le produit ${article?.productId || article?.id || "inconnu"}`
+        );
+        erreur.code = "CONTENANCE_MANQUANTE";
+        throw erreur;
+      }
+    }
+  };
+  /* ============================
+     AJOUTER COMMANDE
+  ============================ */
+
+  const ajouterCommande = async (commande, specificUserId = null) => {
+    validerContenancesNouveauxArticles(commande?.articles);
+    controlerArticlesFlash(commande?.articles);
+
+    const userIdActuel = specificUserId || user?.uid;
+
+    const commandeExistante = commandes.find((c) => {
+      const memeUtilisateur = isGuest ? c.temp : c.userId === userIdActuel;
+      const estEnAttente = ["en_attente", "pending", "en attente", "non payé"].includes(
+        (c.statut || "").toLowerCase()
+      );
+      return memeUtilisateur && estEnAttente;
+    });
+
+    let id;
+    let cmd;
+
+    if (commandeExistante && commande.articles?.length > 0) {
+      controlerArticlesFlash([
+        ...(commandeExistante.articles || []),
+        ...commande.articles,
+      ]);
+      let articlesFusionnes = formaterArticlesAvecContenance(commandeExistante.articles);
+
+      for (const nouvelArticle of commande.articles) {
+        const articleFormate = formaterArticlesAvecContenance([nouvelArticle])[0];
+        const result = fusionnerArticlesIdentiques(articlesFusionnes, articleFormate);
+        articlesFusionnes = result.articles;
+      }
+
+      controlerArticlesFlash(articlesFusionnes);
+      id = commandeExistante.id;
+      const nouveauTotal = articlesFusionnes.reduce(
+        (sum, a) => sum + (a.prix || 0) * (a.quantite || 1),
+        0
+      );
+
+      cmd = {
+        ...commandeExistante,
+        articles: articlesFusionnes,
+        total: nouveauTotal,
+        updatedAt: serverTimestamp(),
+      };
+
+      setCommandes((prev) => prev.map((c) => (c.id === id ? cmd : c)));
+
+      if (commandeExistante.temp) {
+        const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
+        const tempList = tempStored ? JSON.parse(tempStored) : [];
+        const updatedTemp = (tempList || []).map((c) => (c.id === id ? cmd : c));
+        await AsyncStorage.setItem(TEMP_COMMANDES_KEY, JSON.stringify(updatedTemp));
+      } else if (!isGuest && user?.uid) {
+        await updateDoc(
+          doc(db, "commandes", id),
+          sanitizeForFirestore({
+            articles: cmd.articles,
+            total: nouveauTotal,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } else {
+        const storageKey = isGuest || !user?.uid ? COMMANDES_KEY : `${COMMANDES_KEY}_${user.uid}`;
+        const stored = await AsyncStorage.getItem(storageKey);
+        const saved = stored ? JSON.parse(stored) : [];
+        const updatedSaved = (saved || []).map((c) => (c.id === id ? cmd : c));
+        await AsyncStorage.setItem(storageKey, JSON.stringify(updatedSaved));
+      }
+
       return cmd;
     }
 
-    await persistCommandes([cmd, ...commandes]);
+    id = commande.id || `CMD-${Date.now()}`;
 
-    if (!isGuest && user?.uid) {
-      const commandeRef = doc(db, "commandes", cmd.id);
-      await setDoc(commandeRef, cmd);
-      console.log('💾 Commande sauvegardée dans Firestore');
+    let articlesFusionnes = [];
+    for (const article of commande.articles || []) {
+      const articleFormate = formaterArticlesAvecContenance([article])[0];
+      const result = fusionnerArticlesIdentiques(articlesFusionnes, articleFormate);
+      articlesFusionnes = result.articles;
     }
+
+    controlerArticlesFlash(articlesFusionnes);
+
+    const estCommandeInvite = isGuest && !specificUserId && !user?.uid;
+
+    cmd = {
+      id,
+      userId: userIdActuel || null,
+      temp: estCommandeInvite || undefined,
+      date: commande.date,
+      articles: articlesFusionnes,
+      total: articlesFusionnes.reduce(
+        (sum, a) => sum + (a.prix || 0) * (a.quantite || 1),
+        0
+      ),
+
+      statut: commande.statut ?? "en_attente",
+      adresseLivraison: commande.adresseLivraison || {},
+
+      // Copie des coordonnées client conservée avec la commande
+      clientSnapshot: {
+        prenom: commande.clientSnapshot?.prenom || user?.prenom || "",
+        nom: commande.clientSnapshot?.nom || user?.nom || "",
+        email: commande.clientSnapshot?.email || user?.email || "",
+        telephone: commande.clientSnapshot?.telephone || user?.telephone || "",
+      },
+
+      provenance: commande.provenance,
+
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      reductionAppliquee: commande.reductionAppliquee ?? 0,
+      montantReduction: commande.montantReduction ?? 0,
+      codePromo: commande.codePromo,
+    };
+
+    setCommandes((prev) => [cmd, ...prev]);
+
+    if (specificUserId || (!isGuest && user?.uid)) {
+      await setDoc(
+        doc(db, "commandes", id),
+        sanitizeForFirestore({ ...cmd, temp: false })
+      );
+    } else {
+      const stored = await AsyncStorage.getItem(COMMANDES_KEY);
+      const saved = stored ? JSON.parse(stored) : [];
+      await AsyncStorage.setItem(
+        COMMANDES_KEY,
+        JSON.stringify([cmd, ...(saved || [])])
+      );
+    }
+
 
     return cmd;
   };
 
-  // --- METTRE À JOUR COMMANDE
-  const mettreAJourCommande = async (id, donneesMaj) => {
-    try {
-      console.log(`🔄 Mise à jour commande ${id}:`, donneesMaj);
-      console.log(`👤 User actuel:`, user?.uid, 'isGuest:', isGuest);
+  const ajouterCommandeTemp = async (commande) => {
+  validerContenancesNouveauxArticles(commande?.articles);
+  controlerArticlesFlash(commande?.articles);
 
-      if (donneesMaj.articles) {
-        donneesMaj.articles = formaterArticlesAvecContenance(donneesMaj.articles);
-      }
+  const id = commande.id || `CMD-TMP-${Date.now()}`;
 
-      const updated = commandes.map(cmd =>
-        cmd.id === id ? { ...cmd, ...donneesMaj, updatedAt: serverTimestamp() } : cmd
-      );
-      await persistCommandes(updated);
-
-      const commande = commandes.find(c => c.id === id);
-      if (!isGuest && user?.uid && commande) {
-        const commandeRef = doc(db, "commandes", id);
-        const dataToUpdate = removeUndefined({ ...donneesMaj, updatedAt: serverTimestamp() });
-        await updateDoc(commandeRef, dataToUpdate);
-        console.log(`✅ Commande ${id} mise à jour dans Firestore`);
-      } else {
-        console.log('⚠️ Commande NON sauvegardée dans Firestore - Raison:',
-          isGuest ? 'Mode invité' : !user?.uid ? 'User non connecté' : 'Commande non trouvée');
-      }
-    } catch (err) {
-      console.error("❌ Erreur update commande :", err);
-      throw err;
+    let articlesFusionnes = [];
+    for (const article of commande.articles || []) {
+      const articleFormate = formaterArticlesAvecContenance([article])[0];
+      const result = fusionnerArticlesIdentiques(articlesFusionnes, articleFormate);
+      articlesFusionnes = result.articles;
     }
-  };
 
-  // --- MARQUER COMMANDE PAYÉE
-  const marquerCommandePayee = async (commandeId, paymentIntentId = null, detailsPaiement = {}) => {
-    try {
-      console.log(`💰 Marquer commande ${commandeId} comme payée`);
-      const updates = removeUndefined({
-        statut: "payée",
-        datePaiement: new Date().toISOString(),
-        stripePaymentIntentId: paymentIntentId,
-        ...detailsPaiement,
-        updatedAt: serverTimestamp()
-      });
+    controlerArticlesFlash(articlesFusionnes);
 
-      await mettreAJourCommande(commandeId, updates);
-
-      setTimeout(() => {
-        rechargerCommandes();
-      }, 1500);
-
-      console.log(`✅ Commande ${commandeId} marquée comme payée`);
-      return true;
-    } catch (error) {
-      console.error("❌ Erreur marquage commande payée:", error);
-      throw error;
-    }
-  };
-
-  // --- AUTRES FONCTIONS (supprimer, récupérer commandes, statistiques)
-  // Gardées telles quelles mais utilisent maintenant les fonctions corrigées
-
-  const getCommandesEnAttente = () => {
-    const enAttente = commandes.filter(c => {
-      const statut = (c.statut ?? "").toString().toLowerCase().trim();
-      return ["en_attente","en attente","non payé","non payee","non paye","pending","non-payé","en attente de paiement"].includes(statut);
-    });
-    console.log('⏳ Commandes en attente trouvées:', enAttente.length);
-    return enAttente;
-  };
-
-  const getCommandesPayees = () => {
-    const payees = commandes.filter(c => {
-      const statut = (c.statut ?? "").toString().toLowerCase().trim();
-      return ["payée","payee","payé","paye","paid"].some(s => statut.includes(s));
-    });
-    console.log('💰 Commandes payées trouvées:', payees.length);
-    return payees;
-  };
-
-  const getStatistiquesCommandes = () => {
-    console.log('📊 Calcul des statistiques pour', commandes.length, 'commandes uniques');
-    const commandesEnAttente = getCommandesEnAttente();
-    const commandesPayees = getCommandesPayees();
-    const stats = {
-      total: commandes.length,
-      enAttente: commandesEnAttente.length,
-      payees: commandesPayees.length
+    const cmd = {
+      ...commande,
+      id,
+      articles: articlesFusionnes,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      statut: "en_attente",
+      temp: true,
+      adresseLivraison: commande.adresseLivraison || {},
+      total: articlesFusionnes.reduce(
+        (sum, a) => sum + (a.prix || 0) * (a.quantite || 1),
+        0
+      ),
+      reductionAppliquee: commande.reductionAppliquee ?? 0,
+      montantReduction: commande.montantReduction ?? 0,
     };
-    console.log('📊 Statistiques FINALES:', stats);
-    return stats;
+
+    const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
+    const tempList = tempStored ? JSON.parse(tempStored) : [];
+    await AsyncStorage.setItem(TEMP_COMMANDES_KEY, JSON.stringify([cmd, ...(tempList || [])]));
+
+    setCommandes((prev) => [cmd, ...prev]);
+    return cmd;
   };
 
-  const getCommandeById = (commandeId) => commandes.find(c => c.id === commandeId);
+  /* ============================
+     METTRE À JOUR COMMANDE
+  ============================ */
 
-  const getArticlesGroupesParContenance = (commandeId) => {
-    const commande = getCommandeById(commandeId);
-    if (!commande || !Array.isArray(commande.articles)) return {};
-    const groupes = {};
-    commande.articles.forEach(article => {
-      const cle = `${article.nom}_${article.contenance || 'standard'}`;
-      if (!groupes[cle]) {
-        groupes[cle] = {
-          nom: article.nom,
-          contenance: article.contenance,
-          nomAffichage: article.nomComplet || article.nom,
-          prixUnitaire: article.prix || 0,
-          quantiteTotal: 0,
-          montantTotal: 0,
-          articles: []
-        };
+  const mettreAJourCommande = async (id, updates) => {
+  if (!id) return false;
+
+  try {
+    const commandeLocale = commandes.find((c) => c.id === id);
+
+    const updatesAvecFormat = {
+      ...updates,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (updates.articles) {
+      controlerArticlesFlash(updates.articles);
+      updatesAvecFormat.articles = formaterArticlesAvecContenance(
+        updates.articles
+      );
+      controlerArticlesFlash(updatesAvecFormat.articles);
+    }
+
+    // 1. Commande temporaire : stockage local uniquement
+    if (commandeLocale?.temp) {
+      const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
+      const tempList = tempStored ? JSON.parse(tempStored) : [];
+
+      const updatedTemp = (tempList || []).map((c) =>
+        c.id === id ? { ...c, ...updatesAvecFormat } : c
+      );
+
+      await AsyncStorage.setItem(
+        TEMP_COMMANDES_KEY,
+        JSON.stringify(updatedTemp)
+      );
+
+      setCommandes((prev) =>
+        prev.map((c) =>
+          c.id === id ? { ...c, ...updatesAvecFormat } : c
+        )
+      );
+
+      return true;
+    }
+
+    // 2. Client connecté : Firestore doit confirmer la mise à jour
+    if (!isGuest && user?.uid) {
+      await updateDoc(
+        doc(db, "commandes", id),
+        sanitizeForFirestore(updatesAvecFormat)
+      );
+
+      // Mise à jour de l'état local seulement après succès Firestore
+      setCommandes((prev) =>
+        prev.map((c) =>
+          c.id === id ? { ...c, ...updatesAvecFormat } : c
+        )
+      );
+
+      // Le cache local est secondaire : son échec ne doit pas
+      // transformer une mise à jour Firestore réussie en échec.
+      try {
+        const storageKey = `${COMMANDES_KEY}_${user.uid}`;
+        const stored = await AsyncStorage.getItem(storageKey);
+
+        if (stored) {
+          const saved = JSON.parse(stored);
+          const updatedSaved = (saved || []).map((c) =>
+            c.id === id ? { ...c, ...updatesAvecFormat } : c
+          );
+
+          await AsyncStorage.setItem(
+            storageKey,
+            JSON.stringify(updatedSaved)
+          );
+        }
+      } catch (cacheError) {
+        console.warn(
+          "⚠️ Mise à jour du cache local impossible :",
+          cacheError
+        );
       }
-      const quantite = article.quantite || 1;
-      const prix = article.prix || 0;
-      groupes[cle].quantiteTotal += quantite;
-      groupes[cle].montantTotal += prix * quantite;
-      groupes[cle].articles.push(article);
-    });
-    return Object.values(groupes);
-  };
 
-  // --- FUSION COMMANDES INVITÉ
-  const fusionnerCommandesInvité = async (nouvelUtilisateurId) => {
-    try {
+      return true;
+    }
+
+    // 3. Client invité : stockage local
+    if (isGuest) {
       const stored = await AsyncStorage.getItem(COMMANDES_KEY);
-      if (!stored) return;
-      const commandesInvité = JSON.parse(stored);
-      if (!commandesInvité || commandesInvité.length === 0) return;
+      const saved = stored ? JSON.parse(stored) : [];
 
-      const idsVus = new Set();
-      const commandesUniques = [];
-      for (const cmd of commandesInvité) {
-        if (!idsVus.has(cmd.id)) {
-          idsVus.add(cmd.id);
-          commandesUniques.push(cmd);
+      const updatedSaved = (saved || []).map((c) =>
+        c.id === id ? { ...c, ...updatesAvecFormat } : c
+      );
+
+      await AsyncStorage.setItem(
+        COMMANDES_KEY,
+        JSON.stringify(updatedSaved)
+      );
+
+      setCommandes((prev) =>
+        prev.map((c) =>
+          c.id === id ? { ...c, ...updatesAvecFormat } : c
+        )
+      );
+
+      return true;
+    }
+
+    console.error("❌ Mise à jour impossible : utilisateur non identifié.");
+    return false;
+
+  } catch (error) {
+    console.error("❌ Erreur mise à jour commande :", error);
+    return false;
+  }
+};
+
+/* ============================
+     SUPPRIMER COMMANDE
+  ============================ */
+
+
+const supprimerCommande = async (commandeId) => {
+  const cmd = commandes.find((c) => c.id === commandeId);
+
+  // Commandes temporaires
+  if (cmd?.temp) {
+    return await supprimerCommandeTemp(commandeId);
+  }
+
+  try {
+    // Commandes invité : stockage local uniquement
+    if (isGuest) {
+      const stored = await AsyncStorage.getItem(COMMANDES_KEY);
+      const saved = stored ? JSON.parse(stored) : [];
+
+      await AsyncStorage.setItem(
+        COMMANDES_KEY,
+        JSON.stringify((saved || []).filter((c) => c.id !== commandeId))
+      );
+
+      setCommandes((prev) => prev.filter((c) => c.id !== commandeId));
+      return true;
+    }
+
+    if (!user?.uid) return false;
+
+    // Relire la commande directement dans Firestore
+    const commandeRef = doc(db, "commandes", String(commandeId));
+    const commandeSnap = await getDoc(commandeRef);
+
+    if (!commandeSnap.exists()) {
+      console.warn("Suppression refusée : commande introuvable.");
+      return false;
+    }
+
+    const commandeFirestore = commandeSnap.data();
+
+    // Vérifier le propriétaire
+    if (String(commandeFirestore.userId || "") !== String(user.uid)) {
+      console.warn("Suppression refusée : propriétaire incorrect.");
+      return false;
+    }
+
+    const statut = String(commandeFirestore.statut || "")
+      .trim()
+      .toLowerCase();
+
+    const statutPaiement = String(
+      commandeFirestore.stripePaymentStatus || ""
+    ).trim().toLowerCase();
+
+    const estPayee = ["payée", "payee", "paid"].includes(statut);
+    const paiementConfirme = statutPaiement === "succeeded";
+
+    const paiementEnCours = [
+      "processing",
+      "requires_action",
+      "requires_confirmation",
+      "requires_capture",
+    ].includes(statutPaiement);
+
+    // Commandes Stripe : masquer uniquement, ne jamais supprimer
+    if (
+      estPayee ||
+      paiementConfirme ||
+      paiementEnCours ||
+      commandeFirestore.stripePaymentIntentId
+    ) {
+      const cleMasque = COMMANDES_MASQUEES_KEY(user.uid);
+
+     const storedMasque = await AsyncStorage.getItem(cleMasque);
+const listeMasquees = storedMasque ? JSON.parse(storedMasque) : [];
+
+const idsMasques = Array.isArray(listeMasquees)
+  ? listeMasquees
+  : [];
+
+      if (!idsMasques.map(String).includes(String(commandeId))) {
+        idsMasques.push(String(commandeId));
+      }
+
+      await AsyncStorage.setItem(
+        cleMasque,
+        JSON.stringify(idsMasques)
+      );
+
+      setCommandes((prev) =>
+        prev.filter((c) => String(c.id) !== String(commandeId))
+      );
+
+      // Nettoyer le cache local
+      try {
+        const stored = await AsyncStorage.getItem(
+          `${COMMANDES_KEY}_${user.uid}`
+        );
+
+        const saved = stored ? JSON.parse(stored) : [];
+
+        await AsyncStorage.setItem(
+          `${COMMANDES_KEY}_${user.uid}`,
+          JSON.stringify(
+            saved.filter((c) => String(c.id) !== String(commandeId))
+          )
+        );
+      } catch (cacheError) {
+        console.warn("Erreur nettoyage cache commandes :", cacheError);
+      }
+
+      if (__DEV__) console.log("Commande masquée, données Stripe conservées :", commandeId);
+      return true;
+    }
+
+    // Suppression définitive : uniquement commandes en attente
+    const statutsSupprimables = [
+      "en_attente",
+      "pending",
+      "en attente",
+      "non payé",
+    ];
+
+    if (!statutsSupprimables.includes(statut)) {
+      console.warn(
+        "Suppression refusée : statut inconnu ou non autorisé.",
+        statut
+      );
+      return false;
+    }
+
+    await deleteDoc(commandeRef);
+
+    setCommandes((prev) =>
+      prev.filter((c) => String(c.id) !== String(commandeId))
+    );
+
+    // Nettoyer le cache local
+    try {
+      const stored = await AsyncStorage.getItem(
+        `${COMMANDES_KEY}_${user.uid}`
+      );
+
+      const saved = stored ? JSON.parse(stored) : [];
+
+      await AsyncStorage.setItem(
+        `${COMMANDES_KEY}_${user.uid}`,
+        JSON.stringify(
+          saved.filter((c) => String(c.id) !== String(commandeId))
+        )
+      );
+    } catch (cacheError) {
+      console.warn("Erreur nettoyage cache commandes :", cacheError);
+    }
+
+    return true;
+  } catch (error) {
+    console.warn("Erreur suppression commande :", error);
+    return false;
+  }
+};
+
+  /* ============================
+     ✅ DÉDOUBLONNAGE APRÈS PAIEMENT (résout Register manuel)
+  ============================ */
+
+  const supprimerDoublonsEnAttenteApresPaiement = useCallback(
+  async (paidCommandeId) => {
+    if (!paidCommandeId) return;
+
+    // Sécurité : aucune commande Firestore n'est supprimée automatiquement.
+    // Les doublons éventuels restent conservés pour vérification.
+    if (__DEV__) console.log(
+      "🔒 Nettoyage automatique désactivé : commandes conservées.",
+      paidCommandeId
+    );
+
+    return true;
+  },
+  []
+);
+
+  /* ============================
+     GETTERS
+  ============================ */
+
+  const getCommandesEnAttente = useCallback(() => {
+    return commandes.filter((c) =>
+      ["en_attente", "pending", "en attente", "non payé"].includes(
+        (c.statut ?? "").toLowerCase()
+      )
+    );
+  }, [commandes]);
+
+  const getCommandesPayees = useCallback(() => {
+    return commandes.filter((c) =>
+      ["payée", "paid", "payee"].includes((c.statut ?? "").toLowerCase())
+    );
+  }, [commandes]);
+
+  const getStatistiquesCommandes = useCallback(
+    () => ({
+      total: commandes.length,
+      enAttente: getCommandesEnAttente().length,
+      payees: getCommandesPayees().length,
+    }),
+    [commandes, getCommandesEnAttente, getCommandesPayees]
+  );
+
+  const getCommandeById = useCallback(
+    async (id) => {
+      if (!id) return null;
+
+      const commandeLocale = commandes.find((c) => c.id === id);
+      if (commandeLocale) return commandeLocale;
+
+      if (!isGuest && user?.uid) {
+        try {
+          const docRef = doc(db, "commandes", id);
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+            return {
+              id: docSnap.id,
+              ...docSnap.data(),
+              articles: formaterArticlesAvecContenance(docSnap.data().articles || []),
+            };
+          }
+        } catch (error) {
+          console.error("❌ Erreur getCommandeById:", error);
         }
       }
 
-      const commandesAvecUser = commandesUniques.map(c => ({ 
-        ...c, 
-        userId: nouvelUtilisateurId,
-        updatedAt: serverTimestamp()
-      }));
+      return null;
+    },
+    [commandes, isGuest, user?.uid]
+  );
 
-      for (const cmd of commandesAvecUser) {
-        const commandeRef = doc(db, "commandes", cmd.id);
-        await setDoc(commandeRef, cmd);
-      }
+  const marquerCommandePayee = async (id) => {
+    await mettreAJourCommande(id, {
+      statut: "payée",
+      datePaiement: new Date().toISOString(),
+    });
+  };
 
-      await AsyncStorage.removeItem(COMMANDES_KEY);
-      await persistCommandes(commandesAvecUser);
 
-      console.log(`✅ ${commandesAvecUser.length} commandes invité fusionnées pour l'utilisateur ${nouvelUtilisateurId}`);
-    } catch (err) {
-      console.error("❌ Erreur fusion commandes invité :", err);
+
+  const annulerCommande = async (commandeId) => {
+    try {
+      const cmd = commandes.find((c) => c.id === commandeId);
+      if (!cmd) return false;
+
+      const isEnAttente = ["en_attente", "pending", "en attente", "non payé"].includes(
+        (cmd.statut || "").toLowerCase()
+      );
+      if (!isEnAttente) return false;
+
+      return await supprimerCommande(commandeId);
+    } catch (error) {
+      console.error("❌ Erreur annulation:", error);
+      return false;
     }
   };
 
+  const supprimerArticleDeCommande = useCallback(
+  async (commandeId, articleId) => {
+    if (!commandeId || !articleId) return false;
+
+    try {
+      const commandeLocale = commandes.find(
+        (c) => String(c.id) === String(commandeId)
+      );
+
+      if (!commandeLocale) {
+        console.warn("Suppression article : commande introuvable.");
+        return false;
+      }
+
+      const statut = String(commandeLocale.statut || "").toLowerCase();
+      const estEnAttente = [
+        "en_attente",
+        "pending",
+        "en attente",
+        "non payé",
+      ].includes(statut);
+
+      if (!estEnAttente) {
+        console.warn("Suppression article refusée : commande non en attente.");
+        return false;
+      }
+
+      if (
+        commandeLocale.stripePaymentIntentId ||
+        commandeLocale.stripePaymentStatus ||
+        commandeLocale.datePaiement
+      ) {
+        console.warn("Suppression article refusée : paiement déjà associé.");
+        return false;
+      }
+
+      const articles = Array.isArray(commandeLocale.articles)
+        ? commandeLocale.articles
+        : [];
+
+      if (articles.length <= 1) {
+        console.warn("Suppression article refusée : il faut au moins un article.");
+        return false;
+      }
+
+      const nouveauxArticles = articles.filter((a) => {
+        const id =
+          a.cartItemId || a.id || a.productId || `${a.nom}_${a.contenance}`;
+        return String(id) !== String(articleId);
+      });
+
+      if (nouveauxArticles.length === articles.length) {
+        console.warn("Suppression article : article non trouvé.");
+        return false;
+      }
+
+      const nouveauTotal = nouveauxArticles.reduce(
+        (sum, a) =>
+          sum +
+          (Number(a.prix || a.price || 0) || 0) *
+            (Number(a.quantite || a.quantity || 1) || 1),
+        0
+      );
+
+      const success = await mettreAJourCommande(commandeId, {
+        articles: nouveauxArticles,
+        total: nouveauTotal,
+      });
+
+      return success;
+    } catch (error) {
+      console.warn("Erreur suppression article :", error);
+      return false;
+    }
+  },
+  [commandes, mettreAJourCommande]
+);
+
+  /* ============================
+     PROVIDER
+  ============================ */
+
   return (
-    <CommandesContext.Provider value={{
-      commandes,
-      ajouterCommande,
-      mettreAJourCommande,
-      marquerCommandePayee,
-      rechargerCommandes,
-      getCommandesEnAttente,
-      getCommandesPayees,
-      getStatistiquesCommandes,
-      getCommandeById,
-      getArticlesGroupesParContenance,
-      persistCommandes,
-      fusionnerCommandesInvité,
-      isLoading
-    }}>
+    <CommandesContext.Provider
+      value={{
+        commandes,
+        ajouterCommande,
+        ajouterCommandeTemp,
+        mettreAJourCommande,
+        annulerCommande,
+        marquerCommandePayee,
+        supprimerCommande,
+		supprimerArticleDeCommande,
+        rechargerCommandes,
+        getCommandesEnAttente,
+        getCommandesPayees,
+        getStatistiquesCommandes,
+        getCommandeById,
+        getNomAffichageArticle,
+        fusionnerCommandesInvité,
+        getCommandeByGuestOrderId,
+        supprimerDoublonsEnAttenteApresPaiement, // ✅ NOUVEAU
+        isLoading,
+      }}
+    >
       {children}
     </CommandesContext.Provider>
   );
