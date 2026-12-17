@@ -1,415 +1,696 @@
-import React, { useState, useRef, useEffect } from "react";
-import { 
-  View, Text, FlatList, Image, TouchableOpacity, StyleSheet, TextInput, Animated, ActivityIndicator, Dimensions 
+// screens/DiversScreen.js
+import React, { useState, useEffect } from "react";
+import {
+  View,
+  Text,
+  FlatList,
+  Image,
+  ImageBackground,
+  TouchableOpacity,
+  StyleSheet,
+  TextInput,
+  Dimensions
 } from "react-native";
+import { usePanier } from "../context/PanierContext";
+import { LinearGradient } from "expo-linear-gradient";
+import Icon from "react-native-vector-icons/MaterialIcons";
+import { useAppTranslation } from "../hooks/useAppTranslation";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { produitsParMarque } from "../data/produitsData";
+import { brandConfig } from "../src/ui/theme";
+import TopToolbar from "../src/ui/TopToolbar";
 
-// ⚡️ CONFIGURATION GITHUB POUR LES IMAGES
-const GITHUB_USERNAME = "missodora9-sudo";
-const GITHUB_REPO = "missodora-backend-server";
-const GITHUB_BRANCH = "main";
-const GITHUB_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_USERNAME}/${GITHUB_REPO}/${GITHUB_BRANCH}/`;
+const { width, height } = Dimensions.get("window");
+const SCALE = Math.min(width / 430, height / 900, 0.75);
+const NUM_COLUMNS = 2;
+const ITEM_MARGIN = 4 * SCALE;
+const ITEM_WIDTH = (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 30 * SCALE) / NUM_COLUMNS;
 
-const { width } = Dimensions.get("window");
-const SCALE = width / 390; // Échelle pour l'adaptation aux écrans
-
-// 📦 DONNÉES DES PRODUITS DIVERS
-const produitsInitiaux = [
-  { 
-    id: "1", 
-    nom: "Chanel N°5", 
-    description: "Parfum emblématique et intemporel, Chanel N°5 incarne l'élégance et la sophistication. Créé en 1921, ce chef-d'œuvre olfactif allie la fraîcheur des hespérides aux richesses florales et aux notes boisées chaleureuses.", 
-    prix: 89.99, 
-    image: GITHUB_BASE_URL + "chanel_no5.png",
-    type: "Eau de parfum - Femme",
-    contenances: ["50ml", "100ml", "200ml"]
-  },
-  { 
-    id: "2", 
-    nom: "Bleu de Chanel", 
-    description: "Un parfum masculin audacieux et raffiné aux notes boisées et aromatiques. Une fragrance moderne qui incarne la masculinité contemporaine.", 
-    prix: 95.99, 
-    image: GITHUB_BASE_URL + "bleu_chanel.png",
-    type: "Eau de toilette - Homme",
-    contenances: ["50ml", "100ml"]
-  },
-  { 
-    id: "3", 
-    nom: "Lacoste Essential", 
-    description: "Fraîcheur et élégance sportive dans un flacon emblématique. Idéal pour un usage quotidien, ce parfum allie légèreté et caractère.", 
-    prix: 49.99, 
-    image: GITHUB_BASE_URL + "lacoste.png",
-    type: "Eau de toilette - Homme",
-    contenances: ["100ml"]
-  },
-  { 
-    id: "4", 
-    nom: "Versace Eros", 
-    description: "Un parfum vibrant et séduisant aux notes de menthe, vert pomme et vanille. Une ode à la passion et à la sensualité, inspirée par le dieu grec de l'amour.", 
-    prix: 69.99, 
-    image: GITHUB_BASE_URL + "Eros.jpg",
-    type: "Eau de toilette - Homme",
-    contenances: ["50ml", "100ml"]
-  },
-  { 
-    id: "5", 
-    nom: "Dior J'adore", 
-    description: "Parfum lumineux et radiant, J'adore célèbre la féminité absolue. Une cascade florale ensoleillée qui magnifie chaque femme.", 
-    prix: 99.99, 
-    image: GITHUB_BASE_URL + "jadore.png",
-    type: "Eau de parfum - Femme",
-    contenances: ["50ml", "100ml", "150ml"]
-  },
-  { 
-    id: "6", 
-    nom: "Azzaro Wanted", 
-    description: "Le parfum de l'adrénaline, pour les hommes audacieux qui osent prendre des risques. Une fragrance intense et captivante aux notes épicées.", 
-    prix: 59.99, 
-    image: GITHUB_BASE_URL + "Wanted.png",
-    type: "Eau de parfum - Homme",
-    contenances: ["60ml", "100ml"]
-  },
-];
+const BACKGROUND_URL =
+  "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond8.png";
+const BACKGROUND_SRC =
+  brandConfig &&
+  brandConfig.backgrounds &&
+  brandConfig.backgrounds.diversScreen
+    ? brandConfig.backgrounds.diversScreen
+    : BACKGROUND_URL;
 
 export default function DiversScreen({ navigation }) {
-  const [produits, setProduits] = useState([]);
-  const [recherche, setRecherche] = useState("");
-  const [imageLoading, setImageLoading] = useState({});
-  const fadeAnim = useRef(new Animated.Value(1)).current;
-  const [loading, setLoading] = useState(true);
+  const { t, i18n } = useAppTranslation();
+  const { ajouterAuPanier } = usePanier();
+  const [backgroundError, setBackgroundError] = useState(false);
 
-  // Simuler un appel API
+  const produitsInitiaux = produitsParMarque["COLLECTION DIVERS"] || [];
+
+  const [produits] = useState(produitsInitiaux);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filteredProduits, setFilteredProduits] = useState(produitsInitiaux);
+  const [activeFilter, setActiveFilter] = useState("all");
+  const [refreshKey, setRefreshKey] = useState(0);
+
   useEffect(() => {
-    setTimeout(() => {
-      setProduits(produitsInitiaux);
-      setLoading(false);
-    }, 800);
-  }, []);
+    setRefreshKey((prev) => prev + 1);
+  }, [i18n.language]);
 
-  // 🔥 ANIMATION DE LA RECHERCHE
-  const handleSearchChange = (text) => {
-    Animated.timing(fadeAnim, {
-      toValue: 0,
-      duration: 150,
-      useNativeDriver: true,
-    }).start(() => {
-      setRecherche(text);
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 250,
-        useNativeDriver: true,
-      }).start();
+  const handleAjouterPanier = (produit) => {
+    ajouterAuPanier({
+      ...produit,
+      nomComplet: `${produit.nom} - 100ml`,
+      contenance: "100ml",
+      disponible: true,
+      estVenteFlash: false
     });
   };
 
-  // 🔥 GESTION DU CHARGEMENT DES IMAGES
-  const handleImageLoadStart = (id) => {
-    setImageLoading(prev => ({ ...prev, [id]: true }));
-  };
-
-  const handleImageLoadEnd = (id) => {
-    setImageLoading(prev => ({ ...prev, [id]: false }));
-  };
-
-  const produitsFiltres = produits.filter(p =>
-    p.nom.toLowerCase().includes(recherche.toLowerCase())
-  );
-
-  // 🔥 FONCTION POUR NAVIGUER VERS LA PAGE PRODUIT
   const handleVoirProduit = (produit) => {
-    console.log("🚀 Navigation vers ProduitScreen:", produit.nom);
-    
-    navigation.navigate("Produit", { 
+    navigation.navigate("Produit", {
       produit: {
         ...produit,
-        // 🔥 PASSER TOUTES LES DONNÉES NÉCESSAIRES
-        image: produit.image, // URL complète déjà présente
-        contenances: produit.contenances || ["50ml", "100ml"],
-        prixParContenance: produit.contenances 
-          ? produit.contenances.reduce((acc, contenance) => {
-              // Calcul automatique des prix par contenance
-              const basePrix = produit.prix;
-              const multiplicateur = contenance === "50ml" ? 1 : 
-                                   contenance === "100ml" ? 1.8 : 
-                                   contenance === "200ml" ? 3.2 : 1;
-              acc[contenance] = parseFloat((basePrix * multiplicateur).toFixed(2));
-              return acc;
-            }, {})
-          : { "50ml": produit.prix, "100ml": produit.prix * 1.8 },
-        type: produit.type || "Eau de parfum"
+        contenances: ["50ml", "100ml"],
+        prixParContenance: {
+          "50ml": produit.prix,
+          "100ml": produit.prix * 1.8
+        },
+        disponible: true
       }
     });
   };
 
-  // 🔥 FONCTION POUR RÉINITIALISER LA RECHERCHE
-  const handleResetSearch = () => {
-    setRecherche("");
+  const handleSearch = (query) => {
+    setSearchQuery(query);
+    setActiveFilter("search");
+
+    if (!query.trim()) {
+      setFilteredProduits(produits);
+      setActiveFilter("all");
+      return;
+    }
+
+    const searchLower = query.toLowerCase();
+    const filtered = produits.filter((p) => {
+      const nom = p.nom || "";
+      const type = p.type || "";
+      const origine = p.origine || "";
+      const collection = p.collection || "";
+
+      return (
+        nom.toLowerCase().includes(searchLower) ||
+        type.toLowerCase().includes(searchLower) ||
+        origine.toLowerCase().includes(searchLower) ||
+        collection.toLowerCase().includes(searchLower)
+      );
+    });
+    setFilteredProduits(filtered);
   };
 
-  if (loading) {
+  const handleFilterByOrigin = (origin) => {
+    setActiveFilter(origin);
+    setSearchQuery("");
+
+    if (origin === "all") {
+      setFilteredProduits(produits);
+      return;
+    }
+
+    const originLower = origin.toLowerCase();
+    const filtered = produits.filter((p) => {
+      const origine = p.origine || "";
+      return origine.toLowerCase().includes(originLower);
+    });
+    setFilteredProduits(filtered);
+  };
+
+  const renderProductItem = ({ item }) => {
+    const isDubai = (item.origine || "").toLowerCase().includes("dubai");
+
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#4c669f" />
-        <Text style={styles.loadingText}>Chargement des produits...</Text>
-      </View>
-    );
-  }
+      <TouchableOpacity
+        style={styles.productCard}
+        onPress={() => handleVoirProduit(item)}
+        activeOpacity={0.9}
+      >
+        <View style={[styles.originBadge, isDubai ? styles.dubaiBadge : styles.franceBadge]}>
+          <Text style={styles.originBadgeText}>
+            {isDubai ? t("dubaiFlag") : t("franceFlag")}
+          </Text>
+        </View>
 
-  return (
-    <View style={styles.container}>
-      <Text style={styles.titre}>🛍️ Catalogue Divers</Text>
+        <View style={styles.imageContainer}>
+          <Image
+            source={{ uri: item.image }}
+            style={styles.image}
+            resizeMode="contain"
+          />
+        </View>
 
-      {/* BARRE DE RECHERCHE */}
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.rechercheInput}
-          placeholder="🔍 Rechercher un parfum..."
-          value={recherche}
-          onChangeText={handleSearchChange}
-          clearButtonMode="while-editing"
-        />
-        {recherche.length > 0 && (
-          <TouchableOpacity style={styles.clearButton} onPress={handleResetSearch}>
-            <Text style={styles.clearButtonText}>✕</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+        <View style={styles.productContent}>
+          <Text style={styles.productName} numberOfLines={2}>
+            {item.nom}
+          </Text>
 
-      {/* LISTE ANIMÉE DES PRODUITS */}
-      <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-        {produitsFiltres.length === 0 ? (
-          <View style={styles.noResultContainer}>
-            <Text style={styles.noResult}>Aucun produit trouvé 😕</Text>
-            <TouchableOpacity 
-              style={styles.resetButton}
-              onPress={handleResetSearch}
+          {item.type && (
+            <Text style={styles.productType} numberOfLines={1}>
+              {item.typeKey ? t(item.typeKey) : item.type}
+            </Text>
+          )}
+
+          {item.contenances && item.contenances.length > 0 && (
+            <View style={styles.contenancesRow}>
+              <Icon name="straighten" size={10 * SCALE} color="rgba(85, 85, 85, 0.7)" />
+              <Text style={styles.contenancesText}>
+                {item.contenances.join(" • ")}
+              </Text>
+            </View>
+          )}
+
+          {item.origine && (
+            <View style={styles.origineRow}>
+              <Icon name="place" size={10 * SCALE} color="rgba(85, 85, 85, 0.7)" />
+              <Text style={styles.origineText}>
+                {item.origine}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.priceContainer}>
+            <Text style={styles.price}>{item.prix.toFixed(2)} €</Text>
+            <Text style={styles.priceUnit}>{t("unitPrice")}</Text>
+          </View>
+
+          <View style={styles.buttonRow}>
+            <TouchableOpacity
+              style={styles.addButton}
+              onPress={(e) => {
+                e.stopPropagation();
+                handleAjouterPanier(item);
+              }}
+              activeOpacity={0.8}
             >
-              <Text style={styles.resetButtonText}>Réinitialiser la recherche</Text>
+              <Icon
+                name="shopping-cart"
+                size={13 * SCALE}
+                color="#fff"
+                style={styles.addButtonIcon}
+              />
+              <Text style={styles.addButtonText}>
+                {t("addToCart")}
+              </Text>
             </TouchableOpacity>
           </View>
-        ) : (
-          <FlatList
-            data={produitsFiltres}
-            keyExtractor={(item) => item.id}
-            numColumns={2}
-            contentContainerStyle={{ paddingBottom: 30 * SCALE }}
-            renderItem={({ item }) => {
-              const isLoading = imageLoading[item.id];
-              
-              return (
-                <TouchableOpacity
-                  style={styles.carte}
-                  onPress={() => handleVoirProduit(item)}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.imageContainer}>
-                    {isLoading && (
-                      <View style={styles.loadingOverlay}>
-                        <ActivityIndicator size="small" color="#4c669f" />
-                      </View>
-                    )}
-                    <Image 
-                      source={{ uri: item.image }} 
-                      style={styles.image}
-                      onLoadStart={() => handleImageLoadStart(item.id)}
-                      onLoadEnd={() => handleImageLoadEnd(item.id)}
-                      onError={() => handleImageLoadEnd(item.id)}
-                    />
-                  </View>
-                  
-                  <Text style={styles.nom}>{item.nom}</Text>
-                  {item.type && <Text style={styles.type}>{item.type}</Text>}
-                  
-                  <Text style={styles.prix}>{item.prix.toFixed(2)} €</Text>
-                  
-                  {item.contenances && (
-                    <Text style={styles.contenanceInfo}>
-                      {item.contenances.length} contenance(s)
-                    </Text>
-                  )}
-                  
-                  <Text style={styles.voirDetails}>👁️ Voir détails</Text>
-                </TouchableOpacity>
-              );
-            }}
-          />
-        )}
-      </Animated.View>
-
-      {/* BOUTON RETOUR */}
-      <TouchableOpacity 
-        style={styles.boutonRetour} 
-        onPress={() => navigation.goBack()}
-      >
-        <Text style={styles.boutonRetourTexte}>← Retour aux marques</Text>
+        </View>
       </TouchableOpacity>
+    );
+  };
+
+  return (
+    <View style={styles.mainContainer}>
+      <ImageBackground
+        source={{ uri: BACKGROUND_SRC }}
+        style={styles.backgroundImage}
+        resizeMode="cover"
+        onError={() => setBackgroundError(true)}
+        blurRadius={backgroundError ? 0 : 6}
+        pointerEvents="none"
+      >
+<LinearGradient
+  colors={[
+    "rgba(16,19,29,0.95)",
+    "rgba(16,19,29,0.78)",
+    "rgba(32,38,56,0.72)"
+  ]}
+  start={{ x: 0.5, y: 0 }}
+  end={{ x: 0.5, y: 1 }}
+  style={styles.overlayScrim}
+  pointerEvents="none"
+/>
+      </ImageBackground>
+
+      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+        <View style={styles.container}>
+          <TopToolbar navigation={navigation} />
+
+          <View style={styles.header}>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.goBack()}
+              activeOpacity={0.8}
+            >
+              <Icon name="arrow-back" size={16 * SCALE} color="#FFD700" />
+            </TouchableOpacity>
+
+            <View style={styles.headerContent}>
+              <Icon name="category" size={18 * SCALE} color="#FFD700" />
+              <View style={styles.headerTexts}>
+                <Text style={styles.headerTitle}>{t("diversCollection")}</Text>
+                <Text style={styles.headerSubtitle}>{t("exceptionalPerfumes")}</Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.searchContainer}>
+            <View style={styles.searchWrapper}>
+              <Icon name="search" size={16 * SCALE} color="#FFD700" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder={t("common.search_placeholder") || t("searchPerfume")}
+                placeholderTextColor="rgba(255, 255, 255, 0.7)"
+                value={searchQuery}
+                onChangeText={handleSearch}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setSearchQuery("");
+                    setActiveFilter("all");
+                    setFilteredProduits(produits);
+                  }}
+                >
+                  <Icon name="close" size={14 * SCALE} color="#FFD700" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <Text style={styles.productCount}>
+              {t("productsCount", { count: filteredProduits.length })}
+            </Text>
+          </View>
+
+          <View style={styles.filtersContainer}>
+            <TouchableOpacity
+              style={[styles.filterButton, activeFilter === "all" && styles.filterButtonActive]}
+              onPress={() => handleFilterByOrigin("all")}
+            >
+              <Text style={styles.filterButtonText}>{t("all")}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.filterButton, activeFilter === "dubai" && styles.filterButtonActive]}
+              onPress={() => handleFilterByOrigin("dubai")}
+            >
+              <Text style={styles.filterButtonText}>{t("dubaiFlag")}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.filterButton, activeFilter === "france" && styles.filterButtonActive]}
+              onPress={() => handleFilterByOrigin("france")}
+            >
+              <Text style={styles.filterButtonText}>{t("franceFlag")}</Text>
+            </TouchableOpacity>
+          </View>
+
+          <FlatList
+            key={`divers-grid-${refreshKey}`}
+            data={filteredProduits}
+            keyExtractor={(item) => item.id}
+            numColumns={NUM_COLUMNS}
+            contentContainerStyle={styles.gridContainer}
+            showsVerticalScrollIndicator={false}
+            renderItem={renderProductItem}
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Icon name="search-off" size={35 * SCALE} color="rgba(255, 215, 0, 0.5)" />
+                <Text style={styles.emptyText}>{t("noProductsFound")}</Text>
+              </View>
+            }
+          />
+        </View>
+      </SafeAreaView>
     </View>
   );
 }
 
+
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: "#fff", 
-    paddingHorizontal: 15 * SCALE,
-    paddingTop: 20 * SCALE 
-  },
-  titre: { 
-    fontSize: 24 * SCALE, 
-    fontWeight: "bold", 
-    textAlign: "center", 
-    marginVertical: 20 * SCALE, 
-    color: "#4c669f" 
-  },
-  searchContainer: {
-    position: 'relative',
-    marginBottom: 15 * SCALE,
-  },
-  rechercheInput: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 20 * SCALE,
-    paddingHorizontal: 15 * SCALE,
-    paddingVertical: 12 * SCALE,
-    fontSize: 16 * SCALE,
-    backgroundColor: "#f2f2f2",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3 * SCALE,
-  },
-  clearButton: {
-    position: 'absolute',
-    right: 15 * SCALE,
-    top: '50%',
-    transform: [{ translateY: -12 }],
-    backgroundColor: '#ddd',
-    width: 24 * SCALE,
-    height: 24 * SCALE,
-    borderRadius: 12 * SCALE,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  clearButtonText: {
-    fontSize: 14 * SCALE,
-    color: '#666',
-    fontWeight: 'bold',
-  },
-  carte: { 
-    flex: 1, 
-    margin: 8 * SCALE, 
-    alignItems: "center",
-    backgroundColor: "#fefefe",
-    padding: 12 * SCALE,
-    borderRadius: 15 * SCALE,
-    elevation: 3,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3 * SCALE,
-    borderWidth: 1,
-    borderColor: "#f0f0f0",
-  },
-  imageContainer: {
-    position: 'relative',
-    width: '100%',
-    alignItems: 'center',
-  },
-  image: { 
-    width: 120 * SCALE, 
-    height: 120 * SCALE, 
-    borderRadius: 12 * SCALE, 
-    resizeMode: "contain",
-    backgroundColor: "#f8f9fa" 
-  },
-  loadingOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 12 * SCALE,
-    zIndex: 1,
-  },
-  nom: { 
-    marginTop: 10 * SCALE, 
-    fontSize: 15 * SCALE, 
-    fontWeight: "600", 
-    color: "#333", 
-    textAlign: "center",
-    height: 40 * SCALE,
-    lineHeight: 20 * SCALE,
-  },
-  type: {
-    fontSize: 11 * SCALE,
-    color: "#666",
-    marginTop: 2 * SCALE,
-    textAlign: "center",
-    fontStyle: 'italic',
-  },
-  prix: { 
-    fontSize: 16 * SCALE, 
-    fontWeight: "bold", 
-    color: "#4c669f", 
-    marginTop: 8 * SCALE 
-  },
-  contenanceInfo: {
-    fontSize: 10 * SCALE,
-    color: "#888",
-    marginTop: 4 * SCALE,
-  },
-  voirDetails: {
-    fontSize: 12 * SCALE,
-    color: "#666",
-    marginTop: 10 * SCALE,
-    paddingVertical: 4 * SCALE,
-    paddingHorizontal: 12 * SCALE,
-    backgroundColor: "#f0f4ff",
-    borderRadius: 12 * SCALE,
-    overflow: 'hidden',
-  },
-  noResultContainer: {
+  mainContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 50 * SCALE,
+    backgroundColor: "#10131D",
   },
-  noResult: { 
-    textAlign: 'center', 
-    fontSize: 16 * SCALE, 
-    color: '#999',
-    marginBottom: 15 * SCALE,
+
+  gradientBackground: {
+    position: "absolute",
+    width: "100%",
+    height: "100%",
   },
-  resetButton: {
-    backgroundColor: "#4c669f",
-    paddingHorizontal: 20 * SCALE,
-    paddingVertical: 10 * SCALE,
+
+  backgroundImage: {
+    position: "absolute",
+    width: "100%",
+    height: "100%",
+  },
+
+  overlayScrim: {
+    position: "absolute",
+    width: "100%",
+    height: "100%",
+  },
+
+  safeArea: {
+    flex: 1,
+  },
+
+  container: {
+    flex: 1,
+  },
+
+  // HEADER LUXE
+
+  header: {
+    paddingTop: 15 * SCALE,
+    paddingBottom: 15 * SCALE,
+    paddingHorizontal: 15 * SCALE,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(16,19,29,0.94)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(231,201,143,0.45)",
+  },
+
+  backButton: {
+    position: "absolute",
+    left: 12 * SCALE,
+    width: 36 * SCALE,
+    height: 36 * SCALE,
+    borderRadius: 18 * SCALE,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(231,201,143,0.12)",
+    borderWidth: 1,
+    borderColor: "#C6A66B",
+  },
+
+  headerContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9 * SCALE,
+  },
+
+  headerTexts: {
+    alignItems: "center",
+  },
+
+  headerTitle: {
+    fontSize: 19 * SCALE,
+    fontWeight: "800",
+    color: "#E7C98F",
+    textAlign: "center",
+    letterSpacing: 1 * SCALE,
+    textShadowColor: "rgba(231,201,143,0.25)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+
+  headerSubtitle: {
+    fontSize: 11 * SCALE,
+    color: "#F6F1E8",
+    marginTop: 3 * SCALE,
+    textAlign: "center",
+    letterSpacing: 0.7 * SCALE,
+  },
+
+  // RECHERCHE
+
+  searchContainer: {
+    paddingHorizontal: 13 * SCALE,
+    paddingTop: 13 * SCALE,
+    paddingBottom: 9 * SCALE,
+  },
+
+  searchWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(16,19,29,0.88)",
+    borderRadius: 14 * SCALE,
+    paddingHorizontal: 13 * SCALE,
+    paddingVertical: 9 * SCALE,
+    marginBottom: 9 * SCALE,
+    borderWidth: 1,
+    borderColor: "#C6A66B",
+    minHeight: 42 * SCALE,
+  },
+
+  searchInput: {
+    flex: 1,
+    marginLeft: 9 * SCALE,
+    fontSize: 13 * SCALE,
+    color: "#FBF8F1",
+    textAlign: "left",
+  },
+
+  productCount: {
+    fontSize: 11 * SCALE,
+    color: "#E7C98F",
+    textAlign: "center",
+    fontWeight: "700",
+    letterSpacing: 0.5 * SCALE,
+  },
+
+  // FILTRES
+
+  filtersContainer: {
+    flexDirection: "row",
+    paddingHorizontal: 12 * SCALE,
+    marginBottom: 12 * SCALE,
+    gap: 8 * SCALE,
+    justifyContent: "center",
+  },
+
+  filterButton: {
+    paddingHorizontal: 16 * SCALE,
+    paddingVertical: 7 * SCALE,
     borderRadius: 20 * SCALE,
+    backgroundColor: "rgba(16,19,29,0.88)",
+    borderWidth: 1,
+    borderColor: "rgba(231,201,143,0.55)",
+    alignItems: "center",
   },
-  resetButtonText: {
-    color: "#fff",
+
+  filterButtonActive: {
+    backgroundColor: "#E7C98F",
+    borderColor: "#E7C98F",
+  },
+
+  filterButtonText: {
+    fontSize: 11 * SCALE,
+    color: "#FBF8F1",
+    fontWeight: "700",
+    textAlign: "center",
+  },
+
+  // GRILLE PRODUITS
+
+  gridContainer: {
+    paddingHorizontal: 12 * SCALE,
+    paddingBottom: 20 * SCALE,
+  },
+
+  productCard: {
+    width: ITEM_WIDTH,
+    margin: ITEM_MARGIN,
+    marginBottom: 13 * SCALE,
+    backgroundColor: "#FBF8F1",
+    borderRadius: 15 * SCALE,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#C6A66B",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6 * SCALE,
+    elevation: 5,
+  },
+
+  // BADGES ORIGINE
+
+  originBadge: {
+    position: "absolute",
+    top: 8 * SCALE,
+    left: 8 * SCALE,
+    paddingHorizontal: 8 * SCALE,
+    paddingVertical: 4 * SCALE,
+    borderRadius: 8 * SCALE,
+    zIndex: 1,
+    borderWidth: 1,
+    borderColor: "rgba(231,201,143,0.8)",
+  },
+
+  dubaiBadge: {
+    backgroundColor: "#8B6B35",
+  },
+
+  franceBadge: {
+    backgroundColor: "#202638",
+  },
+
+  originBadgeText: {
+    fontSize: 9 * SCALE,
+    color: "#FFF8E9",
+    fontWeight: "800",
+    textAlign: "center",
+  },
+
+  // IMAGES
+
+  imageContainer: {
+    height: 105 * SCALE,
+    backgroundColor: "#F6F1E8",
+    justifyContent: "center",
+    alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(198,166,107,0.35)",
+  },
+
+  image: {
+    width: "76%",
+    height: "80%",
+    resizeMode: "contain",
+  },
+
+  // INFORMATIONS PRODUIT
+
+  productContent: {
+    padding: 10 * SCALE,
+    alignItems: "center",
+    backgroundColor: "#FBF8F1",
+  },
+
+  productName: {
+    fontSize: 13 * SCALE,
+    fontWeight: "800",
+    color: "#202638",
+    marginBottom: 5 * SCALE,
+    lineHeight: 16 * SCALE,
+    minHeight: 32 * SCALE,
+    textAlign: "center",
+    width: "100%",
+  },
+
+  productType: {
+    fontSize: 10 * SCALE,
+    color: "#8B7047",
+    marginBottom: 5 * SCALE,
+    fontStyle: "italic",
+    textAlign: "center",
+    width: "100%",
+  },
+
+  contenancesRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 4 * SCALE,
+    gap: 4 * SCALE,
+    width: "100%",
+    justifyContent: "center",
+  },
+
+  contenancesText: {
+    fontSize: 9 * SCALE,
+    color: "#55504A",
+    textAlign: "center",
+  },
+
+  origineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 9 * SCALE,
+    gap: 4 * SCALE,
+    width: "100%",
+    justifyContent: "center",
+  },
+
+  origineText: {
+    fontSize: 9 * SCALE,
+    color: "#8B7047",
+    fontStyle: "italic",
+    textAlign: "center",
+  },
+
+  // PRIX
+
+  priceContainer: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    marginBottom: 10 * SCALE,
+    justifyContent: "center",
+    backgroundColor: "#202638",
+    paddingHorizontal: 12 * SCALE,
+    paddingVertical: 6 * SCALE,
+    borderRadius: 10 * SCALE,
+    borderWidth: 1,
+    borderColor: "#C6A66B",
+  },
+
+  price: {
+    fontSize: 16 * SCALE,
+    fontWeight: "900",
+    color: "#E7C98F",
+    marginRight: 4 * SCALE,
+    textAlign: "center",
+  },
+
+  priceUnit: {
+    fontSize: 9 * SCALE,
+    color: "#F6F1E8",
+    textAlign: "center",
+  },
+
+  buttonRow: {
+    flexDirection: "row",
+    gap: 6 * SCALE,
+    width: "100%",
+    justifyContent: "center",
+  },
+
+  // BOUTON PANIER
+
+  addButton: {
+    backgroundColor: "#C6A66B",
+    borderRadius: 10 * SCALE,
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 8 * SCALE,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+    minWidth: 105 * SCALE,
+    borderWidth: 1,
+    borderColor: "#E7C98F",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+
+  addButtonIcon: {
+    marginRight: 5 * SCALE,
+  },
+
+  addButtonText: {
+    color: "#10131D",
+    fontSize: 11 * SCALE,
+    fontWeight: "900",
+    textAlign: "center",
+  },
+
+  // AUCUN PRODUIT
+
+  emptyContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 50 * SCALE,
+    backgroundColor: "rgba(16,19,29,0.88)",
+    borderRadius: 16 * SCALE,
+    marginHorizontal: 20 * SCALE,
+    marginTop: 20 * SCALE,
+    borderWidth: 1,
+    borderColor: "#C6A66B",
+  },
+
+  emptyText: {
     fontSize: 14 * SCALE,
-    fontWeight: "600",
-  },
-  loadingContainer: { 
-    flex: 1, 
-    justifyContent: 'center', 
-    alignItems: 'center' 
-  },
-  loadingText: { 
-    marginTop: 10 * SCALE, 
-    color: '#4c669f' 
-  },
-  boutonRetour: { 
-    padding: 15 * SCALE, 
-    alignItems: "center", 
-    marginTop: 10 * SCALE 
-  },
-  boutonRetourTexte: { 
-    color: "#666", 
-    fontSize: 16 * SCALE, 
-    fontWeight: "600" 
+    color: "#E7C98F",
+    fontWeight: "700",
+    marginTop: 10 * SCALE,
+    textAlign: "center",
   },
 });

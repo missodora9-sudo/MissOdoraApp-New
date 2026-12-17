@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+// screens/CatalogueScreen.js - VERSION SIMPLIFIÉE (sans description)
+import React, { useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -6,517 +7,727 @@ import {
   FlatList,
   TouchableOpacity,
   Image,
-  TextInput,
   Dimensions,
-  ActivityIndicator
+  Alert,
+  TextInput,
+  StatusBar
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import Icon from "react-native-vector-icons/MaterialIcons";
 import { usePanier } from "../context/PanierContext";
-import { useStock } from "../context/StockContext";
+import { useAppTranslation } from "../hooks/useAppTranslation";
+import { getPrixByProduitEtContenance, getPrixMinimum } from "../data/prixParContenance";
+import { produitsParMarque } from "../data/produitsData";
+import BrandButton from "../src/ui/BrandButton";
+import { brandConfig } from "../src/ui/theme";
 
 const { width } = Dimensions.get("window");
-const SCALE = width / 390;
+const NUM_COLUMNS = 2;
+const ITEM_MARGIN = 8;
+const ITEM_WIDTH = (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 24) / NUM_COLUMNS;
 
-// 🔥 MODIF 1: Ajouter les contenances et prix par contenance
-const contenancesParProduit = {
-  "Chanel N°5": ["50ml", "100ml", "200ml"],
-  "Coco Mademoiselle": ["50ml", "100ml"],
-  "J'adore": ["50ml", "100ml", "150ml"],
-  "Pour Elle": ["30ml", "50ml", "100ml"],
-  "Wanted Forever Elixir": ["50ml", "100ml"],
-  "The Most Wanted Intense": ["50ml", "100ml"],
-  "Chrome Azure": ["100ml", "200ml"],
-  "Chrome Parfum": ["50ml", "100ml"],
-  "Wanted": ["60ml", "100ml"],
-  "Chrome Legend Edition 2023": ["100ml"],
-  "Azzaro Sport": ["50ml", "100ml"],
-  "Azzaro Pour Homme Cologne Intense": ["100ml", "200ml"],
-  "Azzaro Wanted Girl by Night": ["30ml", "50ml", "100ml"],
-  "Sauvage": ["60ml", "100ml"],
-  "Miss Dior": ["50ml", "100ml"],
-  "Bright Crystal": ["50ml", "100ml"],
-  "Eros": ["100ml"],
-  "Dubai Oud": ["100ml"],
-  "Lacoste Essential": ["100ml"],
-  "Boss Bottled": ["100ml"],
-  "Acqua di Gio": ["75ml", "125ml"],
-  "Black Opium": ["50ml", "90ml"],
-  "Balenciaga Paris": ["100ml"],
+/* ===================== UTILS ===================== */
+
+const getCollectionColors = (marque) => {
+  const map = {
+    "OUD DE DUBAI": ["#8B7355", "#D4AF37"],
+    "GOLD DE DUBAI": ["#FFD700", "#DAA520"],
+    "DESERT DE DUBAI": ["#8B4513", "#D2691E"],
+    "ROYAL DE DUBAI": ["#4B0082", "#8A2BE2"],
+    "LATTAFA PRIDE": ["#800000", "#FF0000"],
+    "MUSK COLLECTION": ["#6A5ACD", "#9370DB"],
+    "KHAIR COLLECTION": ["#228B22", "#32CD32"],
+    "GULF ORCHID": ["#FF69B4", "#FF1493"],
+    "YARA COLLECTION": ["#FFB6C1", "#FF69B4"],
+    "AMEERAT COLLECTION": ["#9932CC", "#BA55D3"],
+    "OUD & ORIENTAL": ["#8B4513", "#A0522D"],
+    "FAKHAR COLLECTION": ["#000080", "#4169E1"],
+    "PHILOS COLLECTION": ["#B22222", "#DC143C"],
+    "ITHRA COLLECTION": ["#FF6347", "#FF4500"],
+    "CRÈME & SOINS": ["#FFE4E1", "#FFB6C1"],
+    "COLLECTION DIVERS": ["#2F4F4F", "#696969"],
+    "EAU DE MILKY": ["#F0E68C", "#FFFACD"],
+    "COFFRETS": ["#DAA520", "#FFD700"],
+    "BRUMES": ["#87CEEB", "#ADD8E6"],
+    "AIR FRESHENERS": ["#20B2AA", "#40E0D0"],
+  };
+  return map[marque] || ["#0c2461", "#FFD700"];
 };
 
-const prixParContenance = {
-  "Chanel N°5": { "50ml": 89.90, "100ml": 129.90, "200ml": 199.90 },
-  "Coco Mademoiselle": { "50ml": 85.50, "100ml": 125.00 },
-  "J'adore": { "50ml": 78.00, "100ml": 112.00, "150ml": 150.00 },
-  "Pour Elle": { "30ml": 45.00, "50ml": 65.00, "100ml": 95.00 },
-  "Wanted Forever Elixir": { "50ml": 75.00, "100ml": 110.00 },
-  "The Most Wanted Intense": { "50ml": 72.00, "100ml": 105.00 },
-  "Chrome Azure": { "100ml": 65.00, "200ml": 115.00 },
-  "Chrome Parfum": { "50ml": 70.00, "100ml": 120.00 },
-  "Wanted": { "60ml": 80.00, "100ml": 115.00 },
-  "Chrome Legend Edition 2023": { "100ml": 75.00 },
-  "Azzaro Sport": { "50ml": 55.00, "100ml": 85.00 },
-  "Azzaro Pour Homme Cologne Intense": { "100ml": 70.00, "200ml": 120.00 },
-  "Azzaro Wanted Girl by Night": { "30ml": 45.00, "50ml": 65.00, "100ml": 95.00 },
-  "Sauvage": { "60ml": 75.00, "100ml": 110.00 },
-  "Miss Dior": { "50ml": 78.00, "100ml": 115.00 },
-  "Bright Crystal": { "50ml": 65.00, "100ml": 95.00 },
-  "Eros": { "100ml": 82.00 },
-  "Dubai Oud": { "100ml": 65.00 },
-  "Lacoste Essential": { "100ml": 55.00 },
-  "Boss Bottled": { "100ml": 72.00 },
-  "Acqua di Gio": { "75ml": 75.00, "125ml": 105.00 },
-  "Black Opium": { "50ml": 80.00, "90ml": 120.00 },
-  "Balenciaga Paris": { "100ml": 94.50 },
+const prepareProductData = (produit) => {
+  if (!produit) return produit;
+
+  return {
+    ...produit,
+    description: produit.description || "Product description",
+  };
 };
 
-// 🔥 MODIF 2: Fonction pour obtenir le prix minimum (pour affichage catalogue)
-const getPrixMinimum = (nomProduit) => {
-  const prixContenances = prixParContenance[nomProduit];
-  if (!prixContenances) return null;
-  
-  const prixArray = Object.values(prixContenances);
-  return Math.min(...prixArray);
+const getProduitPrix = (produit) => {
+  return getPrixMinimum(produit.nom) || produit.prix || 0;
 };
 
-// 🔥 MODIF 3: Fonction pour obtenir la contenance minimum
-const getContenanceMinimum = (nomProduit) => {
-  const contenances = contenancesParProduit[nomProduit];
-  return contenances ? contenances[0] : "50ml";
+const getProduitImage = (produit) => {
+  if (produit.image) return produit.image;
+  return "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png";
 };
 
-const GITHUB_USERNAME = "missodora9-sudo";
-const GITHUB_REPO = "missodora-backend-server";
-const GITHUB_BRANCH = "main";
-const GITHUB_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_USERNAME}/${GITHUB_REPO}/${GITHUB_BRANCH}/`;
+const formatDataForGrid = (data, numColumns) => {
+  const fullRows = Math.floor(data.length / numColumns);
+  let elementsLastRow = data.length - fullRows * numColumns;
+  const result = [...data];
 
-// 🔥 MODIF 4: Ajouter la contenance dans les données produits
-const produitsParMarque = {
-  "Chanel": [
-    { 
-      id: 1, 
-      nom: "Chanel N°5", 
-      prix: 89.90, // Prix de base (50ml)
-      description: "Parfum emblématique...", 
-      image: GITHUB_BASE_URL + "chanel_no5.png",
-      contenances: ["50ml", "100ml", "200ml"]
-    },
-    { 
-      id: 2, 
-      nom: "Coco Mademoiselle", 
-      prix: 85.50, // Prix de base (50ml)
-      description: "Fragrance fraîche...", 
-      image: GITHUB_BASE_URL + "coco_mademoiselle.png",
-      contenances: ["50ml", "100ml"]
-    },
-  ],
-  "Dior": [
-    { 
-      id: 3, 
-      nom: "J'adore", 
-      prix: 78.00, // Prix de base (50ml)
-      description: "Parfum luxueux...", 
-      image: GITHUB_BASE_URL + "jadore.png",
-      contenances: ["50ml", "100ml", "150ml"]
-    },
-    { 
-      id: 4, 
-      nom: "Sauvage", 
-      prix: 75.00, // Prix de base (60ml)
-      description: "Une fragrance sauvage...", 
-      image: GITHUB_BASE_URL + "parfum_b.png",
-      contenances: ["60ml", "100ml"]
-    },
-    { 
-      id: 7, 
-      nom: "Miss Dior", 
-      prix: 78.00, // Prix de base (50ml)
-      description: "En 1947, Miss Dior est née...", 
-      image: GITHUB_BASE_URL + "miss_dior.jpg",
-      contenances: ["50ml", "100ml"]
-    },
-  ],
-  "Azzaro": [
-    { 
-      id: 13,
-      nom: "Pour Elle",
-      type: "Eau de parfum - Femme",
-      prix: 45.00, // Prix de base (30ml)
-      description: `Eau de parfum Femme...`,
-      image: GITHUB_BASE_URL + "pour_elle.png",
-      contenances: ["30ml", "50ml", "100ml"]
-    },
-    {
-      id: 15,
-      nom: "Wanted Forever Elixir",
-      type: "Eau de parfum Homme",
-      prix: 75.00, // Prix de base (50ml)
-      description: `Wanted Forever Elixir – Eau de parfum Homme...`,
-      image: GITHUB_BASE_URL + "azzaro-wanted-forever-elixir.png",
-      contenances: ["50ml", "100ml"]
-    },
-    {
-      id: 16,
-      nom: "Chrome Azure",
-      type: "Eau de toilette Homme",
-      prix: 65.00, // Prix de base (100ml)
-      description: `Chrome Azure – Eau de toilette...`,
-      image: GITHUB_BASE_URL + "Chrome%20Azure.png",
-      contenances: ["100ml", "200ml"]
-    },
-    {
-      id: 17,
-      nom: "The Most Wanted Intense",
-      type: "Eau de toilette Homme",
-      prix: 72.00, // Prix de base (50ml)
-      description: `The Most Wanted Intense Eau de toilette Homme...`,
-      image: GITHUB_BASE_URL + "The_Most_Wanted_Intense.png",
-      contenances: ["50ml", "100ml"]
-    },
-    {
-      id: 18,
-      nom: "Chrome Legend Edition 2023",
-      type: "Eau de toilette Homme",
-      prix: 75.00, // Prix de base (100ml)
-      description: `Chrome Legend est un parfum de conquête...`,
-      image: GITHUB_BASE_URL + "Chrome-Legend.png",
-      contenances: ["100ml"]
-    },
-    {
-      id: 19,
-      nom: "Chrome Parfum",
-      type: "Eau de toilette Homme",
-      prix: 70.00, // Prix de base (50ml)
-      description: `Il est temps de sauter ensemble...`,
-      image: GITHUB_BASE_URL + "Chrome_Parfum.png",
-      contenances: ["50ml", "100ml"]
-    },
-    {
-      id: 20,
-      nom: "Wanted",
-      type: "Eau de Parfum Homme",
-      prix: 80.00, // Prix de base (60ml)
-      description: `La saga AZZARO WANTED continue...`,
-      image: GITHUB_BASE_URL + "Wanted.png",
-      contenances: ["60ml", "100ml"]
-    },
-    {
-      id: 21,
-      nom: "Azzaro Sport",
-      type: "Eau de Toilette Homme",
-      prix: 55.00, // Prix de base (50ml)
-      description: `Azzaro Sport est un véritable concentré...`,
-      image: GITHUB_BASE_URL + "Azzaro_Sport.png",
-      contenances: ["50ml", "100ml"]
-    },
-    {
-      id: 22,
-      nom: "Azzaro Pour Homme Cologne Intense",
-      type: "Eau de Toilette Homme",
-      prix: 70.00, // Prix de base (100ml)
-      description: `La séduction naturelle à l'état pur...`,
-      image: GITHUB_BASE_URL + "azzaro-cologne-intense_.png",
-      contenances: ["100ml", "200ml"]
-    },
-    {
-      id: 23,
-      nom: "Azzaro Wanted Girl by Night",
-      type: "Eau de Toilette Femme",
-      prix: 45.00, // Prix de base (30ml)
-      description: `La saga de notre héroïne Wanted Girl...`,
-      image: GITHUB_BASE_URL + "Azzaro_Wanted_girl_by_Night.png",
-      contenances: ["30ml", "50ml", "100ml"]
-    },
-  ],
-  // ... (ajoutez contenances aux autres marques)
+  while (elementsLastRow !== 0 && elementsLastRow !== numColumns) {
+    result.push({ id: `blank-${elementsLastRow}`, empty: true });
+    elementsLastRow++;
+  }
+  return result;
 };
+
+/* ===================== SCREEN ===================== */
 
 export default function CatalogueScreen({ route, navigation }) {
-  const { marque } = route.params || {};
+  const { t } = useAppTranslation();
   const { ajouterAuPanier } = usePanier();
-  const { stock, diminuerStock, estEnRupture } = useStock();
+  const { marque, titre, couleur1, couleur2 } = route.params || {};
 
-  const [searchText, setSearchText] = useState("");
-  const [loadingImages, setLoadingImages] = useState({});
+  const [imageErrors, setImageErrors] = useState({});
+  const [searchQuery, setSearchQuery] = useState("");
 
-  const produits = produitsParMarque[marque] || [];
-  const produitsFiltres = produits.filter((p) =>
-    p.nom.toLowerCase().includes(searchText.toLowerCase())
+  const addButtonLabel = t("add") && t("add") !== "add" ? t("add") : "Ajouter";
+
+  const produits = useMemo(() => {
+    const rawProduits = produitsParMarque[marque] || [];
+    return rawProduits.map(prepareProductData);
+  }, [marque]);
+
+  const filteredProduits = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return produits;
+    return produits.filter((p) => (p.nom || "").toLowerCase().includes(q));
+  }, [produits, searchQuery]);
+
+  const formattedProducts = formatDataForGrid(filteredProduits, NUM_COLUMNS);
+
+  const handleAddToCart = (produit) => {
+  const contenance = produit.contenances?.[0] || "100ml";
+
+  const prixOfficiel = getPrixByProduitEtContenance(
+    produit.nom,
+    contenance
   );
 
-  const handleImageLoadStart = (produitId) => {
-    setLoadingImages(prev => ({ ...prev, [produitId]: true }));
+  const prixProduit =
+    Number(prixOfficiel) > 0
+      ? Number(prixOfficiel)
+      : contenance === "100ml"
+        ? Number(produit.prix) || 0
+        : 0;
+
+  if (prixProduit <= 0) {
+    Alert.alert(
+      "Prix indisponible",
+      `Le prix de ${produit.nom} en ${contenance} n'est pas renseigné.`
+    );
+    return;
+  }
+
+  const articlePanier = {
+    id: `${produit.id}-${contenance}`,
+    productId: String(produit.id),
+    nom: produit.nom,
+    nomComplet: `${produit.nom} - ${contenance}`,
+    nomAffichage: produit.nom,
+    image: produit.image,
+    contenance,
+    prix: prixProduit,
+    price: prixProduit,
+    quantite: 1,
+    quantity: 1,
+    stockInfini: true,
+    collection: produit.collection,
+    type: produit.type,
+    origine: produit.origine,
+    status: produit.status,
+    notes: produit.notes && produit.notes.trim() !== ""
+      ? produit.notes
+      : t("perfumeDubai"),
+    prixParContenance: {},
+    estVenteFlash: false,
+    ancienPrix: null,
   };
 
-  const handleImageLoadEnd = (produitId) => {
-    setLoadingImages(prev => ({ ...prev, [produitId]: false }));
+  ajouterAuPanier(articlePanier);
+
+  Alert.alert(
+    t("addedToCart"),
+    `${produit.nom} (${contenance})\n${prixProduit.toFixed(2)} €`,
+    [
+      { text: t("continueShopping"), style: "cancel" },
+      { text: t("viewCart"), onPress: () => navigation.navigate("Panier") }
+    ]
+  );
+};
+
+  const handleImageError = (id) => {
+    setImageErrors((prev) => ({ ...prev, [id]: true }));
   };
 
-  const handleImageError = (produitId, error) => {
-    console.log(`❌ Erreur chargement image ${produitId}:`, error);
-    setLoadingImages(prev => ({ ...prev, [produitId]: false }));
-  };
-
-  // 🔥 MODIF 5: Fonction pour ajouter au panier depuis le catalogue
-  const handleAjouterPanier = (produit) => {
-    if (estEnRupture(produit.id)) return;
-
-    // Créer le produit avec la contenance par défaut
-    const contenanceDefaut = getContenanceMinimum(produit.nom);
-    const prixActuel = prixParContenance[produit.nom]?.[contenanceDefaut] || produit.prix;
-    
-    const produitAvecContenance = {
-      ...produit,
-      contenance: contenanceDefaut,
-      prix: prixActuel,
-      nomComplet: `${produit.nom} - ${contenanceDefaut}`
-    };
-
-    ajouterAuPanier(produitAvecContenance);
-    diminuerStock(produit.id, contenanceDefaut); // ← CORRECTION ICI : ajouter la contenance
-    alert(`✅ ${produit.nom} (${contenanceDefaut}) ajouté au panier !`);
-  };
-
-  // 🔥 MODIF 6: Fonction pour naviguer vers la page produit
-  const handleVoirProduit = (produit) => {
-    navigation.navigate("Produit", { 
+  const handleVoirProduit = (item) => {
+    navigation.navigate("Produit", {
       produit: {
-        ...produit,
-        // On passe les données de contenance au ProduitScreen
-        contenances: contenancesParProduit[produit.nom] || ["50ml"],
-        prixParContenance: prixParContenance[produit.nom] || { "50ml": produit.prix }
+        ...item,
+        imageUrl: item.image,
+        description: item.description,
+        notes: item.notes && item.notes.trim() !== "" ? item.notes : t("perfumeDubai"),
+        stockInfini: true,
+        estVenteFlash: false,
+        contenances: item.contenances || ["50ml", "100ml"],
+        prixParContenance: {},
+        collection: item.collection
       }
     });
   };
 
-  return (
-    <View style={styles.container}>
-      <Text style={styles.titre}>Catalogue {marque}</Text>
+  const renderItem = ({ item }) => {
+    if (item.empty) return <View style={styles.emptyItem} />;
 
-      <TextInput
-        style={styles.inputRecherche}
-        placeholder="🔍 Rechercher un produit..."
-        value={searchText}
-        onChangeText={setSearchText}
-      />
+    const imageFailed = imageErrors[item.id];
+    const prixProduit = getProduitPrix(item);
+    const imageUri = getProduitImage(item);
+    const colors = getCollectionColors(marque);
+    const currentColors = couleur1 && couleur2 ? [couleur1, couleur2] : colors;
 
-      <FlatList
-        data={produitsFiltres}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={({ item }) => {
-          const rupture = estEnRupture(item.id);
-          const stockData = stock[item.id] || {}; // ← CHANGEMENT ICI
-          const isLoading = loadingImages[item.id];
-          
-          // 🔥 MODIF 7: Obtenir les contenances disponibles
-          const contenances = contenancesParProduit[item.nom];
-          const prixMinimum = getPrixMinimum(item.nom);
-          const contenanceDefaut = getContenanceMinimum(item.nom);
+    let backgroundColor = "#0c0f2e";
+    let imageBackground = "#FFFFFF";
 
-          // 🔥 CORRECTION CRITIQUE : Calculer le stock total
-          const calculerStockTotal = (stockObject) => {
-            if (!stockObject || typeof stockObject !== 'object') {
-              return stockObject || 0;
-            }
-            return Object.values(stockObject).reduce((total, qty) => total + qty, 0);
-          };
+    if (marque === "OUD DE DUBAI") {
+      backgroundColor = "#1a0f0a";
+      imageBackground = "#F5F5DC";
+    } else if (marque === "GOLD DE DUBAI") {
+      backgroundColor = "#1a1500";
+      imageBackground = "#FFF8DC";
+    } else if (marque === "DESERT DE DUBAI") {
+      backgroundColor = "#2c1a0a";
+      imageBackground = "#F5DEB3";
+    } else if (marque.includes("MUSK")) {
+      backgroundColor = "#0a0a2c";
+      imageBackground = "#E6E6FA";
+    } else if (marque.includes("ROYAL")) {
+      backgroundColor = "#1a0a2c";
+      imageBackground = "#E6E6FA";
+    }
 
-          const stockTotal = calculerStockTotal(stockData);
-
-          return (
-            <View style={styles.produitWrapper}>
-              <TouchableOpacity
-                style={styles.produitCarte}
-                onPress={() => handleVoirProduit(item)}
-              >
-                <View style={styles.imageContainer}>
-                  {isLoading && (
-                    <View style={styles.loadingOverlay}>
-                      <ActivityIndicator size="small" color="#2196F3" />
-                    </View>
-                  )}
-                  <Image 
-                    source={{ uri: item.image }} 
-                    style={styles.image}
-                    onLoadStart={() => handleImageLoadStart(item.id)}
-                    onLoadEnd={() => handleImageLoadEnd(item.id)}
-                    onError={(e) => handleImageError(item.id, e.nativeEvent.error)}
-                  />
-                </View>
-                
-                <View style={styles.info}>
-                  <Text style={styles.nom}>{item.nom}</Text>
-                  {item.type && <Text style={styles.type}>{item.type}</Text>}
-                  
-                  {/* 🔥 MODIF 8: Afficher les options de contenance */}
-                  {contenances && (
-                    <View style={styles.contenanceContainer}>
-                      <Text style={styles.contenanceLabel}>
-                        Disponible en: 
-                      </Text>
-                      <View style={styles.contenanceList}>
-                        {contenances.map((contenance, index) => (
-                          <Text key={contenance} style={styles.contenanceItem}>
-                            {contenance}{index < contenances.length - 1 ? ', ' : ''}
-                          </Text>
-                        ))}
-                      </View>
-                    </View>
-                  )}
-                  
-                  {/* 🔥 MODIF 9: Afficher le prix à partir de */}
-                  <Text style={styles.prix}>
-                    {prixMinimum ? `À partir de ${prixMinimum.toFixed(2)} €` : `${item.prix.toFixed(2)} €`}
-                  </Text>
-                  
-                  {rupture ? (
-                    <Text style={styles.ruptureTexte}>❌ Rupture de stock</Text>
-                  ) : (
-                    // 🔥 CORRECTION CRITIQUE ICI : Utiliser stockTotal au lieu de quantiteRestante
-                    <Text style={styles.stockTexte}>Stock total : {stockTotal}</Text>
-                  )}
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.boutonAjouter, rupture && { backgroundColor: "#999" }]}
-                disabled={rupture}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  handleAjouterPanier(item);
-                }}
-              >
-                <Text style={styles.boutonTexte}>{rupture ? "X" : "+"}</Text>
-              </TouchableOpacity>
+    return (
+      <View style={[styles.productCard, { backgroundColor }]}>
+        <TouchableOpacity
+          style={styles.imageContainer}
+          onPress={() => handleVoirProduit(item)}
+          activeOpacity={0.9}
+        >
+          {imageFailed ? (
+            <View style={styles.imageWrapper}>
+              <View style={[styles.imageBackground, { backgroundColor: imageBackground }]}>
+                <Image
+                  source={{
+                    uri: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png"
+                  }}
+                  style={styles.productImage}
+                  resizeMode="contain"
+                />
+              </View>
             </View>
-          );
-        }}
-      />
+          ) : (
+            <View style={styles.imageWrapper}>
+              <View style={[styles.imageBackground, { backgroundColor: imageBackground }]}>
+                <Image
+                  source={{ uri: imageUri }}
+                  style={styles.productImage}
+                  resizeMode="contain"
+                  onError={() => handleImageError(item.id)}
+                />
+              </View>
+            </View>
+          )}
 
-      <TouchableOpacity style={styles.boutonRetour} onPress={() => navigation.goBack()}>
-        <Text style={styles.boutonRetourTexte}>← Retour aux marques</Text>
-      </TouchableOpacity>
-    </View>
+          {item.status && (
+            <View style={styles.statusBadge}>
+              <Text style={styles.statusText}>
+                {item.status === "LIMITÉ"
+                  ? t("limited")
+                  : item.status === "EXCLUSIF"
+                  ? t("exclusive")
+                  : item.status === "NOUVEAU"
+                  ? t("new")
+                  : item.status === "POPULAIRE"
+                  ? t("popular")
+                  : item.status}
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+
+        <View style={styles.productContent}>
+          <TouchableOpacity
+            onPress={() => handleVoirProduit(item)}
+            style={styles.productNameTouchable}
+          >
+            <Text style={styles.productName} numberOfLines={2}>
+              {item.nom}
+            </Text>
+          </TouchableOpacity>
+
+          {item.type && (
+            <Text style={styles.productType} numberOfLines={1}>
+              {item.typeKey ? t(item.typeKey) : item.type}
+            </Text>
+          )}
+
+          {item.notes && item.notes !== t("perfumeDubai") && (
+            <Text style={styles.productNotes} numberOfLines={1}>
+              ⭐ {item.notes}
+            </Text>
+          )}
+
+          {item.contenances && item.contenances.length > 0 && (
+            <View style={styles.contenancesRow}>
+              <Icon name="straighten" size={12} color="rgba(255, 255, 255, 0.6)" />
+              <Text style={styles.contenancesText}>
+                {item.contenances.join(" • ")}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.priceRow}>
+            <Text style={styles.productPrice}>{prixProduit.toFixed(2)} €</Text>
+            <Text style={styles.priceUnit}>{t("unitPrice")}</Text>
+          </View>
+
+          <View style={styles.actionsRow}>
+            {brandConfig.enabled ? (
+              <BrandButton
+                title={addButtonLabel}
+                variant="gold"
+                noShadow
+                size="sm"
+                left={<Icon name="shopping-cart" size={15} color="#000" />}
+                onPress={() => handleAddToCart(item)}
+                style={styles.addButton}
+                textStyle={styles.addButtonBrandText}
+              />
+            ) : (
+              <TouchableOpacity
+                style={[styles.addButton, { backgroundColor: currentColors[1] }]}
+                onPress={() => handleAddToCart(item)}
+                activeOpacity={0.8}
+              >
+                <Icon
+                  name="shopping-cart"
+                  size={15}
+                  color="#000"
+                  style={styles.addButtonIcon}
+                />
+                <Text style={styles.addButtonText} numberOfLines={1}>
+                  {addButtonLabel}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      </View>
+    );
+  };
+
+  if (produits.length === 0) {
+    return (
+      <View style={[styles.container, styles.emptyContainer]}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {titre || marque || t("collection")}
+          </Text>
+        </View>
+
+        <View style={styles.emptyContent}>
+          <Icon name="inventory" size={48} color="rgba(255, 215, 0, 0.4)" />
+          <Text style={styles.emptyText}>{t("noProductsCollection")}</Text>
+          <TouchableOpacity
+            style={styles.retourButton}
+            onPress={() => navigation.goBack()}
+          >
+            <Text style={styles.retourButtonText}>
+              {t("common.view_all_collections")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+      <StatusBar barStyle="light-content" backgroundColor="#0c0f2e" />
+      <View style={styles.container}>
+
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.8}
+          >
+            <Icon name="arrow-back" size={18} color="#FFD700" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {titre || marque || t("collection")}
+          </Text>
+        </View>
+
+        <View style={styles.searchContainer}>
+          <View style={styles.searchWrapper}>
+            <Icon name="search" size={16} color="#FFD700" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={t("search")}
+              placeholderTextColor="rgba(255, 255, 255, 0.7)"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery("")}>
+                <Icon name="close" size={14} color="#FFD700" />
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text style={styles.productCount}>
+            {filteredProduits.length} {t("products")}
+          </Text>
+        </View>
+
+        <LinearGradient
+          colors={couleur1 && couleur2 ? [couleur1, couleur2] : getCollectionColors(marque)}
+          style={styles.collectionBanner}
+        >
+          <Text style={styles.bannerTitle}>{marque} 🏺</Text>
+          <Text style={styles.bannerSubtitle}>
+            {produits.length} {t("exclusivePerfumes")}
+          </Text>
+        </LinearGradient>
+
+        <FlatList
+          data={formattedProducts}
+          renderItem={renderItem}
+          keyExtractor={(item) => (item.empty ? item.id : item.id.toString())}
+          numColumns={NUM_COLUMNS}
+          contentContainerStyle={styles.productsGrid}
+          showsVerticalScrollIndicator={false}
+          ListFooterComponent={<View style={styles.footer} />}
+        />
+      </View>
+    </SafeAreaView>
   );
 }
 
+/* ===================== STYLES ===================== */
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff", padding: 15 * SCALE },
-  titre: { fontSize: 24 * SCALE, fontWeight: "bold", textAlign: "center", marginVertical: 20 * SCALE, color: "#333" },
-  inputRecherche: { 
-    height: 45 * SCALE, 
-    borderWidth: 1, 
-    borderColor: "#ccc", 
-    borderRadius: 10 * SCALE, 
-    paddingHorizontal: 15, 
-    marginBottom: 15 * SCALE, 
-    backgroundColor: "#fff", 
-    fontSize: 16 * SCALE 
+  safeArea: {
+    flex: 1,
+    backgroundColor: "#0c0f2e",
   },
-  produitWrapper: { 
-    flexDirection: "row", 
-    alignItems: "center", 
-    marginBottom: 10 * SCALE 
+  container: {
+    flex: 1,
+    backgroundColor: "#0c0f2e",
   },
-  produitCarte: { 
-    flex: 1, 
-    flexDirection: "row", 
-    backgroundColor: "#f9f9f9", 
-    padding: 15 * SCALE, 
-    borderRadius: 10 * SCALE, 
-    alignItems: "center", 
-    elevation: 2 
+
+  header: {
+    paddingTop: 15,
+    paddingBottom: 15,
+    backgroundColor: "rgba(12, 15, 46, 0.9)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 215, 0, 0.1)",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  imageContainer: { 
-    position: 'relative' 
+  backButton: {
+    position: "absolute",
+    left: 12,
+    top: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(255, 215, 0, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 215, 0, 0.3)",
   },
-  image: { 
-    width: 60 * SCALE, 
-    height: 60 * SCALE, 
-    borderRadius: 8 * SCALE 
-  },
-  loadingOverlay: { 
-    position: 'absolute', 
-    top: 0, 
-    left: 0, 
-    right: 0, 
-    bottom: 0, 
-    backgroundColor: 'rgba(255,255,255,0.7)', 
-    justifyContent: 'center', 
-    alignItems: 'center',
-    borderRadius: 8 * SCALE
-  },
-  info: { 
-    flex: 1, 
-    marginLeft: 15 * SCALE 
-  },
-  nom: { 
-    fontSize: 16 * SCALE, 
-    fontWeight: "600", 
-    color: "#333",
-    marginBottom: 2
-  },
-  type: { 
-    fontSize: 12 * SCALE, 
-    color: "#666", 
-    marginBottom: 4
-  },
-  // 🔥 MODIF 10: Styles pour l'affichage des contenances
-  contenanceContainer: {
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#FFD700",
     marginBottom: 4,
+    textAlign: "center",
   },
-  contenanceLabel: {
-    fontSize: 11 * SCALE,
-    color: "#888",
-    marginBottom: 2,
+  headerSubtitle: {
+    fontSize: 14,
+    color: "rgba(255, 255, 255, 0.7)",
+    textAlign: "center",
   },
-  contenanceList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+
+  searchContainer: {
+    paddingHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 8,
   },
-  contenanceItem: {
-    fontSize: 11 * SCALE,
-    color: "#2196F3",
-    fontWeight: '500',
+  searchWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(12, 15, 46, 0.85)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255, 215, 0, 0.2)",
   },
-  prix: { 
-    fontSize: 16 * SCALE, 
-    fontWeight: "bold", 
-    color: "#2196F3", 
-    marginTop: 2
+  searchInput: {
+    flex: 1,
+    color: "#fff",
+    fontSize: 14,
   },
-  stockTexte: { 
-    fontSize: 13 * SCALE, 
-    color: "#28a745", 
-    marginTop: 4 
+  productCount: {
+    alignSelf: "flex-end",
+    marginTop: 6,
+    marginRight: 8,
+    fontSize: 12,
+    color: "rgba(255, 255, 255, 0.8)",
   },
-  ruptureTexte: { 
-    fontSize: 13 * SCALE, 
-    color: "red", 
-    marginTop: 4, 
-    fontWeight: "bold" 
+
+  collectionBanner: {
+    padding: 20,
+    marginHorizontal: 16,
+    marginVertical: 16,
+    borderRadius: 15,
+    alignItems: "center",
+    elevation: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
   },
-  boutonAjouter: { 
-    backgroundColor: "#28a745", 
-    width: 40 * SCALE, 
-    height: 40 * SCALE, 
-    borderRadius: 20 * SCALE, 
-    justifyContent: "center", 
-    alignItems: "center", 
-    marginLeft: 10 
+  bannerTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#000",
+    marginBottom: 8,
+    textAlign: "center",
   },
-  boutonTexte: { 
-    color: "#fff", 
-    fontSize: 18 * SCALE, 
-    fontWeight: "bold" 
+  bannerSubtitle: {
+    fontSize: 14,
+    color: "#000",
+    fontWeight: "600",
+    textAlign: "center",
   },
-  boutonRetour: { 
-    padding: 15 * SCALE, 
-    alignItems: "center", 
-    marginTop: 10 * SCALE 
+
+  productsGrid: {
+    paddingHorizontal: 12,
+    paddingBottom: 20,
+    minHeight: 200,
   },
-  boutonRetourTexte: { 
-    color: "#666", 
-    fontSize: 16 * SCALE, 
-    fontWeight: "600" 
+
+  productCard: {
+    width: ITEM_WIDTH,
+    margin: ITEM_MARGIN,
+    marginBottom: 16,
+    borderRadius: 12,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    position: "relative",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+
+  emptyItem: {
+    backgroundColor: "transparent",
+  },
+
+  imageContainer: {
+    position: "relative",
+    height: 140,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 8,
+  },
+  imageWrapper: {
+    width: "100%",
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  imageBackground: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+    elevation: 1,
+  },
+  productImage: {
+    width: "85%",
+    height: "85%",
+    resizeMode: "contain",
+  },
+  imagePlaceholder: {
+    width: "100%",
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 8,
+  },
+  statusBadge: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    backgroundColor: "#FFD700",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  statusText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#000",
+  },
+
+  productContent: {
+    padding: 12,
+    flex: 1,
+    backgroundColor: "rgba(12, 15, 46, 0.7)",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.1)",
+  },
+  productNameTouchable: {
+    marginBottom: 8,
+  },
+  productName: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#fff",
+    textAlign: "center",
+    lineHeight: 18,
+    minHeight: 36,
+  },
+  productType: {
+    fontSize: 11,
+    color: "#FFD700",
+    marginBottom: 6,
+    fontStyle: "italic",
+    textAlign: "center",
+  },
+  productNotes: {
+    fontSize: 10,
+    color: "rgba(255, 215, 0, 0.8)",
+    marginBottom: 8,
+    textAlign: "center",
+    fontStyle: "italic",
+  },
+  contenancesRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+    gap: 4,
+  },
+  contenancesText: {
+    fontSize: 10,
+    color: "rgba(255, 255, 255, 0.6)",
+    textAlign: "center",
+  },
+
+  priceRow: {
+    marginBottom: 12,
+    alignItems: "center",
+  },
+  productPrice: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#FFD700",
+    textAlign: "center",
+  },
+  priceUnit: {
+    fontSize: 10,
+    color: "rgba(255, 255, 255, 0.7)",
+    marginTop: 2,
+    textAlign: "center",
+  },
+
+  actionsRow: {
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  addButton: {
+    minWidth: 118,
+    maxWidth: "100%",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
+    alignSelf: "center",
+    flexDirection: "row",
+  },
+  addButtonIcon: {
+    marginRight: 6,
+  },
+  addButtonText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#000",
+    textAlign: "center",
+    flexShrink: 1,
+  },
+  addButtonBrandText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#000",
+  },
+
+  emptyContainer: {
+    flex: 1,
+  },
+  emptyContent: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 25,
+  },
+  emptyText: {
+    fontSize: 18,
+    color: "#FFD700",
+    fontWeight: "600",
+    marginTop: 15,
+    marginBottom: 20,
+    textAlign: "center",
+  },
+  retourButton: {
+    backgroundColor: "rgba(255, 215, 0, 0.15)",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: "rgba(255, 215, 0, 0.3)",
+  },
+  retourButtonText: {
+    color: "#FFD700",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+
+  footer: {
+    height: 20,
   },
 });

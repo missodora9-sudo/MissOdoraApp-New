@@ -1,493 +1,1341 @@
-import React, { useState, useEffect } from "react";
-import { View, Text, Image, StyleSheet, TouchableOpacity, Alert, ScrollView, Dimensions } from "react-native";
+import React, { useState, useMemo, useEffect } from "react";
+import {
+  View,
+  Text,
+  Image,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  ScrollView,
+  Dimensions,
+  ActivityIndicator,
+  Modal
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { usePanier } from "../context/PanierContext";
-import { useStock } from "../context/StockContext";
+import { useAppTranslation } from "../hooks/useAppTranslation";
+import Icon from "react-native-vector-icons/MaterialIcons";
+import { SafeAreaView } from "react-native-safe-area-context";
+import BrandButton from "../src/ui/BrandButton";
+import { brandConfig } from "../src/ui/theme";
+import { getPrixParContenance } from "../data/prixParContenance";
 
 const { width } = Dimensions.get("window");
-const SCALE = width / 390;
 
-// ==================== FONCTIONS UTILITAIRES ====================
+const getTranslatedDescription = (produitData, t, i18n) => {
+  const nomKey = produitData.nomKey || produitData.nom;
 
-// 🔥 FONCTION POUR OBTENIR L'URL GITHUB - VERSION COMPLÉTÉE
-const getImageUrl = (nomProduit) => {
-  const GITHUB_BASE_URL = "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/";
-  
-  const fichiersImages = {
-    // 🔥 PRODUITS DIVERS (AJOUTÉS)
-    "Bleu de Chanel": "bleu_chanel.png",
-    "Lacoste Essential": "lacoste.png",
-    "Versace Eros": "Eros.jpg",
-    "Dior J'adore": "jadore.png",
-    "Azzaro Wanted": "Wanted.png",
-    
-    // Chanel
-    "Chanel N°5": "chanel_no5.png",
-    "Coco Mademoiselle": "coco_mademoiselle.png",
-    
-    // Dior
-    "Sauvage": "parfum_b.png",
-    "Miss Dior": "miss_dior.jpg",
-    
-    // Versace
-    "Bright Crystal": "parfum_h.png",
-    
-    // Parfum Dubai
-    "Dubai Oud": "dubai.png",
-    
-    // Hugo Boss
-    "Boss Bottled": "parfum_f.png",
-    
-    // Giorgio Armani
-    "Acqua di Gio": "armani.png",
-    
-    // Yves Saint Laurent
-    "Black Opium": "ysl.png",
-    
-    // AZZARO
-    "Pour Elle": "pour_elle.png",
-    "Wanted Forever Elixir": "azzaro-wanted-forever-elixir.png",
-    "Chrome Azure": "Chrome%20Azure.png",
-    "The Most Wanted Intense": "The_Most_Wanted_Intense.png",
-    "Chrome Legend Edition 2023": "Chrome-Legend.png",
-    "Chrome Parfum": "Chrome_Parfum.png",
-    "Azzaro Sport": "Azzaro_Sport.png",
-    "Azzaro Pour Homme Cologne Intense": "azzaro-cologne-intense_.png",
-    "Azzaro Wanted Girl by Night": "Azzaro_Wanted_girl_by_Night.png",
-    
-    // Balenciaga
-    "Balenciaga Paris": "ysl.png",
+  if (!nomKey) {
+    return t("productDescription");
+  }
+
+  const upperCaseKey = nomKey
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[^A-Za-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .join("_")
+    .toUpperCase();
+
+  const normalizeKey = (s) =>
+    (s || "")
+      .toString()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9]+/g, "")
+      .toUpperCase();
+
+  const normalizedUpper = normalizeKey(upperCaseKey);
+
+  const currentLang = i18n.language || "fr";
+  const supportedLangs = ["fr", "en", "ar", "de", "ru", "it", "es", "pt", "tr", "fa", "zh"];
+
+  if (i18n.store?.data) {
+    for (const lang of [currentLang, ...supportedLangs.filter((l) => l !== currentLang)]) {
+      const langData = i18n.store.data[lang]?.translation;
+      if (!langData) continue;
+
+      if (langData.productDescriptions && langData.productDescriptions[upperCaseKey]) {
+        return langData.productDescriptions[upperCaseKey];
+      }
+
+      if (langData.productDescriptions) {
+        const matchKey = Object.keys(langData.productDescriptions).find(
+          (k) => normalizeKey(k) === normalizedUpper
+        );
+        if (matchKey) {
+          return langData.productDescriptions[matchKey];
+        }
+      }
+
+      if (langData[upperCaseKey]) {
+        return langData[upperCaseKey];
+      }
+
+      if (langData[nomKey]) {
+        return langData[nomKey];
+      }
+    }
+  }
+
+  const variations = [
+    `${nomKey}Description`,
+    `${nomKey}Notes`,
+    `${nomKey}_description`,
+    `${nomKey}_notes`,
+    nomKey
+  ];
+
+  for (const key of variations) {
+    const translation = t(key, { defaultValue: null });
+    if (translation && translation !== key && !translation.includes("missing")) {
+      return translation;
+    }
+  }
+
+  if (produitData.notesKey) {
+    const notes = t(produitData.notesKey, { defaultValue: null });
+    if (notes && notes !== produitData.notesKey && !notes.includes("missing")) {
+      return notes;
+    }
+  }
+
+  const fallbackDescriptions = {
+    oudRoyal: {
+      fr: "Un oud royal d'exception, vieilli en fût de chêne pendant 7 ans. Notes de safran, bois de santal et cuir vieilli. Tenue exceptionnelle de 12+ heures.",
+      en: "An exceptional royal oud, aged in oak barrels for 7 years. Notes of saffron, sandalwood and aged leather. Exceptional hold of 12+ hours.",
+      ar: "عود ملكي استثنائي، معتق في براميل البلوط لمدة 7 سنوات. نوتات الزعفران وخشب الصندل والجلد المعتق. ثبات استثنائي لأكثر من 12 ساعة.",
+      de: "Ein außergewöhnliches königliches Oud, 7 Jahre in Eichenfässern gereift. Noten von Safran, Sandelholz und gereiftem Leder. Außergewöhnliche Haltbarkeit von 12+ Stunden.",
+      ru: "Исключительный королевский уд, выдержанный в дубовых бочках в течение 7 лет. Ноты шафрана, сандалового дерева и выдержанной кожи. Исключительная стойкость 12+ часов.",
+      it: "Un eccezionale oud reale, invecchiato in botti di rovere per 7 anni. Note di zafferano, legno di sandalo e cuoio invecchiato. Tenuta eccezionale di 12+ ore.",
+      es: "Un excepcional oud real, envejecido en barricas de roble durante 7 años. Notas de azafrán, sándalo y cuero envejecido. Fijación excepcional de 12+ horas.",
+      pt: "Um oud real excepcional, envelhecido em barris de carvalho por 7 anos. Notas de açafrão, sândalo e couro envelhecido. Fixação excepcional de 12+ horas.",
+      tr: "7 yıl meşe fıçılarda olgunlaştırılmış istisnai bir kraliyet oudu. Safran, sandal ağacı ve eskitilmiş deri notaları. 12+ saat olağanüstü kalıcılık.",
+      fa: "یک عود سلطنتی استثنایی، که به مدت ۷ سال در بشکه‌های بلوط کهنه شده است. نت‌های زعفران، چوب صندل و چرم کهنه شده. ماندگاری استثنایی بیش از ۱۲ ساعت.",
+      zh: "卓越的皇家沉香，在橡木桶中陈化7年。藏红花、檀香和陈年皮革的香调。卓越的留香时间超过12小时。"
+    },
+    sultanGold: {
+      fr: "Un parfum majestueux aux notes d'or, d'ambre et de musc. Inspiré par la richesse des sultans.",
+      en: "A majestic perfume with notes of gold, amber and musk. Inspired by the richness of sultans.",
+      ar: "عطر مهيب بنوتات الذهب والعنبر والمسك. مستوحى من ثراء السلاطين.",
+      de: "Ein majestätischer Duft mit Noten von Gold, Amber und Moschus. Inspiriert vom Reichtum der Sultane.",
+      ru: "Величественный аромат с нотами золота, амбры и мускуса. Вдохновлен богатством султанов.",
+      it: "Una maestosa fragranza con note d'oro, ambra e muschio. Ispirata dalla ricchezza dei sultani.",
+      es: "Una majestuosa fragancia con notas de oro, ámbar y almizcle. Inspirada en la riqueza de los sultanes.",
+      pt: "Uma fragrância majestosa com notas de ouro, âmbar e almíscar. Inspirada na riqueza dos sultões.",
+      tr: "Altın, amber ve misk notalarına sahip görkemli bir parfüm. Sultanların zenginliğinden ilham almıştır.",
+      fa: "عطری با شکوه با نت‌های طلا، عنبر و مشک. برگرفته از ثروت سلاطین.",
+      zh: "带有金色、琥珀和麝香香调的宏伟香水。灵感来自苏丹的财富。"
+    },
+    arabianNights: {
+      fr: "Un voyage olfactif à travers les nuits arabes. Notes d'encens, de rose et d'oud.",
+      en: "An olfactory journey through Arabian nights. Notes of incense, rose and oud.",
+      ar: "رحلة عطرية عبر ليالي العرب. نوتات البخور والورد والعود.",
+      de: "Eine olfaktorische Reise durch arabische Nächte. Noten von Weihrauch, Rose und Oud.",
+      ru: "Ольфакторное путешествие по арабским ночам. Ноты ладана, розы и уда.",
+      it: "Un viaggio olfattivo attraverso le notti arabe. Note di incenso, rosa e oud.",
+      es: "Un viaje olfativo a través de las noches árabes. Notas de incienso, rosa y oud.",
+      pt: "Uma viagem olfativa pelas noites árabes. Notas de incenso, rosa e oud.",
+      tr: "Arap gecelerinde koku yolculuğu. Tütsü, gül ve oud notaları.",
+      fa: "سفری بویایی در شب‌های عربی. نت‌های کندر، گل سرخ و عود.",
+      zh: "穿越阿拉伯夜晚的嗅觉之旅。香、玫瑰和沉香的香调。"
+    },
+    desertRose: {
+      fr: "La rose du désert capturée dans un flacon. Notes de rose, de safran et de bois de cèdre.",
+      en: "Desert rose captured in a bottle. Notes of rose, saffron and cedarwood.",
+      ar: "وردة الصحراء محصورة في قارورة. نوتات الورد والزعفران وخشب الأرز.",
+      de: "Wüstenrose eingefangen in einer Flasche. Noten von Rose, Safran und Zedernholz.",
+      ru: "Пустынная роза, заключенная в бутылку. Ноты розы, шафрана и кедрового дерева.",
+      it: "Rosa del deserto catturata in una bottiglia. Note di rosa, zafferano e legno di cedro.",
+      es: "Rosa del desierto capturada en una botella. Notas de rosa, azafrán y madera de cedro.",
+      pt: "Rosa do deserto capturada em uma garrafa. Notas de rosa, açafrão e madeira de cedro.",
+      tr: "Çölde gül bir şişede yakalandı. Gül, safran ve sedir ağacı notaları.",
+      fa: "گل بیابانی در بطری اسیر شد. نت‌های گل سرخ، زعفران و چوب سدر.",
+      zh: "沙漠玫瑰装瓶。玫瑰、藏红花和雪松的香调。"
+    }
   };
-  
-  const nomFichier = fichiersImages[nomProduit];
-  
-  // 🔥 DEBUG: Affiche dans la console quel produit cherche quelle image
-  console.log(`🖼️ Image pour "${nomProduit}":`, nomFichier || "❌ NON TROUVÉ");
-  
-  return nomFichier ? GITHUB_BASE_URL + nomFichier : null;
+
+  const searchStr = nomKey.toLowerCase().replace(/\s+/g, "");
+  for (const [key, value] of Object.entries(fallbackDescriptions)) {
+    if (searchStr.includes(key.toLowerCase()) || key.toLowerCase().includes(searchStr)) {
+      const translation = value[currentLang] || value.en || value.fr;
+      if (translation) {
+        return translation;
+      }
+    }
+  }
+
+  return t("productDescription");
 };
-
-// 🔥 FONCTION POUR OBTENIR LA DESCRIPTION COMPLÈTE - VERSION COMPLÉTÉE
-const getDescriptionComplete = (nomProduit) => {
-  const descriptionsCompletes = {
-    // 🔥 PRODUITS DIVERS (AJOUTÉS)
-    "Bleu de Chanel": `Un parfum masculin audacieux et raffiné aux notes boisées et aromatiques. Une fragrance moderne qui incarne la masculinité contemporaine.`,
-    "Lacoste Essential": `Fraîcheur et élégance sportive dans un flacon emblématique. Idéal pour un usage quotidien, ce parfum allie légèreté et caractère.`,
-    "Versace Eros": `Un parfum vibrant et séduisant aux notes de menthe, vert pomme et vanille. Une ode à la passion et à la sensualité, inspirée par le dieu grec de l'amour.`,
-    "Dior J'adore": `Parfum lumineux et radiant, J'adore célèbre la féminité absolue. Une cascade florale ensoleillée qui magnifie chaque femme.`,
-    "Azzaro Wanted": `Le parfum de l'adrénaline, pour les hommes audacieux qui osent prendre des risques. Une fragrance intense et captivante aux notes épicées.`,
-    
-    "Chanel N°5": `Parfum emblématique et intemporel, Chanel N°5 incarne l'élégance et la sophistication. Créé en 1921, ce chef-d'œuvre olfactif allie la fraîcheur des hespérides aux richesses florales aux notes boisées chaleureuses.`,
-    "Azzaro Pour Homme Cologne Intense": `La séduction naturelle à l'état pur. Une Eau de Toilette intemporelle et puissante, qui offre à l'homme une allure élégante et charismatique.`,
-    "Coco Mademoiselle": `Une fragrance audacieuse et moderne, Coco Mademoiselle réinvente le chypré avec une touche contemporaine. Élégante et sensuelle, elle séduit par son caractère affirmé.`,
-    "Azzaro Wanted Girl by Night": `La saga de notre héroïne Wanted Girl continue avec une Eau de Parfum pour femme toujours plus gourmande et addictive.`,
-    "Pour Elle": `Eau de parfum Femme - Un hymne à l'élégance et à la générosité féminine intemporelle.`,
-    "Wanted Forever Elixir": `Wanted Forever Elixir – Eau de parfum Homme - L'essence ultime de la séduction masculine.`,
-    "The Most Wanted Intense": `The Most Wanted Intense Eau de toilette Homme - Un parfum masculin fougère audacieux.`,
-    "Chrome Azure": `Chrome Azure – Eau de toilette - Découvrez Chrome Azure Eau de Toilette d'Azzaro.`,
-    "Chrome Parfum": `Il est temps de sauter ensemble encore plus intensément dans le temps présent.`,
-    "Chrome Legend Edition 2023": `Chrome Legend est un parfum de conquête et d'aventure.`,
-    "Azzaro Sport": `Azzaro Sport est un véritable concentré de fraîcheur à utiliser au quotidien.`,
-  };
-  
-  return descriptionsCompletes[nomProduit] || "Description détaillée bientôt disponible...";
-};
-
-// ==================== DONNÉES DE CONTENANCE - VERSION COMPLÉTÉE ====================
-
-const contenancesParProduit = {
-  // 🔥 PRODUITS DIVERS (AJOUTÉS)
-  "Bleu de Chanel": ["50ml", "100ml"],
-  "Lacoste Essential": ["100ml"],
-  "Versace Eros": ["50ml", "100ml"],
-  "Dior J'adore": ["50ml", "100ml", "150ml"],
-  "Azzaro Wanted": ["60ml", "100ml"],
-  
-  "Chanel N°5": ["50ml", "100ml", "200ml"],
-  "Coco Mademoiselle": ["50ml", "100ml"],
-  "Pour Elle": ["30ml", "50ml", "100ml"],
-  "Wanted Forever Elixir": ["50ml", "100ml"],
-  "The Most Wanted Intense": ["50ml", "100ml"],
-  "Chrome Azure": ["100ml", "200ml"],
-  "Chrome Parfum": ["50ml", "100ml"],
-  "Chrome Legend Edition 2023": ["100ml"],
-  "Azzaro Sport": ["50ml", "100ml"],
-  "Azzaro Pour Homme Cologne Intense": ["100ml", "200ml"],
-  "Azzaro Wanted Girl by Night": ["30ml", "50ml", "100ml"],
-  "Sauvage": ["60ml", "100ml"],
-  "Miss Dior": ["50ml", "100ml"],
-  "Bright Crystal": ["50ml", "100ml"],
-  "Eros": ["100ml"],
-  "Dubai Oud": ["100ml"],
-  "Boss Bottled": ["100ml"],
-  "Acqua di Gio": ["75ml", "125ml"],
-  "Black Opium": ["50ml", "90ml"],
-  "Balenciaga Paris": ["100ml"],
-};
-
-const prixParContenance = {
-  // 🔥 PRODUITS DIVERS (AJOUTÉS)
-  "Bleu de Chanel": { "50ml": 95.99, "100ml": 145.99 },
-  "Lacoste Essential": { "100ml": 49.99 },
-  "Versace Eros": { "50ml": 69.99, "100ml": 109.99 },
-  "Dior J'adore": { "50ml": 99.99, "100ml": 149.99, "150ml": 199.99 },
-  "Azzaro Wanted": { "60ml": 59.99, "100ml": 89.99 },
-  
-  "Chanel N°5": { "50ml": 89.90, "100ml": 129.90, "200ml": 199.90 },
-  "Coco Mademoiselle": { "50ml": 85.50, "100ml": 125.00 },
-  "Pour Elle": { "30ml": 45.00, "50ml": 65.00, "100ml": 95.00 },
-  "Wanted Forever Elixir": { "50ml": 75.00, "100ml": 110.00 },
-  "The Most Wanted Intense": { "50ml": 72.00, "100ml": 105.00 },
-  "Chrome Azure": { "100ml": 65.00, "200ml": 115.00 },
-  "Chrome Parfum": { "50ml": 70.00, "100ml": 120.00 },
-  "Chrome Legend Edition 2023": { "100ml": 75.00 },
-  "Azzaro Sport": { "50ml": 55.00, "100ml": 85.00 },
-  "Azzaro Pour Homme Cologne Intense": { "100ml": 70.00, "200ml": 120.00 },
-  "Azzaro Wanted Girl by Night": { "30ml": 45.00, "50ml": 65.00, "100ml": 95.00 },
-  "Sauvage": { "60ml": 75.00, "100ml": 110.00 },
-  "Miss Dior": { "50ml": 78.00, "100ml": 115.00 },
-  "Bright Crystal": { "50ml": 65.00, "100ml": 95.00 },
-  "Eros": { "100ml": 82.00 },
-  "Dubai Oud": { "100ml": 65.00 },
-  "Boss Bottled": { "100ml": 72.00 },
-  "Acqua di Gio": { "75ml": 75.00, "125ml": 105.00 },
-  "Black Opium": { "50ml": 80.00, "90ml": 120.00 },
-  "Balenciaga Paris": { "100ml": 94.50 },
-};
-
-// ==================== COMPOSANT PRINCIPAL ====================
 
 export default function ProduitScreen({ route, navigation }) {
+  const { t, i18n } = useAppTranslation();
   const { ajouterAuPanier } = usePanier();
-  const { stock, diminuerStock, estEnRupture, getStock } = useStock();
 
-  const produit = route?.params?.produit ?? {
-    id: 0,
-    nom: "Produit inconnu",
-    description: "Pas de description disponible",
-    prix: 0,
-  };
+  const produitBrut = route?.params?.produit ?? {};
 
-  // 🔥 DEBUG: Voir quel produit arrive depuis la navigation
-  console.log(`📱 ProduitScreen chargé pour: "${produit.nom}"`);
-  console.log(`📷 Image URL reçue:`, produit.image);
+  const produit = useMemo(() => {
+    if (!produitBrut) return {};
 
-  // 🔥 État pour la contenance sélectionnée
+    let nomTraduit = produitBrut.nom;
+    let typeTraduit = produitBrut.type;
+    let notesTraduites = produitBrut.notes;
+    let collectionTraduit = produitBrut.collection;
+
+    if (produitBrut.nomKey) {
+      nomTraduit = t(produitBrut.nomKey);
+    }
+
+    if (produitBrut.typeKey) {
+      typeTraduit = t(produitBrut.typeKey);
+    }
+
+    if (produitBrut.notesKey) {
+      notesTraduites = t(produitBrut.notesKey);
+    }
+
+    if (produitBrut.collectionKey) {
+      collectionTraduit = t(produitBrut.collectionKey);
+    }
+
+    return {
+      ...produitBrut,
+      nom: nomTraduit,
+      type: typeTraduit,
+      notes: notesTraduites,
+      collection: collectionTraduit,
+      description: getTranslatedDescription(produitBrut, t, i18n),
+      nomKey: produitBrut.nomKey,
+      typeKey: produitBrut.typeKey,
+      notesKey: produitBrut.notesKey
+    };
+  }, [produitBrut, t, i18n.language]);
+
+
+const contenances = useMemo(() => {
+  // Vente Flash : seule la contenance configurée est autorisée.
+  if (produitBrut.estVenteFlash === true) {
+    const contenanceFlash = produitBrut.contenance;
+    const prixFlash = Number(produitBrut.prixFlash);
+    const prixNormal = Number(produitBrut.prixNormal ?? produitBrut.ancienPrix);
+
+    if (
+      !contenanceFlash ||
+      !Number.isFinite(prixFlash) ||
+      prixFlash <= 0 ||
+      !Number.isFinite(prixNormal) ||
+      prixNormal <= prixFlash
+    ) {
+      return [];
+    }
+
+    return [{
+      contenance: contenanceFlash,
+      prix: prixFlash,
+      ancienPrix: prixNormal
+    }];
+  }
+
+  // Produits classiques : fonctionnement actuel inchangé.
+  const prixOfficiels = getPrixParContenance(produitBrut.nom);
+
+  const contenancesProduit =
+    Array.isArray(produitBrut.contenances) &&
+    produitBrut.contenances.length > 0
+      ? produitBrut.contenances
+      : Object.keys(prixOfficiels);
+
+  return contenancesProduit
+    .map((contenance) => ({
+      contenance,
+      prix: prixOfficiels[contenance] ?? 0
+    }))
+    .filter((item) => item.prix > 0);
+}, [produitBrut]);
+
   const [contenanceSelectionnee, setContenanceSelectionnee] = useState(
-    contenancesParProduit[produit.nom]?.[0] || "50ml"
+    contenances[0]?.contenance ?? "50ml"
   );
 
-  // 🔥 État pour le stock de la contenance sélectionnée
-  const [stockContenance, setStockContenance] = useState(0);
-  const [stockTotal, setStockTotal] = useState(0);
-
-  // 🔥 Mettre à jour le stock quand la contenance change
   useEffect(() => {
-    const stockData = stock[produit.id] || {};
-    
-    // Calculer le stock pour la contenance sélectionnée
-    const stockPourContenance = stockData[contenanceSelectionnee] || 0;
-    setStockContenance(stockPourContenance);
-    
-    // Calculer le stock total (toutes contenances)
-    if (typeof stockData === 'object' && stockData !== null) {
-      const total = Object.values(stockData).reduce((sum, qty) => sum + qty, 0);
-      setStockTotal(total);
-    } else {
-      setStockTotal(stockData || 0);
-    }
-  }, [contenanceSelectionnee, stock, produit.id]);
+  setContenanceSelectionnee(contenances[0]?.contenance ?? "");
+}, [produitBrut.id]);
 
-  // 🔥 Calcul du prix selon la contenance
-  const getPrixActuel = () => {
-    const prixContenance = prixParContenance[produit.nom]?.[contenanceSelectionnee];
-    return prixContenance || produit.prix || 0;
-  };
+  const contenanceActuelle = useMemo(
+    () => contenances.find((c) => c.contenance === contenanceSelectionnee) ?? contenances[0],
+    [contenances, contenanceSelectionnee]
+  );
 
-  // 🔥 Créer un produit avec la contenance
-  const getProduitAvecContenance = () => {
-    return {
-      ...produit,
-      contenance: contenanceSelectionnee,
-      prix: getPrixActuel(),
-      nomComplet: `${produit.nom} - ${contenanceSelectionnee}`
+  const [quantite, setQuantite] = useState(1);
+  const [imageError, setImageError] = useState(false);
+  const [imageLoading, setImageLoading] = useState(true);
+  const [descriptionModalVisible, setDescriptionModalVisible] = useState(false);
+
+  const getCollectionColors = () => {
+    const collection = produit.collection || "";
+    const colorMap = {
+      "OUD DE DUBAI": ["#8B7355", "#D4AF37"],
+      "GOLD DE DUBAI": ["#FFD700", "#DAA520"],
+      "DESERT DE DUBAI": ["#8B4513", "#D2691E"],
+      "ROYAL DE DUBAI": ["#4B0082", "#8A2BE2"],
+      "LATTAFA PRIDE": ["#800000", "#FF0000"],
+      "MUSK COLLECTION": ["#6A5ACD", "#9370DB"],
+      "KHAIR COLLECTION": ["#228B22", "#32CD32"],
+      "GULF ORCHID": ["#FF69B4", "#FF1493"],
+      "YARA COLLECTION": ["#FFB6C1", "#FF69B4"],
+      "AMEERAT COLLECTION": ["#9932CC", "#BA55D3"],
+      "OUD & ORIENTAL": ["#8B4513", "#A0522D"],
+      "FAKHAR COLLECTION": ["#000080", "#4169E1"],
+      "PHILOS COLLECTION": ["#B22222", "#DC143C"],
+      "ITHRA COLLECTION": ["#FF6347", "#FF4500"],
+      "CRÈME & SOINS": ["#FFE4E1", "#FFB6C1"],
+      "COLLECTION DIVERS": ["#2F4F4F", "#696969"],
+      "EAU DE MILKY": ["#F0E68C", "#FFFACD"],
+      "COFFRETS": ["#DAA520", "#FFD700"],
+      "BRUMES": ["#87CEEB", "#ADD8E6"],
+      "AIR FRESHENERS": ["#20B2AA", "#40E0D0"]
     };
+
+    return colorMap[collection] || ["#0c2461", "#FFD700"];
   };
 
-  // 🔥 AMÉLIORATION: Utiliser l'image passée en paramètre OU chercher via getImageUrl
-  const imageUrl = produit.image || getImageUrl(produit.nom);
-  const descriptionComplete = getDescriptionComplete(produit.nom);
-  const contenancesDisponibles = contenancesParProduit[produit.nom] || ["50ml"];
+  const colors = getCollectionColors();
+  const headerColor = colors[0];
 
   const handleAddToCart = () => {
-    const produitAvecContenance = getProduitAvecContenance();
-    
-    // 🔥 Vérifier le stock spécifique à la contenance
-    if (stockContenance <= 0) {
-      Alert.alert("❌ Stock épuisé", 
-        `La contenance ${contenanceSelectionnee} n'est plus disponible.`);
+   if (!contenanceActuelle || !contenanceActuelle.prix || contenanceActuelle.prix <= 0) {
+  Alert.alert(
+    t("error"),
+    "Le tarif de ce parfum n'est pas disponible."
+  );
+  return;
+}
+
+    const venteFlash = produitBrut.estVenteFlash === true;
+    const campaignId = venteFlash && typeof produitBrut.campaignId === "string"
+      ? produitBrut.campaignId.trim()
+      : "";
+    if (venteFlash && !campaignId) {
+      Alert.alert(
+        t("error"),
+        "Cette vente flash n'a pas d'identifiant de campagne."
+      );
       return;
     }
-    
-    ajouterAuPanier(produitAvecContenance);
-    
-    // 🔥 Utiliser diminuerStock avec la contenance
-    diminuerStock(produit.id, contenanceSelectionnee);
-    
+    if (venteFlash) {
+      const fin = produitBrut.endTimestamp;
+      if (typeof fin !== "number" || !Number.isFinite(fin) || fin <= Date.now()) {
+        Alert.alert(t("error"), t("flashSaleExpired"));
+        return;
+      }
+    }
+
+    const articlePanier = {
+      id: `${produit.id || Date.now().toString()}-${contenanceActuelle.contenance}`,
+	  productId: String(produitBrut.id || produit.id),
+      nomKey: produit.nomKey,
+      nom: produit.nom,
+      nomComplet: `${produit.nom} - ${contenanceActuelle.contenance}`,
+      nomAffichage: produit.nom,
+      image: produit.image || produit.imageUrl,
+      contenance: contenanceActuelle.contenance,
+      prix: contenanceActuelle.prix,
+      price: contenanceActuelle.prix,
+      quantite,
+      quantity: quantite,
+      stockInfini: true,
+      collection: produit.collection,
+      typeKey: produit.typeKey,
+      type: produit.type,
+      origine: produit.origine,
+      status: produit.status,
+      description: produit.description || "",
+      notesKey: produit.notesKey,
+      notes: produit.notes || t("perfumeDubai"),
+      prixParContenance: {},
+      estVenteFlash: produitBrut.estVenteFlash === true,
+flashId: produitBrut.flashId || null,
+prixFlash: produitBrut.prixFlash ?? null,
+prixNormal: produitBrut.prixNormal ?? produitBrut.ancienPrix ?? null,
+ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBrut.ancienPrix ?? null
+    };
+    if (venteFlash) articlePanier.campaignId = campaignId;
+
+    ajouterAuPanier(articlePanier);
+
+    const totalPrix = (contenanceActuelle.prix * quantite).toFixed(2);
+
     Alert.alert(
-      "✅ Produit ajouté",
-      `${produitAvecContenance.nomComplet} a été ajouté à votre panier.`,
+      t("addedToCart"),
+      `${produit.nom} (${contenanceActuelle.contenance})\n${t("total")}: ${totalPrix} €`,
       [
-        { text: "Continuer mes achats", style: "cancel" },
-        { text: "Voir le panier 🛒", onPress: () => navigation.navigate("Panier") },
+        {
+          text: t("continueShopping"),
+          style: "cancel"
+        },
+        {
+          text: t("viewCart"),
+          onPress: () => navigation.navigate("Panier")
+        }
       ]
     );
   };
 
-  // 🔥 Vérifier si la contenance est en rupture
-  const ruptureContenance = stockContenance <= 0;
-  // Vérifier si toutes les contenances sont en rupture
-  const ruptureTotale = stockTotal <= 0;
+  React.useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
+  }, [navigation]);
+
+  if (!produit || !produit.nom) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+        <LinearGradient colors={["#f8f9fa", "#ffffff"]} style={styles.container}>
+          <View style={styles.emptyContainer}>
+            <Icon name="error-outline" size={50} color="#6c757d" />
+            <Text style={[styles.emptyText, { color: "#495057" }]}>{t("productNotFound")}</Text>
+            <TouchableOpacity
+              style={[styles.retourButton, { borderColor: headerColor }]}
+              onPress={() => navigation.goBack()}
+            >
+              <Text style={[styles.retourButtonText, { color: headerColor }]}>
+                {t("returnToCatalogue")}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
+
+  const imageSource = {
+    uri: imageError
+      ? "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png"
+      : produit.image ||
+        produit.imageUrl ||
+        "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png"
+  };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      <View style={styles.imageWrapper}>
-        <Image 
-          source={imageUrl ? { uri: imageUrl } : { uri: "https://via.placeholder.com/300x300/FFFFFF/CCCCCC?text=Image+Manquante" }} 
-          style={styles.image}
-          resizeMode="contain"
-          onError={(e) => console.log("❌ Erreur chargement image détail:", produit.nom, e.nativeEvent.error)}
-        />
-      </View>
-
-      <View style={styles.infoContainer}>
-        <Text style={styles.nom}>{produit.nom}</Text>
-        {produit.type && <Text style={styles.type}>{produit.type}</Text>}
-        
-        {/* 🔥 Sélecteur de contenance */}
-        <View style={styles.contenanceContainer}>
-          <Text style={styles.contenanceLabel}>Contenance :</Text>
-          <View style={styles.contenanceButtons}>
-            {contenancesDisponibles.map((contenance) => {
-              const stockContenance = stock[produit.id]?.[contenance] || 0;
-              const enStock = stockContenance > 0;
-              
-              return (
-                <TouchableOpacity
-                  key={contenance}
-                  style={[
-                    styles.contenanceButton,
-                    contenanceSelectionnee === contenance && styles.contenanceButtonSelected,
-                    !enStock && styles.contenanceButtonEpuise
-                  ]}
-                  onPress={() => enStock && setContenanceSelectionnee(contenance)}
-                  disabled={!enStock}
-                >
-                  <Text style={[
-                    styles.contenanceButtonText,
-                    contenanceSelectionnee === contenance && styles.contenanceButtonTextSelected,
-                    !enStock && styles.contenanceButtonTextEpuise
-                  ]}>
-                    {contenance}
-                    {!enStock && " (épuisé)"}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-        
-        <Text style={styles.desc}>{descriptionComplete}</Text>
-        
-        {/* 🔥 Afficher le prix selon la contenance */}
-        <Text style={styles.prix}>{getPrixActuel().toFixed(2)} €</Text>
-        
-        {/* 🔥 Afficher le stock pour la contenance sélectionnée */}
-        {ruptureTotale ? (
-          <Text style={styles.ruptureTexte}>❌ Rupture de stock total</Text>
-        ) : ruptureContenance ? (
-          <Text style={styles.ruptureTexte}>
-            ❌ {contenanceSelectionnee} épuisé - {stockTotal} unités en stock pour d'autres contenances
-          </Text>
-        ) : (
-          <Text style={styles.stockTexte}>
-            📦 Stock {contenanceSelectionnee} : {stockContenance} unité(s) - 
-            Stock total : {stockTotal} unités
-          </Text>
-        )}
-
-        <View style={styles.buttonsContainer}>
-          <TouchableOpacity 
-            style={[styles.boutonPrincipal, ruptureContenance && { backgroundColor: "#999" }]} 
-            disabled={ruptureContenance} 
-            onPress={handleAddToCart}
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+      <LinearGradient colors={["#f8f9fa", "#ffffff"]} style={styles.container}>
+        <View style={styles.inlineHeader}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            style={styles.inlineBack}
+            hitSlop={{ top: 12, left: 12, bottom: 12, right: 12 }}
           >
-            <Text style={styles.boutonTexte}>
-              {ruptureContenance ? "ÉPUISÉ" : `🛒 Ajouter ${contenanceSelectionnee}`}
-            </Text>
+            <Icon name="arrow-back" size={22} color="#212529" />
           </TouchableOpacity>
-
-          <TouchableOpacity style={styles.boutonSecondaire} onPress={() => navigation.navigate("Panier")}>
-            <Text style={styles.boutonTexteSecondaire}>Voir mon panier</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.boutonRetour} onPress={() => navigation.goBack()}>
-            <Text style={styles.boutonTexteRetour}>← Retour au catalogue</Text>
-          </TouchableOpacity>
+          <Text style={styles.inlineTitle}>{t("productDetails")}</Text>
+          <View style={{ width: 44 }} />
         </View>
+
+        <LinearGradient
+          colors={colors}
+          style={styles.collectionBanner}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+        >
+          <Text style={[styles.bannerTitle, { color: "#fff" }]}>
+            {produit.collection || t("collection")}
+          </Text>
+          {produit.type && (
+            <Text style={[styles.bannerSubtitle, { color: "rgba(255, 255, 255, 0.9)" }]}>
+              {produit.type}
+            </Text>
+          )}
+        </LinearGradient>
+
+        <ScrollView contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
+          <View style={styles.imageContainer}>
+            {imageLoading && !imageError && (
+              <ActivityIndicator size="large" color={headerColor} />
+            )}
+
+            <View style={styles.imageWrapper}>
+              <Image
+                source={imageSource}
+                style={[styles.image, { opacity: imageLoading ? 0 : 1 }]}
+                resizeMode="contain"
+                onLoadStart={() => setImageLoading(true)}
+                onLoadEnd={() => setImageLoading(false)}
+                onError={() => {
+                  setImageError(true);
+                  setImageLoading(false);
+                }}
+              />
+            </View>
+
+            {imageError && (
+              <View style={styles.imagePlaceholder}>
+                <Icon name="spa" size={50} color="#adb5bd" />
+                <Text style={styles.imagePlaceholderText}>{produit.nom}</Text>
+              </View>
+            )}
+
+            {produit.status && (
+              <View style={[styles.statusBadge, { backgroundColor: headerColor }]}>
+                <Text style={[styles.statusText, { color: "#fff" }]}>{produit.status}</Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.productInfo}>
+            <Text style={[styles.nom, { color: "#212529" }]}>{produit.nom}</Text>
+
+		 {/* --- DÉBUT DU BLOC GENRE --- */}
+{produit.type && (
+  <View style={styles.genreContainer}>
+    {/* On garde le type complet en petit */}
+    <Text style={styles.typeComplet}>{produit.type}</Text>
+
+    {/* On isole le genre pour faire une pastille */}
+    {(produit.type.toLowerCase().includes("homme") ||
+      produit.type.toLowerCase().includes("femme") ||
+      produit.type.toLowerCase().includes("unisexe")) && (
+      <View style={[
+        styles.genreBadge,
+        {
+          backgroundColor: produit.type.toLowerCase().includes("homme") ? "#2C5282" :
+                           produit.type.toLowerCase().includes("femme") ? "#B5739C" :
+                           "#4A5568"
+        }
+      ]}>
+        <Icon
+          name={
+            produit.type.toLowerCase().includes("homme") ? "man" :
+            produit.type.toLowerCase().includes("femme") ? "woman" :
+            "people"
+          }
+          size={14}
+          color="#fff"
+        />
+        <Text style={styles.genreBadgeText}>
+          {produit.type.toLowerCase().includes("homme") ? "Homme" :
+           produit.type.toLowerCase().includes("femme") ? "Femme" :
+           "Unisexe"}
+        </Text>
       </View>
-    </ScrollView>
+    )}
+  </View>
+)}
+{/* --- FIN DU BLOC GENRE --- */}
+
+            <View style={styles.productMeta}>
+              
+
+              {produit.origine && (
+                <View
+                  style={[
+                    styles.origineBadge,
+                    { backgroundColor: "rgba(40, 167, 69, 0.1)" }
+                  ]}
+                >
+                  <Icon name="place" size={12} color="#28a745" />
+                  <Text style={[styles.origine, { color: "#28a745" }]}>{produit.origine}</Text>
+                </View>
+              )}
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[styles.descriptionContainer, { backgroundColor: "#f1f3f5" }]}
+              onPress={() => setDescriptionModalVisible(true)}
+            >
+              <Icon
+                name="description"
+                size={14}
+                color={headerColor}
+                style={styles.descriptionIcon}
+              />
+              <View style={styles.descriptionTextBlock}>
+                <Text style={[styles.description, { color: "#495057" }]} numberOfLines={4}>
+                  {produit.description}
+                </Text>
+                <Text style={[styles.readMoreText, { color: headerColor }]}>
+                  {t("readMore")}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {produit.notes && produit.notes !== t("perfumeDubai") && (
+              <View style={[styles.notesContainer, { backgroundColor: "#f1f3f5" }]}>
+                <Icon name="spa" size={14} color={headerColor} />
+                <Text style={[styles.notes, { color: "#495057" }]}>{produit.notes}</Text>
+              </View>
+            )}
+          </View>
+
+          {contenanceActuelle?.prix > 0 && (
+  <View style={styles.priceContainer}>
+    {contenanceActuelle.ancienPrix > contenanceActuelle.prix && (
+      <Text
+        style={{
+          fontSize: 16,
+          color: "#888888",
+          textDecorationLine: "line-through",
+          marginBottom: 3
+        }}
+      >
+        {contenanceActuelle.ancienPrix.toFixed(2)} €
+      </Text>
+    )}
+
+    <Text style={[styles.price, { color: headerColor }]}>
+      {contenanceActuelle.prix.toFixed(2)} €
+    </Text>
+
+    <View style={[styles.priceGradient, { backgroundColor: colors[0] }]} />
+
+    <Text style={[styles.priceLabel, { color: "#6c757d" }]}>
+      {t("unitPrice")} - {contenanceActuelle.contenance}
+    </Text>
+  </View>
+)}
+
+          {contenanceActuelle?.prix > 0 && (
+            <View
+              style={[
+                styles.totalPriceContainer,
+                { backgroundColor: `${headerColor}10`, borderColor: `${headerColor}20` }
+              ]}
+            >
+              <Text style={[styles.totalPriceLabel, { color: "#495057" }]}>{t("total")}:</Text>
+              <Text style={[styles.totalPrice, { color: headerColor }]}>
+                {(contenanceActuelle.prix * quantite).toFixed(2)} €
+              </Text>
+            </View>
+          )}
+
+          {contenances.length > 0 && (
+            <View style={styles.contenancesContainer}>
+              <Text style={[styles.contenancesTitle, { color: "#212529" }]}>
+                <Icon name="straighten" size={16} color={headerColor} /> {t("availableSizes")}
+              </Text>
+              <View style={styles.contenancesGrid}>
+                {contenances.map((item) => {
+                  const selected = item.contenance === contenanceSelectionnee;
+                  return (
+                    <TouchableOpacity
+                      key={item.contenance}
+                      onPress={() => setContenanceSelectionnee(item.contenance)}
+                      style={[
+                        styles.contenanceButton,
+                        selected && { backgroundColor: headerColor, borderColor: headerColor }
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.contenanceText,
+                          selected ? styles.contenanceTextSelected : { color: headerColor }
+                        ]}
+                      >
+                        {item.contenance}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.contenancePrice,
+                          selected ? styles.contenancePriceSelected : { color: "#6c757d" }
+                        ]}
+                      >
+                        {item.prix.toFixed(2)} €
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          <View style={styles.quantityContainer}>
+            <Text style={[styles.quantityTitle, { color: "#212529" }]}>
+              <Icon name="shopping-bag" size={16} color={headerColor} /> {t("quantity")}
+            </Text>
+            <View style={styles.quantityControls}>
+              <TouchableOpacity
+                style={[styles.quantityButton, { backgroundColor: headerColor }]}
+                onPress={() => setQuantite((prev) => Math.max(1, prev - 1))}
+              >
+                <Text style={[styles.quantityButtonText, { color: "#fff" }]}>-</Text>
+              </TouchableOpacity>
+
+              <View style={styles.quantityValueContainer}>
+                <Text style={[styles.quantityValue, { color: "#212529" }]}>{quantite}</Text>
+                <Text style={[styles.quantityUnit, { color: "#6c757d" }]}>{t("units")}</Text>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.quantityButton, { backgroundColor: headerColor }]}
+                onPress={() => setQuantite((prev) => prev + 1)}
+              >
+                <Text style={[styles.quantityButtonText, { color: "#fff" }]}>+</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {brandConfig.enabled ? (
+            <BrandButton
+              title={t("addToCart")}
+              variant="gold"
+              noShadow
+              size="sm"
+              left={<Icon name="shopping-cart" size={15} color="#000" />}
+              onPress={handleAddToCart}
+              style={styles.buyButton}
+              textStyle={styles.buyButtonBrandText}
+            />
+          ) : (
+            <TouchableOpacity
+              style={styles.buyButton}
+              onPress={handleAddToCart}
+              activeOpacity={0.9}
+            >
+              <LinearGradient
+                colors={colors}
+                style={styles.buyButtonGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+              >
+                <Icon
+                  name="shopping-cart"
+                  size={15}
+                  color="#fff"
+                  style={styles.buyButtonIcon}
+                />
+                <Text style={[styles.buyText, { color: "#fff" }]}>{t("addToCart")}</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          )}
+
+          <View
+            style={[
+              styles.detailsContainer,
+              { backgroundColor: "#f8f9fa", borderColor: "#dee2e6" }
+            ]}
+          >
+            <View style={styles.detailRow}>
+              <Icon name="inventory" size={14} color={headerColor} />
+              <Text style={[styles.detailLabel, { color: "#6c757d" }]}>
+                {t("availability")}:{" "}
+              </Text>
+              <Text style={[styles.detailValue, { color: "#28a745" }]}>
+                {t("inStock")} ✓
+              </Text>
+            </View>
+
+            {produit.collection && (
+              <View style={styles.detailRow}>
+                <Icon name="collections" size={14} color={headerColor} />
+                <Text style={[styles.detailLabel, { color: "#6c757d" }]}>
+                  {t("collection")}:{" "}
+                </Text>
+                <Text style={[styles.detailValue, { color: "#212529" }]}>
+                  {produit.collection}
+                </Text>
+              </View>
+            )}
+
+            {produit.origine && (
+              <View style={styles.detailRow}>
+                <Icon name="place" size={14} color={headerColor} />
+                <Text style={[styles.detailLabel, { color: "#6c757d" }]}>
+                  {t("origin")}:{" "}
+                </Text>
+                <Text style={[styles.detailValue, { color: "#212529" }]}>
+                  {produit.origine}
+                </Text>
+              </View>
+            )}
+          </View>
+        </ScrollView>
+
+        <Modal
+          visible={descriptionModalVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setDescriptionModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <View style={[styles.modalHeader, { backgroundColor: headerColor }]}>
+                <View style={styles.modalTitleRow}>
+                  <Icon name="description" size={18} color="#fff" />
+                  <Text style={styles.modalTitle} numberOfLines={2}>
+                    {produit.nom}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setDescriptionModalVisible(false)}
+                  style={styles.modalCloseButton}
+                >
+                  <Icon name="close" size={20} color="#fff" />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                style={styles.modalScroll}
+                contentContainerStyle={styles.modalScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <Text style={styles.modalDescription}>
+                  {produit.description}
+                </Text>
+              </ScrollView>
+
+              <TouchableOpacity
+                style={[styles.modalActionButton, { backgroundColor: headerColor }]}
+                onPress={() => setDescriptionModalVisible(false)}
+              >
+                <Text style={styles.modalActionButtonText}>
+                  {t("close")}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      </LinearGradient>
+    </SafeAreaView>
   );
 }
 
+/* ===================== STYLES ===================== */
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f5f5f5" },
-  contentContainer: { alignItems: "center", padding: 20 * SCALE },
-  imageWrapper: { 
-    width: 260 * SCALE, 
-    height: 260 * SCALE, 
-    borderRadius: 20 * SCALE, 
-    overflow: "hidden", 
-    marginBottom: 25 * SCALE, 
-    elevation: 5, 
-    shadowColor: "#000", 
-    shadowOffset: { width: 0, height: 4 }, 
-    shadowOpacity: 0.15, 
-    shadowRadius: 6 * SCALE, 
-    backgroundColor: "#fff" 
+  safeArea: {
+    flex: 1,
+    backgroundColor: "#f8f9fa"
   },
-  image: { width: "100%", height: "100%", resizeMode: "contain" },
-  infoContainer: { width: "100%", alignItems: "center" },
-  nom: { fontSize: 28 * SCALE, fontWeight: "bold", textAlign: "center", marginBottom: 10 * SCALE, color: "#333" },
-  type: { fontSize: 16 * SCALE, color: "#666", marginBottom: 10 * SCALE, fontStyle: "italic" },
-  
-  // 🔥 Styles pour le sélecteur de contenance
-  contenanceContainer: {
-    width: "100%",
-    marginBottom: 20 * SCALE,
-    backgroundColor: "#fff",
-    padding: 15 * SCALE,
-    borderRadius: 12 * SCALE,
+  container: {
+    flex: 1
+  },
+  genreContainer: {
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 8,
+  marginBottom: 8,
+  flexWrap: "wrap",
+},
+typeComplet: {
+  fontSize: 12,
+  color: "#6c757d",
+  fontStyle: "italic",
+},
+genreBadge: {
+  flexDirection: "row",
+  alignItems: "center",
+  paddingHorizontal: 10,
+  paddingVertical: 4,
+  borderRadius: 12,
+  gap: 4,
+},
+genreBadgeText: {
+  fontSize: 11,
+  fontWeight: "800",
+  color: "#fff",
+  letterSpacing: 0.5,
+},
+
+  headerButton: {
+    marginLeft: 8,
+    padding: 4,
+    marginTop: 6
+  },
+  inlineHeader: {
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between"
+  },
+  inlineBack: {
+    padding: 6
+  },
+  inlineTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#212529",
+    textAlign: "center"
+  },
+
+  collectionBanner: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginHorizontal: 12,
+    marginVertical: 8,
+    borderRadius: 10,
+    alignItems: "center",
     elevation: 2,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4 * SCALE,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3
   },
-  contenanceLabel: {
-    fontSize: 16 * SCALE,
+  bannerTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    marginBottom: 3,
+    textAlign: "center"
+  },
+  bannerSubtitle: {
+    fontSize: 12,
     fontWeight: "600",
-    marginBottom: 12 * SCALE,
-    color: "#333",
+    textAlign: "center"
   },
-  contenanceButtons: {
+
+  contentContainer: {
+    flexGrow: 1,
+    paddingHorizontal: 12,
+    paddingBottom: 20
+  },
+
+  imageContainer: {
+    position: "relative",
+    alignItems: "center",
+    marginBottom: 14,
+    minHeight: 190,
+    justifyContent: "center"
+  },
+  imageWrapper: {
+    backgroundColor: "#ffffff",
+    borderRadius: 16,
+    padding: 14,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 4,
+    width: width * 0.55,
+    height: width * 0.55,
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#e9ecef"
+  },
+  image: {
+    width: "100%",
+    height: "100%"
+  },
+  imagePlaceholder: {
+    position: "absolute",
+    top: 16,
+    left: 16,
+    right: 16,
+    bottom: 16,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#f8f9fa",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#dee2e6",
+    borderStyle: "dashed"
+  },
+  imagePlaceholderText: {
+    color: "#adb5bd",
+    fontSize: 12,
+    marginTop: 8,
+    textAlign: "center"
+  },
+  statusBadge: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2
+  },
+  statusText: {
+    fontSize: 10,
+    fontWeight: "700"
+  },
+
+  productInfo: {
+    alignItems: "center",
+    marginBottom: 14
+  },
+  nom: {
+    fontSize: 20,
+    fontWeight: "800",
+    textAlign: "center",
+    marginBottom: 8,
+    lineHeight: 24
+  },
+  productMeta: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10 * SCALE,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 10,
+    gap: 6
+  },
+  typeBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12
+  },
+  type: {
+    fontSize: 11,
+    fontWeight: "600"
+  },
+  origineBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    gap: 3
+  },
+  origine: {
+    fontSize: 11,
+    fontWeight: "600"
+  },
+
+  descriptionContainer: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 10,
+    width: "100%",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1
+  },
+  descriptionIcon: {
+    marginTop: 1,
+    marginRight: 6
+  },
+  descriptionTextBlock: {
+    flex: 1
+  },
+  description: {
+    fontSize: 12.5,
+    flex: 1,
+    lineHeight: 18,
+    textAlign: "center"
+  },
+  readMoreText: {
+    marginTop: 6,
+    fontSize: 11,
+    fontWeight: "700",
+    textAlign: "center"
+  },
+
+  notesContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 10,
+    borderRadius: 10,
+    gap: 6,
+    maxWidth: "100%",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1
+  },
+  notes: {
+    fontSize: 12,
+    fontStyle: "italic",
+    flex: 1
+  },
+
+  priceContainer: {
+    alignItems: "center",
+    marginBottom: 14,
+    position: "relative"
+  },
+  priceGradient: {
+    position: "absolute",
+    bottom: 0,
+    left: "28%",
+    right: "28%",
+    height: 2,
+    borderRadius: 1,
+    opacity: 0.3
+  },
+  price: {
+    fontSize: 28,
+    fontWeight: "800",
+    marginBottom: 4
+  },
+  priceLabel: {
+    fontSize: 10,
+    textTransform: "uppercase",
+    letterSpacing: 0.8
+  },
+
+  totalPriceContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1
+  },
+  totalPriceLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    marginRight: 6
+  },
+  totalPrice: {
+    fontSize: 18,
+    fontWeight: "800"
+  },
+
+  contenancesContainer: {
+    marginBottom: 18
+  },
+  contenancesTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: 10,
+    textAlign: "center"
+  },
+  contenancesGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 8
   },
   contenanceButton: {
-    paddingHorizontal: 20 * SCALE,
-    paddingVertical: 10 * SCALE,
-    borderRadius: 8 * SCALE,
-    borderWidth: 1 * SCALE,
-    borderColor: "#ddd",
-    backgroundColor: "#f9f9f9",
-    minWidth: 70 * SCALE,
+    borderWidth: 1.2,
+    borderColor: "#dee2e6",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    minWidth: 88,
     alignItems: "center",
-  },
-  contenanceButtonSelected: {
-    backgroundColor: "#28a745",
-    borderColor: "#28a745",
-  },
-  contenanceButtonEpuise: {
-    backgroundColor: "#f8d7da",
-    borderColor: "#f5c6cb",
-    opacity: 0.6,
-  },
-  contenanceButtonText: {
-    fontSize: 14 * SCALE,
-    color: "#666",
-  },
-  contenanceButtonTextSelected: {
-    color: "#fff",
-    fontWeight: "bold",
-  },
-  contenanceButtonTextEpuise: {
-    color: "#721c24",
-    textDecorationLine: "line-through",
-  },
-  
-  desc: { 
-    fontSize: 15 * SCALE, 
-    textAlign: "left", 
-    marginBottom: 20 * SCALE, 
-    lineHeight: 22 * SCALE, 
-    color: "#444",
-    backgroundColor: "#fff",
-    padding: 15 * SCALE,
-    borderRadius: 12 * SCALE,
-    elevation: 2,
+    backgroundColor: "#ffffff",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4 * SCALE,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1
   },
-  prix: { 
-    fontSize: 28 * SCALE, 
-    fontWeight: "bold", 
-    color: "#27ae60", 
-    marginBottom: 10 * SCALE,
-    marginTop: 5 * SCALE,
+  contenanceText: {
+    fontWeight: "700",
+    fontSize: 12,
+    marginBottom: 3
   },
-  stockTexte: { 
-    fontSize: 16 * SCALE, 
-    color: "#28a745", 
-    marginBottom: 20, 
+  contenanceTextSelected: {
+    color: "#ffffff"
+  },
+  contenancePrice: {
     fontWeight: "600",
-    textAlign: "center",
-    lineHeight: 22 * SCALE,
+    fontSize: 11
   },
-  ruptureTexte: { 
-    fontSize: 16 * SCALE, 
-    color: "red", 
-    fontWeight: "bold", 
-    marginBottom: 20,
-    textAlign: "center",
-    lineHeight: 22 * SCALE,
+  contenancePriceSelected: {
+    color: "#ffffff"
   },
-  buttonsContainer: { width: "100%", gap: 12 * SCALE },
-  boutonPrincipal: { 
-    backgroundColor: "#28a745", 
-    padding: 18 * SCALE, 
-    borderRadius: 12 * SCALE, 
-    alignItems: "center", 
-    elevation: 3 
+
+  quantityContainer: {
+    marginBottom: 18,
+    alignItems: "center"
   },
-  boutonSecondaire: { 
-    backgroundColor: "#007bff", 
-    padding: 16 * SCALE, 
-    borderRadius: 12 * SCALE, 
-    alignItems: "center", 
-    borderWidth: 2 * SCALE, 
-    borderColor: "#007bff" 
+  quantityTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: 10
   },
-  boutonRetour: { 
-    padding: 14 * SCALE, 
-    borderRadius: 12 * SCALE, 
-    alignItems: "center", 
-    marginTop: 10 * SCALE 
+  quantityControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14
   },
-  boutonTexte: { 
-    color: "#fff", 
-    fontSize: 18 * SCALE, 
-    fontWeight: "bold" 
+  quantityButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2
   },
-  boutonTexteSecondaire: { 
-    color: "#fff", 
-    fontSize: 16 * SCALE, 
-    fontWeight: "600" 
+  quantityButtonText: {
+    fontSize: 18,
+    fontWeight: "700"
   },
-  boutonTexteRetour: { 
-    color: "#666", 
-    fontSize: 16 * SCALE 
+  quantityValueContainer: {
+    alignItems: "center",
+    minWidth: 44
   },
+  quantityValue: {
+    fontSize: 18,
+    fontWeight: "800",
+    marginBottom: 1
+  },
+  quantityUnit: {
+    fontSize: 10,
+    textTransform: "uppercase",
+    letterSpacing: 0.4
+  },
+
+  buyButton: {
+    borderRadius: 10,
+    overflow: "hidden",
+    marginBottom: 18,
+    alignSelf: "center",
+    minWidth: 150,
+    shadowColor: "transparent",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0
+  },
+  buyButtonGradient: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row"
+  },
+  buyButtonIcon: {
+    marginRight: 6
+  },
+  buyText: {
+    fontSize: 13,
+    fontWeight: "800",
+    textAlign: "center"
+  },
+  buyButtonBrandText: {
+    fontSize: 13,
+    fontWeight: "800"
+  },
+
+  detailsContainer: {
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1
+  },
+  detailRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 8,
+    gap: 6
+  },
+  detailLabel: {
+    fontSize: 12,
+    fontWeight: "500"
+  },
+  detailValue: {
+    fontSize: 12,
+    fontWeight: "600",
+    flexShrink: 1
+  },
+
+  emptyContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 25
+  },
+  emptyText: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginTop: 12,
+    marginBottom: 8,
+    textAlign: "center"
+  },
+  retourButton: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 18,
+    backgroundColor: "#ffffff"
+  },
+  retourButtonText: {
+    fontWeight: "600",
+    fontSize: 13
+  },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 18
+  },
+  modalCard: {
+    width: "100%",
+    maxHeight: "72%",
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 5
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 10
+  },
+  modalTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+    gap: 6,
+    paddingRight: 8
+  },
+  modalTitle: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "700",
+    flexShrink: 1
+  },
+  modalCloseButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.12)"
+  },
+  modalScroll: {
+    maxHeight: 280
+  },
+  modalScrollContent: {
+    padding: 14
+  },
+  modalDescription: {
+    fontSize: 13,
+    color: "#212529",
+    lineHeight: 20,
+    textAlign: "left"
+  },
+  modalActionButton: {
+    margin: 12,
+    marginTop: 0,
+    borderRadius: 9,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  modalActionButtonText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "700"
+  }
 });
