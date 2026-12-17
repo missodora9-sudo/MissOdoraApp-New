@@ -1,5 +1,5 @@
 // services/firebaseService.js
-import { db } from '../firebaseConfig';   // ✅ BON FICHIER
+import { db } from './src/firebaseConfig';
 import { collection, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 /**
