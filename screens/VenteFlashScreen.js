@@ -1,279 +1,914 @@
-import React, { useEffect, useState } from 'react';
+// screens/VenteFlashScreen.js
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { 
-  View, Text, StyleSheet, FlatList, Image, TouchableOpacity, ActivityIndicator, TextInput,
-  Alert
+  View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, 
+  Dimensions, TextInput, AppState
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAuth } from '../context/AuthContext';
+import Icon from 'react-native-vector-icons/MaterialIcons';
+import { usePanier } from '../context/PanierContext';
+import { useAppTranslation } from '../hooks/useAppTranslation';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import TopToolbar from "../src/ui/TopToolbar";
+import { db } from '../src/firebaseConfig';
+import { collection, getDocs } from 'firebase/firestore';
+import { getAllProduits } from '../data/produitsData';
+import { getPrixParContenance } from '../data/prixParContenance';
 
-// ⚡️ CONFIGURATION GITHUB
-const GITHUB_USERNAME = "missodora9-sudo";
-const GITHUB_REPO = "missodora-backend-server";
-const GITHUB_BRANCH = "main";
-const GITHUB_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_USERNAME}/${GITHUB_REPO}/${GITHUB_BRANCH}/`;
+function lireCampaignId(documentFlash) {
+  if (!documentFlash || typeof documentFlash.campaignId !== "string") return null;
+  const campaignId = documentFlash.campaignId.trim();
+  return campaignId === "" ? null : campaignId;
+}
 
-const getTimerKey = (userId) => `@vente_flash_timer_${userId}`;
-const VENTE_FLASH_DUREE = 86400; // secondes
+function prixOfficielContenance(grille, contenance) {
+  if (typeof contenance !== "string" || !grille || typeof grille !== "object") return null;
+  const cle = contenance.trim();
+  if (!cle || !Object.prototype.hasOwnProperty.call(grille, cle)) return null;
+  const prixNormal = Number(grille[cle]);
+  if (!Number.isFinite(prixNormal) || prixNormal <= 0) return null;
+  return { contenance: cle, prixNormal };
+}
+
+function preparerProduitsFlash(documentFlash, catalogue, grillePourNom) {
+  const campaignId = lireCampaignId(documentFlash);
+  const details = Array.isArray(documentFlash?.produitsDetail) ? documentFlash.produitsDetail : [];
+  const produits = [];
+  const lignesRefusees = [];
+
+  if (!campaignId) {
+    if (details.length > 0) {
+      lignesRefusees.push({
+        raison: "campagne",
+        message: "Cette vente flash n'a pas d'identifiant de campagne. Aucun produit n'est proposé.",
+      });
+    }
+    return { campaignId: null, produits, lignesRefusees };
+  }
+
+  details.forEach((detail) => {
+    const produitCatalogue = (catalogue || []).find(
+      (produit) => String(produit.id) === String(detail?.productId)
+    );
+
+    if (!produitCatalogue) {
+      lignesRefusees.push({
+        raison: "produit",
+        productId: String(detail?.productId ?? ""),
+        message: "Un produit de cette vente est introuvable dans le catalogue. Il n'est pas proposé.",
+      });
+      return;
+    }
+
+    const officiel = prixOfficielContenance(
+      grillePourNom(produitCatalogue.nom),
+      detail?.contenance
+    );
+    if (!officiel) {
+      lignesRefusees.push({
+        raison: "contenance",
+        productId: String(produitCatalogue.id),
+        nom: produitCatalogue.nom,
+        contenance: typeof detail?.contenance === "string" ? detail.contenance : "",
+        message: `${produitCatalogue.nom} : contenance absente ou non tarifée. Cette ligne n'est pas proposée.`,
+      });
+      return;
+    }
+
+    const prixFlash = Number(detail?.prixFlash);
+    if (!Number.isFinite(prixFlash) || prixFlash <= 0 || prixFlash >= officiel.prixNormal) {
+      lignesRefusees.push({
+        raison: "prix",
+        productId: String(produitCatalogue.id),
+        nom: produitCatalogue.nom,
+        contenance: officiel.contenance,
+        message: `${produitCatalogue.nom} (${officiel.contenance}) : prix flash invalide. Cette ligne n'est pas proposée.`,
+      });
+      return;
+    }
+
+    const flashId = typeof detail?.flashId === "string" && detail.flashId.trim() !== ""
+      ? detail.flashId.trim()
+      : null;
+
+    produits.push({
+      ...produitCatalogue,
+      id: String(produitCatalogue.id),
+      productId: String(produitCatalogue.id),
+      campaignId,
+      flashId,
+      contenance: officiel.contenance,
+      prix: prixFlash,
+      prixFlash,
+      ancienPrix: officiel.prixNormal,
+      prixNormal: officiel.prixNormal,
+      image: produitCatalogue.image || produitCatalogue.imageUrl,
+    });
+  });
+
+  return { campaignId, produits, lignesRefusees };
+}
+
+function finCampagne(documentFlash) {
+  const fin = documentFlash?.endTimestamp;
+  return typeof fin === "number" && Number.isFinite(fin) ? fin : null;
+}
+
+function selectionnerCampagnesFlash(documents, maintenant) {
+  const parId = new Map();
+  for (const documentFlash of documents) {
+    const campaignId = lireCampaignId(documentFlash);
+    const fin = finCampagne(documentFlash);
+    if (!campaignId || fin === null || fin <= maintenant) continue;
+    const actuel = parId.get(campaignId);
+    const individuelle = documentFlash?.__docId === campaignId;
+    if (!actuel || (individuelle && actuel.__docId !== campaignId)) {
+      parId.set(campaignId, documentFlash);
+    }
+  }
+  return [...parId.values()].sort((a, b) => finCampagne(a) - finCampagne(b));
+}
+
+function tempsRestant(fin, maintenant) {
+  return Math.max(0, Math.floor((fin - maintenant) / 1000));
+}
+
+const { width, height } = Dimensions.get("window");
+const SCALE = Math.min(width / 430, height / 900, 0.75);
+const NUM_COLUMNS = 2;
+const ITEM_MARGIN = 12 * SCALE;
+const ITEM_WIDTH = (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 24 * SCALE) / NUM_COLUMNS;
+
+const IMAGES = {
+  FOND: 'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond7.png',
+  OVERLAY_GRADIENT: ["rgba(12, 36, 97, 0.3)", "rgba(30, 55, 153, 0.2)", "transparent"],
+  FALLBACK_GRADIENT: ["#0c0f2e", "#1a1f4e"]
+};
 
 export default function VenteFlashScreen({ navigation }) {
-  const { user } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [produits, setProduits] = useState([]);
-  const [filteredProduits, setFilteredProduits] = useState([]);
+  const { t, i18n } = useAppTranslation();
+  const { ajouterAuPanier } = usePanier();
   const [searchQuery, setSearchQuery] = useState('');
-  const [timeLeft, setTimeLeft] = useState(VENTE_FLASH_DUREE);
-  const [isTimerFinished, setIsTimerFinished] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [campagnesBrutes, setCampagnesBrutes] = useState([]);
+  const [maintenant, setMaintenant] = useState(() => Date.now());
+  const appState = useRef(AppState.currentState);
+  const lectureRef = useRef(0);
+  const [imageError, setImageError] = useState(false);
 
-  // Charger les produits
-  useEffect(() => {
-    setTimeout(() => {
-      const initialProduits = [
-        {
-          id: '1',
-          nom: 'Robe d’été élégante',
-          prix: 29.99,
-          ancienPrix: 59.99,
-          description: 'Une robe légère et élégante pour toutes les occasions.',
-          image: GITHUB_BASE_URL + "chanel_no5.png",
-        },
-        {
-          id: '2',
-          nom: 'Sac en cuir premium',
-          prix: 49.99,
-          ancienPrix: 99.99,
-          description: 'Sac en cuir de qualité supérieure pour un style raffiné.',
-          image: GITHUB_BASE_URL + "dubai.png",
-        },
-        {
-          id: '3',
-          nom: 'Sandales chic',
-          prix: 19.99,
-          ancienPrix: 39.99,
-          description: 'Sandales confortables et élégantes pour l’été.',
-          image: GITHUB_BASE_URL + "my_way.png",
-        },
-        {
-          id: '4',
-          nom: 'Chemisier fleuri',
-          prix: 24.99,
-          ancienPrix: 49.99,
-          description: 'Chemisier léger avec un motif floral tendance.',
-          image: GITHUB_BASE_URL + "twin.png",
-        },
-      ];
-      setProduits(initialProduits);
-      setFilteredProduits(initialProduits);
-      setLoading(false);
-    }, 1000);
+  const campagnesPreparees = useMemo(() => {
+    return campagnesBrutes
+      .filter((documentFlash) => {
+        const fin = finCampagne(documentFlash);
+        return fin !== null && fin > maintenant;
+      })
+      .map((documentFlash) => {
+        const fin = finCampagne(documentFlash);
+        const preparation = preparerProduitsFlash(
+          documentFlash,
+          getAllProduits(),
+          getPrixParContenance
+        );
+        return {
+          campaignId: preparation.campaignId,
+          endTimestamp: fin,
+          lignesRefusees: preparation.lignesRefusees,
+          produits: preparation.produits.map((produit) => ({
+            ...produit,
+            endTimestamp: fin,
+          })),
+        };
+      })
+      .filter((campagne) => campagne.campaignId);
+  }, [campagnesBrutes, maintenant]);
+
+  const traduireProduit = useCallback((produit) => ({
+    ...produit,
+    nom: produit.nomKey
+      ? t(produit.nomKey, { defaultValue: produit.nom })
+      : produit.nom,
+    type: produit.typeKey
+      ? t(produit.typeKey, { defaultValue: produit.type || '' })
+      : (produit.type || ''),
+    notes: produit.notesKey
+      ? t(produit.notesKey, { defaultValue: produit.notes || '' })
+      : (produit.notes || ''),
+    collection: produit.collectionKey
+      ? t(produit.collectionKey, { defaultValue: produit.collection || '' })
+      : (produit.collection || ''),
+  }), [t]);
+
+  const campagnesAffichees = useMemo(() => {
+    const requete = searchQuery.trim().toLowerCase();
+    return campagnesPreparees
+      .map((campagne) => ({
+        ...campagne,
+        produits: campagne.produits
+          .map(traduireProduit)
+          .filter((produit) => {
+            if (!requete) return true;
+            return (
+              String(produit.nom || '').toLowerCase().includes(requete) ||
+              String(produit.type || '').toLowerCase().includes(requete) ||
+              String(produit.collection || '').toLowerCase().includes(requete) ||
+              String(produit.notes || '').toLowerCase().includes(requete)
+            );
+          }),
+      }))
+      .filter((campagne) => campagne.produits.length > 0 || campagne.lignesRefusees.length > 0);
+  }, [campagnesPreparees, searchQuery, traduireProduit]);
+
+  const nombreProduits = campagnesAffichees.reduce(
+    (total, campagne) => total + campagne.produits.length,
+    0
+  );
+
+  const chargerCampagnes = useCallback(async () => {
+    const ticket = lectureRef.current + 1;
+    lectureRef.current = ticket;
+    try {
+      setLoading(true);
+      const snapshot = await getDocs(collection(db, 'flash_sales'));
+      if (ticket !== lectureRef.current) return;
+      const documents = snapshot.docs.map((documentFlash) => ({
+        ...documentFlash.data(),
+        __docId: documentFlash.id,
+      }));
+      const selection = selectionnerCampagnesFlash(documents, Date.now()).map(
+        ({ __docId, ...campagne }) => campagne
+      );
+      setCampagnesBrutes(selection);
+      setMaintenant(Date.now());
+    } catch (error) {
+      if (ticket !== lectureRef.current) return;
+      console.error('❌ Erreur récupération Firebase:', error);
+      setCampagnesBrutes([]);
+    } finally {
+      if (ticket === lectureRef.current) setLoading(false);
+    }
   }, []);
 
-  // ⭐ CHARGER LE TIMER SAUVEGARDÉ AU MONTAGE
   useEffect(() => {
-    const chargerTimerSauvegarde = async () => {
-      try {
-        if (user?.uid) {
-          const timerKey = getTimerKey(user.uid);
-          const savedTime = await AsyncStorage.getItem(timerKey);
-          
-          if (savedTime) {
-            const tempsSauvegarde = parseInt(savedTime);
-            const maintenant = Math.floor(Date.now() / 1000);
-            const derniereSauvegarde = await AsyncStorage.getItem(`@vente_flash_last_save_${user.uid}`);
-            
-            if (derniereSauvegarde) {
-              const tempsEcoule = maintenant - parseInt(derniereSauvegarde);
-              const nouveauTemps = Math.max(0, tempsSauvegarde - tempsEcoule);
-              setTimeLeft(nouveauTemps);
-              setIsTimerFinished(nouveauTemps === 0);
-              console.log(`⏰ Timer chargé: ${nouveauTemps}s restants (${tempsEcoule}s écoulés)`);
-            } else {
-              setTimeLeft(tempsSauvegarde);
-              setIsTimerFinished(tempsSauvegarde === 0);
-              console.log(`⏰ Timer chargé: ${tempsSauvegarde}s restants`);
-            }
-          } else {
-            setTimeLeft(VENTE_FLASH_DUREE);
-            setIsTimerFinished(false);
-            await AsyncStorage.setItem(timerKey, VENTE_FLASH_DUREE.toString());
-            console.log(`⏰ Nouveau timer créé: ${VENTE_FLASH_DUREE}s`);
-          }
-        } else {
-          setTimeLeft(VENTE_FLASH_DUREE);
-          setIsTimerFinished(false);
-        }
-      } catch (error) {
-        console.error('❌ Erreur chargement timer:', error);
-        setTimeLeft(VENTE_FLASH_DUREE);
-        setIsTimerFinished(false);
-      }
-    };
+    chargerCampagnes();
+    const refreshInterval = setInterval(chargerCampagnes, 5 * 60 * 1000);
+    return () => clearInterval(refreshInterval);
+  }, [chargerCampagnes]);
 
-    chargerTimerSauvegarde();
-  }, [user]);
-
-  // ⭐ SAUVEGARDER LE TIMER À CHAQUE CHANGEMENT
   useEffect(() => {
-    const sauvegarderTimer = async () => {
-      try {
-        if (user?.uid && timeLeft >= 0) {
-          const timerKey = getTimerKey(user.uid);
-          await AsyncStorage.setItem(timerKey, timeLeft.toString());
-          await AsyncStorage.setItem(`@vente_flash_last_save_${user.uid}`, Math.floor(Date.now() / 1000).toString());
-        }
-      } catch (error) {
-        console.error('❌ Erreur sauvegarde timer:', error);
-      }
-    };
-
-    sauvegarderTimer();
-  }, [timeLeft, user]);
-
-  // ⭐ TIMER PRINCIPAL
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          setIsTimerFinished(true);
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
+    const horloge = setInterval(() => setMaintenant(Date.now()), 1000);
+    return () => clearInterval(horloge);
   }, []);
 
-  const formatTime = (seconds) => {
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (appState.current.match(/inactive|background/) && nextState === 'active') {
+        chargerCampagnes();
+      }
+      appState.current = nextState;
+    });
+    return () => sub.remove();
+  }, [chargerCampagnes]);
+
+  const formatTime = useCallback((seconds) => {
+    if (seconds <= 0) return "00:00:00";
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
     const s = seconds % 60;
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(h)}:${pad(m)}:${pad(s)}`;
+  }, []);
 
-  const handleVoirProduit = (produit) => {
-    if (isTimerFinished) {
-      Alert.alert("⏰ Vente Flash Terminée", "La vente flash est terminée.");
-    } else {
-      navigation.navigate('Produit', { 
-        produit: {
-          ...produit,
-          // 🔥 AJOUTEZ CETTE LIGNE POUR PASSER L'URL DIRECTEMENT
-          imageUrl: produit.image
-        }
-      });
-    }
-  };
+   const handleAjouterPanier = useCallback((produit) => {
+  const fin = finCampagne(produit);
+  if (fin === null || fin <= Date.now()) {
+    alert(t('flashSaleExpired'));
+    return;
+  }
 
-  const handleSearch = (query) => {
-    setSearchQuery(query);
-    if (!query.trim()) {
-      setFilteredProduits(produits);
-      return;
+  const campaignId = typeof produit.campaignId === "string" ? produit.campaignId.trim() : "";
+  if (!campaignId) {
+    alert("Cette vente flash n'a pas d'identifiant de campagne.");
+    return;
+  }
+
+  ajouterAuPanier({
+    id: String(produit.id),
+    productId: String(produit.productId || produit.id),
+    campaignId,
+    flashId: typeof produit.flashId === "string" && produit.flashId.trim() !== ""
+      ? produit.flashId.trim()
+      : null,
+
+    nom: produit.nom,
+    nomKey: produit.nomKey,
+    type: produit.type,
+    notes: produit.notes,
+    collection: produit.collection || '',
+
+    prix: produit.prix,
+    prixFlash: produit.prixFlash ?? produit.prix,
+    prixNormal: produit.prixNormal ?? produit.ancienPrix,
+    ancienPrix: produit.ancienPrix,
+
+    image: produit.image,
+    contenance: produit.contenance,
+    nomComplet: `${produit.nom} - ${produit.contenance}`,
+
+    estVenteFlash: true,
+    quantite: 1
+  });
+}, [ajouterAuPanier, t]);
+
+   const handleVoirProduit = useCallback((produit) => {
+  const campaignId = typeof produit.campaignId === "string" ? produit.campaignId.trim() : "";
+  if (!campaignId) return;
+
+  if (__DEV__) console.log('📤 Navigation vers détail vente flash:', {
+    id: produit.id,
+    productId: produit.productId,
+    campaignId,
+    flashId: produit.flashId,
+    contenance: produit.contenance,
+    prixFlash: produit.prixFlash,
+    prixNormal: produit.prixNormal,
+    langue: i18n.language
+  });
+
+  navigation.navigate('Produit', {
+    produit: {
+      ...produit,
+      id: String(produit.id),
+      productId: String(produit.productId || produit.id),
+      campaignId,
+      flashId: typeof produit.flashId === "string" && produit.flashId.trim() !== ""
+        ? produit.flashId.trim()
+        : null,
+      contenance: produit.contenance,
+      prixFlash: produit.prixFlash,
+      endTimestamp: produit.endTimestamp,
+      estVenteFlash: true
     }
-    const filtered = produits.filter(p => p.nom.toLowerCase().includes(query.toLowerCase()));
-    setFilteredProduits(filtered);
-  };
+  });
+}, [navigation, i18n.language]);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+  }, []);
+
+  const calculateDiscount = useCallback((ancienPrix, prix) => {
+    return Math.round(((ancienPrix - prix) / ancienPrix) * 100);
+  }, []);
+
+  const renderProductItem = useCallback((item) => {
+    const discountPercentage = calculateDiscount(item.ancienPrix, item.prix);
+    const fin = finCampagne(item);
+    const isExpired = fin === null || fin <= Date.now();
+    
+    return (
+      <TouchableOpacity 
+        style={[styles.productCard, isExpired && styles.productCardExpired]}
+        onPress={() => handleVoirProduit(item)}
+        activeOpacity={0.9}
+        disabled={isExpired}
+      >
+        {!isExpired && (
+          <View style={styles.discountBadge}>
+            <Text style={styles.discountText}>-{discountPercentage}%</Text>
+          </View>
+        )}
+
+        {isExpired && (
+          <View style={styles.expiredBadge}>
+            <Text style={styles.expiredText}>{t('expired')}</Text>
+          </View>
+        )}
+
+        <View style={styles.imageContainer}>
+          <Image 
+            source={{ uri: item.image }}
+            style={[styles.image, isExpired && styles.imageExpired]}
+            resizeMode="contain"
+            onError={() => { if (__DEV__) console.log(`⚠️ Erreur image: ${item.nom}`); }}
+          />
+        </View>
+
+        <Text style={[styles.productName, isExpired && styles.textExpired]} numberOfLines={2}>
+          {item.nom}
+        </Text>
+        
+        <Text style={[styles.collectionText, isExpired && styles.textExpired]} numberOfLines={1}>
+          {item.collection}
+        </Text>
+
+        <Text style={[styles.productType, isExpired && styles.textExpired]} numberOfLines={1}>
+          {item.type}
+        </Text>
+
+        <View style={[styles.timerContainer, { alignSelf: 'flex-start', marginBottom: 8 * SCALE }]}>
+          <Text style={styles.timerText}>
+            {`⏱️ ${formatTime(tempsRestant(item.endTimestamp, maintenant))}`}
+          </Text>
+        </View>
+
+        <View style={styles.priceContainer}>
+          <Text style={[styles.oldPrice, isExpired && styles.textExpired]}>
+            {item.ancienPrix.toFixed(2)} €
+          </Text>
+          <Text style={[styles.currentPrice, isExpired && styles.textExpired]}>
+            {item.prix.toFixed(2)} €
+          </Text>
+        </View>
+
+        {/* Bouton Ajouter plus petit avec icône + texte */}
+        <TouchableOpacity 
+          style={[styles.addButton, isExpired && styles.addButtonExpired]}
+          onPress={(e) => {
+            e.stopPropagation();
+            if (!isExpired) handleAjouterPanier(item);
+          }}
+          disabled={isExpired}
+          activeOpacity={0.8}
+        >
+          <Icon 
+            name={isExpired ? "block" : "shopping-cart"} 
+            size={13 * SCALE} 
+            color="#fff"
+            style={styles.addButtonIcon}
+          />
+          <Text style={styles.addButtonText}>
+            {isExpired ? t('expired') : t('addToCart')}
+          </Text>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    );
+  }, [handleVoirProduit, handleAjouterPanier, t, calculateDiscount, formatTime, maintenant]);
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#4c669f" />
-        <Text style={styles.loadingText}>Chargement des ventes flash...</Text>
+      <View style={styles.container}>
+        <Image source={{ uri: IMAGES.FOND }} style={styles.backgroundImage} resizeMode="cover" />
+        <LinearGradient colors={IMAGES.OVERLAY_GRADIENT} style={styles.lightOverlay} />
+        <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+          <TopToolbar navigation={navigation} />
+          <View style={styles.loadingContainer}>
+            <Icon name="hourglass-empty" size={40 * SCALE} color="#FFD700" />
+            <Text style={styles.loadingText}>{t('loading')}</Text>
+          </View>
+        </SafeAreaView>
       </View>
     );
   }
 
   return (
-    <LinearGradient colors={['#ffffff', '#e6ecff']} style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.titre}>🔥 Vente Flash du Jour 🔥</Text>
-        {isTimerFinished ? (
-          <View style={styles.timerFinishedContainer}>
-            <Text style={styles.timerFinished}>❌ VENTE TERMINÉE</Text>
-            <Text style={styles.timerFinishedMessage}>
-              La vente flash est terminée. Revenez bientôt pour de nouvelles promotions !
-            </Text>
-          </View>
-        ) : (
-          <>
-            <Text style={styles.timer}>⏰ Se termine dans {formatTime(timeLeft)}</Text>
-            <Text style={styles.userInfo}>👤 Timer personnel pour {user?.email || 'Invité'}</Text>
-          </>
-        )}
-      </View>
-
-      <TextInput
-        style={[styles.searchInput, isTimerFinished && styles.searchInputDisabled]}
-        placeholder="Rechercher un produit..."
-        value={searchQuery}
-        onChangeText={handleSearch}
-        editable={!isTimerFinished}
-      />
-
-      {isTimerFinished && (
-        <View style={styles.warningBanner}>
-          <Text style={styles.warningText}>⚠️ Les produits ne sont plus disponibles à l'achat</Text>
-        </View>
+    <View style={styles.container}>
+      {imageError ? (
+        <LinearGradient colors={IMAGES.FALLBACK_GRADIENT} style={styles.backgroundImage} />
+      ) : (
+        <>
+          <Image 
+            source={{ uri: IMAGES.FOND }} 
+            style={styles.backgroundImage} 
+            resizeMode="cover" 
+            onError={() => setImageError(true)} 
+          />
+          <LinearGradient 
+            colors={IMAGES.OVERLAY_GRADIENT} 
+            style={styles.lightOverlay} 
+          />
+        </>
       )}
 
-      <FlatList
-        data={filteredProduits}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.liste}
-        renderItem={({ item }) => (
-          <View style={[styles.card, isTimerFinished && styles.cardDisabled]}>
-            <Image 
-              source={{ uri: item.image }} 
-              style={[styles.image, isTimerFinished && styles.imageDisabled]} 
-            />
-            <Text style={styles.nom}>{item.nom}</Text>
-            <View style={styles.prixContainer}>
-              <Text style={styles.prixPromo}>{item.prix.toFixed(2)} €</Text>
-              <Text style={styles.ancienPrix}>{item.ancienPrix.toFixed(2)} €</Text>
-            </View>
-            <LinearGradient 
-              colors={isTimerFinished ? ['#999', '#777', '#555'] : ['#4c669f', '#3b5998', '#192f6a']} 
-              style={styles.bouton}
-            >
-              <TouchableOpacity onPress={() => handleVoirProduit(item)}>
-                <Text style={styles.boutonTexte}>
-                  {isTimerFinished ? '❌ Vente terminée' : 'Voir le produit'}
-                </Text>
-              </TouchableOpacity>
-            </LinearGradient>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <TopToolbar navigation={navigation} />
+        
+        <View style={styles.header}>
+          <TouchableOpacity 
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.8}
+          >
+            <Icon name="arrow-back" size={26 * SCALE} color="#FFD700" />
+          </TouchableOpacity>
+          <View style={styles.headerContent}>
+            <Icon name="flash-on" size={18 * SCALE} color="#FFD700" />
+            <Text style={styles.headerTitle}>
+              {t('flashSales')}
+            </Text>
           </View>
-        )}
-      />
-    </LinearGradient>
+        </View>
+
+        <View style={styles.searchContainer}>
+          <View style={styles.searchWrapper}>
+            <Icon name="search" size={16 * SCALE} color="#FFD700" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={t('search')}
+              placeholderTextColor="rgba(255, 255, 255, 0.7)"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={handleClearSearch}>
+                <Icon name="close" size={14 * SCALE} color="#FFD700" />
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text style={styles.productCount}>
+            {nombreProduits} {t('products')}
+          </Text>
+          <Text style={styles.productCount}>
+            Une commande ne peut contenir que les articles d'une seule campagne flash.
+          </Text>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.gridContainer}
+          showsVerticalScrollIndicator={false}
+        >
+          {campagnesAffichees.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Icon name="search-off" size={35 * SCALE} color="rgba(255, 215, 0, 0.5)" />
+              <Text style={styles.emptyText}>
+                {searchQuery.trim() ? t('noProductsFound') : t('saleEnded')}
+              </Text>
+            </View>
+          ) : (
+            <>
+              {campagnesAffichees.map((campagne) => (
+                campagne.lignesRefusees.length > 0 ? (
+                  <View key={`avertissement-${campagne.campaignId}`} style={styles.avertissementBloc}>
+                    {campagne.produits.length === 0 && (
+                      <View style={[styles.timerContainer, { alignSelf: 'flex-start', marginBottom: 12 * SCALE }]}>
+                        <Text style={styles.timerText}>
+                          {`⏱️ ${formatTime(tempsRestant(campagne.endTimestamp, maintenant))}`}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={styles.avertissementFlash}>
+                      {campagne.lignesRefusees.map((ligne, index) => (
+                        <Text key={`${campagne.campaignId}-${ligne.raison}-${ligne.productId || index}`} style={styles.avertissementTexte}>
+                          {ligne.message}
+                        </Text>
+                      ))}
+                    </View>
+                  </View>
+                ) : null
+              ))}
+              <View style={styles.grilleProduits}>
+                {campagnesAffichees.flatMap((campagne) => campagne.produits).map((item) => (
+                  <React.Fragment key={`${item.campaignId}-${item.productId}-${item.contenance}-${item.flashId || 'sans-flash'}-${i18n.language}`}>
+                    {renderProductItem(item)}
+                  </React.Fragment>
+                ))}
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingTop: 15 },
-  header: { alignItems: 'center', marginBottom: 10, paddingHorizontal: 10 },
-  titre: { fontSize: 22, fontWeight: 'bold', color: '#192f6a', marginBottom: 4, textAlign: 'center' },
-  timer: { fontSize: 16, color: '#ff3b30', fontWeight: 'bold', marginBottom: 5 },
-  timerFinishedContainer: { alignItems: 'center', marginBottom: 10 },
-  timerFinished: { fontSize: 18, color: '#ff3b30', fontWeight: 'bold', marginBottom: 5 },
-  timerFinishedMessage: { fontSize: 14, color: '#666', textAlign: 'center', fontStyle: 'italic' },
-  userInfo: { fontSize: 12, color: '#666', fontStyle: 'italic', marginBottom: 5 },
-  searchInput: { backgroundColor: '#fff', marginHorizontal: 10, marginBottom: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: '#ccc' },
-  searchInputDisabled: { backgroundColor: '#f5f5f5', color: '#999', borderColor: '#ddd' },
-  warningBanner: { backgroundColor: '#fff3cd', marginHorizontal: 10, marginBottom: 10, padding: 12, borderRadius: 8, borderLeftWidth: 4, borderLeftColor: '#ffc107' },
-  warningText: { color: '#856404', fontWeight: '500', textAlign: 'center' },
-  liste: { paddingHorizontal: 10 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 15, alignItems: 'center', elevation: 3 },
-  cardDisabled: { backgroundColor: '#f9f9f9', opacity: 0.7 },
-  image: { width: 160, height: 160, borderRadius: 12 },
-  imageDisabled: { opacity: 0.5 },
-  nom: { fontSize: 16, fontWeight: '600', marginTop: 10, color: '#333', textAlign: 'center' },
-  prixContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
-  prixPromo: { fontSize: 16, color: '#4c669f', fontWeight: 'bold', marginRight: 8 },
-  ancienPrix: { fontSize: 14, color: '#999', textDecorationLine: 'line-through' },
-  bouton: { marginTop: 10, borderRadius: 25, paddingVertical: 6, paddingHorizontal: 20 },
-  boutonTexte: { color: '#fff', fontWeight: 'bold', textAlign: 'center' },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 10, color: '#4c669f' },
+  container: { 
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  safeArea: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  backgroundImage: { 
+    position: 'absolute', 
+    width: '100%', 
+    height: '100%', 
+    resizeMode: 'cover' 
+  },
+  lightOverlay: { 
+    position: 'absolute', 
+    width: '100%', 
+    height: '100%', 
+  },
+  header: {
+    paddingTop: 15 * SCALE,
+    paddingBottom: 15 * SCALE,
+    paddingHorizontal: 16 * SCALE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10 * SCALE,
+    marginHorizontal: 12 * SCALE,
+    backgroundColor: 'transparent',
+    borderRadius: 15 * SCALE,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  backButton: {
+  position: 'relative',
+  minWidth: 52 * SCALE,
+  minHeight: 52 * SCALE,
+  paddingHorizontal: 16 * SCALE,
+  paddingVertical: 12 * SCALE,
+  borderRadius: 14 * SCALE,
+  justifyContent: 'center',
+  alignItems: 'center',
+  backgroundColor: 'rgba(0, 0, 0, 0.95)',
+  borderWidth: 0,
+  borderColor: 'transparent',
+  marginRight: 12 * SCALE,
+},
+  headerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8 * SCALE,
+    flex: 1,
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 18 * SCALE,
+    fontWeight: '700',
+    color: '#FFD700',
+    textShadowColor: 'rgba(0, 0, 0, 0.5)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 3,
+  },
+  timerContainer: {
+    backgroundColor: 'rgba(255, 59, 48, 0.9)',
+    paddingHorizontal: 12 * SCALE,
+    paddingVertical: 6 * SCALE,
+    borderRadius: 12 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  timerText: {
+    color: '#fff',
+    fontSize: 12 * SCALE,
+    fontWeight: '600',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0.5, height: 0.5 },
+    textShadowRadius: 1,
+  },
+  searchContainer: {
+    padding: 16 * SCALE,
+    paddingBottom: 8 * SCALE,
+  },
+  searchWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 12 * SCALE,
+    paddingHorizontal: 16 * SCALE,
+    paddingVertical: 10 * SCALE,
+    marginBottom: 8 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 215, 0, 0.3)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  searchInput: {
+    flex: 1,
+    marginLeft: 8 * SCALE,
+    fontSize: 14 * SCALE,
+    color: '#fff',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0.5, height: 0.5 },
+    textShadowRadius: 1,
+    padding: 0,
+  },
+  productCount: {
+    fontSize: 12 * SCALE,
+    color: '#FFD700',
+    textAlign: 'center',
+    fontWeight: '600',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0.5, height: 0.5 },
+    textShadowRadius: 1,
+  },
+  gridContainer: {
+    paddingHorizontal: 16 * SCALE,
+    paddingBottom: 20 * SCALE,
+  },
+  avertissementBloc: {
+    width: '100%',
+  },
+  grilleProduits: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  productCard: {
+    width: ITEM_WIDTH,
+    margin: ITEM_MARGIN / 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 16 * SCALE,
+    padding: 12 * SCALE,
+    marginBottom: 16 * SCALE,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8 * SCALE,
+    elevation: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 215, 0, 0.2)',
+  },
+  discountBadge: {
+    position: 'absolute',
+    top: -8 * SCALE,
+    right: -8 * SCALE,
+    backgroundColor: '#FF3B30',
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 4 * SCALE,
+    borderRadius: 12 * SCALE,
+    zIndex: 1,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  discountText: {
+    color: '#fff',
+    fontSize: 10 * SCALE,
+    fontWeight: 'bold',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0.5, height: 0.5 },
+    textShadowRadius: 1,
+  },
+  imageContainer: {
+    height: 80 * SCALE,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8 * SCALE,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8 * SCALE,
+  },
+  image: {
+    width: '70%',
+    height: '70%',
+    resizeMode: 'contain',
+  },
+  productName: {
+    fontSize: 13 * SCALE,
+    fontWeight: '600',
+    color: '#0c2461',
+    textAlign: 'center',
+    marginBottom: 2 * SCALE,
+    lineHeight: 16 * SCALE,
+    minHeight: 32 * SCALE,
+  },
+  collectionText: {
+    fontSize: 11 * SCALE,
+    color: '#B8860B',
+    textAlign: 'center',
+    fontWeight: '600',
+    marginBottom: 4 * SCALE,
+  },
+  productType: {
+    fontSize: 11 * SCALE,
+    color: '#666',
+    textAlign: 'center',
+    fontStyle: 'italic',
+    marginBottom: 8 * SCALE,
+  },
+  priceContainer: {
+    alignItems: 'center',
+    marginBottom: 10 * SCALE,
+  },
+  oldPrice: {
+    fontSize: 11 * SCALE,
+    color: '#999',
+    textDecorationLine: 'line-through',
+    marginBottom: 2 * SCALE,
+  },
+  currentPrice: {
+    fontSize: 16 * SCALE,
+    fontWeight: '800',
+    color: '#FF3B30',
+  },
+
+  // Bouton ajouter plus petit avec icône + texte
+  addButton: {
+    backgroundColor: '#FF3B30',
+    borderRadius: 8 * SCALE,
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 7 * SCALE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    minWidth: 95 * SCALE,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  addButtonIcon: {
+    marginRight: 5 * SCALE,
+  },
+  addButtonText: {
+    color: '#fff',
+    fontSize: 11.5 * SCALE,
+    fontWeight: '700',
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.2)',
+    textShadowOffset: { width: 0.5, height: 0.5 },
+    textShadowRadius: 1,
+  },
+
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 50 * SCALE,
+  },
+  avertissementFlash: {
+    marginHorizontal: 16 * SCALE,
+    marginBottom: 8 * SCALE,
+    padding: 10 * SCALE,
+    borderRadius: 8,
+    backgroundColor: "rgba(139, 37, 37, 0.85)",
+  },
+  avertissementTexte: {
+    color: "#ffffff",
+    fontSize: 12 * SCALE,
+    lineHeight: 16 * SCALE,
+    marginBottom: 4 * SCALE,
+  },
+  emptyText: {
+    fontSize: 15 * SCALE,
+    color: '#FFD700',
+    fontWeight: '600',
+    marginTop: 10 * SCALE,
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0.5, height: 0.5 },
+    textShadowRadius: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 16 * SCALE,
+    color: '#FFD700',
+    marginTop: 10 * SCALE,
+  },
+  headerExpired: {
+    backgroundColor: 'rgba(60, 60, 60, 0.85)',
+    borderColor: 'rgba(150, 150, 150, 0.2)',
+  },
+  timerExpired: {
+    backgroundColor: 'rgba(100, 100, 100, 0.9)',
+  },
+  expiredBadge: {
+    position: 'absolute',
+    top: -8 * SCALE,
+    right: -8 * SCALE,
+    backgroundColor: '#666',
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 4 * SCALE,
+    borderRadius: 12 * SCALE,
+    zIndex: 1,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  expiredText: {
+    color: '#fff',
+    fontSize: 10 * SCALE,
+    fontWeight: 'bold',
+  },
+  productCardExpired: {
+    opacity: 0.7,
+    backgroundColor: 'rgba(200, 200, 200, 0.95)',
+  },
+  imageExpired: {
+    opacity: 0.5,
+  },
+  textExpired: {
+    color: '#999',
+    textShadowColor: 'transparent',
+  },
+  addButtonExpired: {
+    backgroundColor: '#ccc',
+  },
 });
