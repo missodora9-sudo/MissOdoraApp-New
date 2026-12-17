@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, ActivityIndicator, StyleSheet } from 'react-native';
-import { db } from '../firebaseConfig';
+import { db } from '../src/firebaseConfig';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 
 export default function CommandesValideesFirebase() {

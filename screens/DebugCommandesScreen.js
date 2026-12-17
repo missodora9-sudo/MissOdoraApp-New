@@ -1,4 +1,4 @@
-// screens/DebugCommandesScreen.js
+// screens/DebugCommandesScreen.js - VERSION SANS LOGS
 import React from "react";
 import { 
   View, 
@@ -14,15 +14,9 @@ import { useCommandes } from "../context/CommandesContext";
 export default function DebugCommandesScreen({ navigation }) {
   const { commandes, ajouterCommande } = useCommandes();
 
-  console.log("=== DEBUG COMMANDES ===");
-  console.log("Nombre de commandes:", commandes.length);
-  console.log("Commandes:", commandes);
-
   // Fonction pour ajouter des données de test
   const ajouterDonneesTest = () => {
     if (commandes.length === 0) {
-      console.log("Ajout de commandes de test...");
-      
       // Commande 1 - Payée
       ajouterCommande([
         { id: 1, nom: "Parfum Fleur", prix: 45.90, quantite: 1 },
@@ -33,8 +27,6 @@ export default function DebugCommandesScreen({ navigation }) {
       ajouterCommande([
         { id: 3, nom: "Huile Essentielle", prix: 28.00, quantite: 1 }
       ]);
-      
-      console.log("Commandes de test ajoutées");
     }
   };
 
@@ -76,8 +68,6 @@ export default function DebugCommandesScreen({ navigation }) {
   );
 
   const renderItem = ({ item, index }) => {
-    console.log(`Rendering item ${index}:`, item);
-    
     return (
       <View style={styles.itemContainer}>
         <Text style={styles.itemText}>Commande: {item.id}</Text>
@@ -91,7 +81,6 @@ export default function DebugCommandesScreen({ navigation }) {
           <TouchableOpacity 
             style={[styles.detailButton, { borderWidth: 3, borderColor: 'red' }]}
             onPress={() => {
-              console.log(`Bouton cliqué pour commande ${item.id}`);
               Alert.alert('Debug', `Commande ${item.id} cliquée!`);
               navigation.navigate("DetailCommande", { commandeId: item.id });
             }}

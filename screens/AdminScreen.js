@@ -10,13 +10,15 @@ import {
   StyleSheet,
   RefreshControl,
   ScrollView,
+  Modal,
 } from "react-native";
-
 import { getAllProduits } from "../data/produitsData";
 import { getPrixParContenance } from "../data/prixParContenance";
 import { auth } from "../src/firebaseConfig";
+import { API_BASE_URL } from "../src/runtimeConfig";
+import { useIsFocused } from "@react-navigation/native";
 
-const API_URL = "https://missodora-backend-server.onrender.com";
+const API_URL = API_BASE_URL;
 
 function contenancesTarifees(produit) {
   if (!produit || typeof produit.nom !== "string") return [];
@@ -31,6 +33,12 @@ function contenancesTarifees(produit) {
   });
 }
 
+function fusionnerCommandesClient(precedentes, suivantes) {
+  const connus = new Set(precedentes.map((commande) => commande && commande.id));
+  return precedentes.concat(
+    suivantes.filter((commande) => commande && !connus.has(commande.id))
+  );
+}
 
 function quantiteDisponibleFlash(ligne) {
   const initial = Number(ligne?.quotaInitial);
@@ -40,6 +48,119 @@ function quantiteDisponibleFlash(ligne) {
   return Math.max(0, initial - reservee - consommee);
 }
 
+function instantCampagne(valeur) {
+  if (typeof valeur === "number" && Number.isFinite(valeur)) return valeur;
+  if (typeof valeur === "string" && valeur.trim() !== "") {
+    const ms = Date.parse(valeur);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (valeur && typeof valeur === "object") {
+    const secondes = valeur.seconds ?? valeur._seconds;
+    const nanos = valeur.nanoseconds ?? valeur._nanoseconds ?? 0;
+    if (typeof secondes === "number" && Number.isFinite(secondes)) {
+      return secondes * 1000 + (Number.isFinite(nanos) ? Math.floor(nanos / 1e6) : 0);
+    }
+  }
+  return null;
+}
+
+function formaterDateCampagne(valeur) {
+  const ms = instantCampagne(valeur);
+  if (ms === null) return "—";
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function trierCampagnesHistorique(liste) {
+  return [...liste].sort((a, b) => {
+    const recente = (instantCampagne(b?.createdAt) ?? 0) - (instantCampagne(a?.createdAt) ?? 0);
+    if (recente !== 0) return recente;
+    return String(a?.campaignId || "").localeCompare(String(b?.campaignId || ""));
+  });
+}
+
+function libelleMotifCloture(raison) {
+  if (raison === "expired") return "Expirée (expired)";
+  if (raison === "quota") return "Épuisée (quota)";
+  return raison;
+}
+
+function brouillonFerme(campagne) {
+  return campagne?.status === "closed" && campagne?.published !== true;
+}
+
+function avertissementReconciliationPartielle(data) {
+  const erreurs = Array.isArray(data?.erreurs) ? data.erreurs : [];
+  const lignes = erreurs.map((erreur) => {
+    const identifiant = typeof erreur?.campaignId === "string" && erreur.campaignId.trim()
+      ? erreur.campaignId.trim()
+      : "campagne inconnue";
+    const code = typeof erreur?.code === "string" && erreur.code.trim()
+      ? erreur.code.trim()
+      : "sans code";
+    const message = typeof erreur?.message === "string" && erreur.message.trim()
+      ? erreur.message.trim()
+      : "erreur non détaillée";
+    return `${identifiant} : ${code} : ${message}`;
+  });
+  const entete = "Réconciliation partielle : certaines campagnes expirées n'ont pas été traitées.";
+  return lignes.length > 0 ? `${entete}\n${lignes.join("\n")}` : entete;
+}
+
+function doitChargerCampagnesFlash(ongletPrecedent, ongletSuivant) {
+  const zoneFlash = (onglet) => onglet === "flash" || onglet === "historique";
+  return zoneFlash(ongletSuivant) && !zoneFlash(ongletPrecedent);
+}
+
+function appliquerPageCommandesClient({
+  suite,
+  precedentes,
+  curseurActuel,
+  ok,
+  commandes,
+  nextCursor,
+  message,
+}) {
+  if (!ok) {
+    if (!suite) {
+      return {
+        commandes: [],
+        curseur: null,
+        erreurListe: message,
+        erreurPage: "",
+      };
+    }
+    return {
+      commandes: precedentes,
+      curseur: curseurActuel,
+      erreurListe: "",
+      erreurPage: "Impossible de charger les commandes plus anciennes. " + message,
+    };
+  }
+  return {
+    commandes: suite ? fusionnerCommandesClient(precedentes, commandes) : commandes,
+    curseur: typeof nextCursor === "string" && nextCursor ? nextCursor : null,
+    erreurListe: "",
+    erreurPage: "",
+  };
+}
+
+function reserverChargementPage(verrou) {
+  if (verrou.enCours) return false;
+  verrou.enCours = true;
+  return true;
+}
+
+function libererChargementPage(verrou) {
+  verrou.enCours = false;
+}
 
 function prixOfficielContenance(produit, contenance) {
   if (!produit || !contenance) return null;
@@ -111,6 +232,7 @@ const STATUTS_DISPONIBLES = [
 ];
 
 export default function AdminScreen({ navigation }) {
+  const ecranAuPremierPlan = useIsFocused();
   const [tab, setTab] = useState("clients");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -119,6 +241,16 @@ export default function AdminScreen({ navigation }) {
 
   const [users, setUsers] = useState([]);
   const [searchUsers, setSearchUsers] = useState("");
+  const [clientSelectionne, setClientSelectionne] = useState(null);
+  const [commandesClient, setCommandesClient] = useState([]);
+  const [commandesClientLoading, setCommandesClientLoading] = useState(false);
+  const [chargementPageCommandes, setChargementPageCommandes] = useState(false);
+  const [curseurCommandesClient, setCurseurCommandesClient] = useState(null);
+  const [erreurCommandesClient, setErreurCommandesClient] = useState("");
+  const [erreurPageCommandes, setErreurPageCommandes] = useState("");
+  const commandesClientRef = useRef([]);
+  const generationCommandesRef = useRef(0);
+  const verrouPageCommandes = useRef({ enCours: false });
 
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -141,6 +273,9 @@ export default function AdminScreen({ navigation }) {
   const [flashPublicationPhase, setFlashPublicationPhase] = useState("");
   const verrouPublicationFlash = useRef("");
   const verrouFermetureFlash = useRef("");
+  const chargementFlashRef = useRef({ enCours: false, relancer: false, promesse: null });
+  const ongletFlashPrecedentRef = useRef("");
+  const [avertissementReconciliation, setAvertissementReconciliation] = useState("");
   const [flashCreationEnCours, setFlashCreationEnCours] = useState(false);
   const [flashDuree, setFlashDuree] = useState("24");
   const [flashProductId, setFlashProductId] = useState("");
@@ -150,6 +285,8 @@ export default function AdminScreen({ navigation }) {
   const [flashProduits, setFlashProduits] = useState([]);
   const [catalogueProduits, setCatalogueProduits] = useState([]);
   const [searchCatalogue, setSearchCatalogue] = useState("");
+  const [orderToChange, setOrderToChange] = useState(null);
+  const [changingStatus, setChangingStatus] = useState(false);
 
 useEffect(() => {
   try {
@@ -263,11 +400,47 @@ useEffect(() => {
     }
   }, [getAdminToken]);
 
-  const loadFlashCampaigns = useCallback(async () => {
-    try {
+  const loadFlashCampaigns = useCallback(() => {
+    if (chargementFlashRef.current.enCours) {
+      chargementFlashRef.current.relancer = true;
+      return chargementFlashRef.current.promesse;
+    }
+
+    chargementFlashRef.current.enCours = true;
+    let terminerChargement = () => {};
+    const travail = new Promise((resolve) => {
+      terminerChargement = resolve;
+    });
+    chargementFlashRef.current.promesse = travail;
+
+    const executerPasse = async () => {
       setError("");
-      setFlashCampagnesLoading(true);
       const token = await getAdminToken();
+      let avertissement = "";
+
+      try {
+        const reconciliation = await fetch(`${API_URL}/admin/flash-campaigns/reconcile-expired`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const corps = await reconciliation.json().catch(() => ({}));
+        if (reconciliation.status === 200) {
+          avertissement = "";
+        } else if (reconciliation.status === 207) {
+          avertissement = avertissementReconciliationPartielle(corps);
+        } else {
+          avertissement = messageReponseApi(
+            reconciliation,
+            corps,
+            "La réconciliation des campagnes expirées a échoué."
+          );
+        }
+      } catch (err) {
+        avertissement = err?.message || "La réconciliation des campagnes expirées a échoué.";
+      }
+
+      setAvertissementReconciliation(avertissement);
+
       const response = await fetch(`${API_URL}/admin/flash-campaigns`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -278,12 +451,29 @@ useEffect(() => {
         );
       }
       setFlashCampagnes(Array.isArray(data.campagnes) ? data.campagnes : []);
-    } catch (err) {
-      setError(err.message || "Une erreur est survenue.");
-    } finally {
-      setFlashCampagnesLoading(false);
-      setRefreshing(false);
-    }
+    };
+
+    (async () => {
+      setFlashCampagnesLoading(true);
+      try {
+        do {
+          chargementFlashRef.current.relancer = false;
+          try {
+            await executerPasse();
+          } catch (err) {
+            setError(err?.message || "Une erreur est survenue.");
+          }
+        } while (chargementFlashRef.current.relancer);
+      } finally {
+        chargementFlashRef.current.enCours = false;
+        chargementFlashRef.current.promesse = null;
+        setFlashCampagnesLoading(false);
+        setRefreshing(false);
+        terminerChargement();
+      }
+    })();
+
+    return travail;
   }, [getAdminToken]);
 
   useEffect(() => {
@@ -303,7 +493,11 @@ useEffect(() => {
   }, [tab, loadPromos]);
 
   useEffect(() => {
-    if (tab === "flash") loadFlashCampaigns();
+    const precedent = ongletFlashPrecedentRef.current;
+    ongletFlashPrecedentRef.current = tab;
+    if (doitChargerCampagnesFlash(precedent, tab)) {
+      loadFlashCampaigns();
+    }
   }, [tab, loadFlashCampaigns]);
 
   const filteredUsers = users.filter((item) => {
@@ -366,6 +560,9 @@ useEffect(() => {
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || "Opération impossible.");
             Alert.alert("MissOdora", data.message || "Modification effectuée.");
+            setClientSelectionne((prev) =>
+              prev && prev.uid === item.uid ? { ...prev, disabled: !item.disabled } : prev
+            );
             await loadUsers();
           } catch (err) {
             Alert.alert("Erreur", err.message);
@@ -375,42 +572,38 @@ useEffect(() => {
     ]);
   };
 
-  const changeOrderStatus = (item) => {
-    const options = STATUTS_DISPONIBLES.map((s) => ({
-      text: s.label,
-      onPress: async () => {
-        try {
-          const token = await getAdminToken();
-          const response = await fetch(
-            `${API_URL}/admin/orders/${encodeURIComponent(item.id)}/status`,
-            {
-              method: "PUT",
-              headers: {
-                Authorization: `Bearer ${token}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({ statut: s.key }),
-            }
-          );
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || "Opération impossible.");
-          Alert.alert("MissOdora", `Statut mis à jour : ${s.label}`);
-          await loadOrders();
-        } catch (err) {
-          Alert.alert("Erreur", err.message);
-        }
-      },
-    }));
-
-    options.push({ text: "Annuler", style: "cancel" });
-
-    Alert.alert(
-      "Changer le statut",
-      `Commande #${item.id.slice(-8).toUpperCase()}\nStatut actuel : ${item.statut}`,
-      options
-    );
+    const changeOrderStatus = (item) => {
+    // Ouvre le modal avec la commande sélectionnée
+    setOrderToChange(item);
   };
 
+  const confirmChangeStatus = async (newStatut) => {
+    if (!orderToChange) return;
+    setChangingStatus(true);
+    try {
+      const token = await getAdminToken();
+      const response = await fetch(
+        `${API_URL}/admin/orders/${encodeURIComponent(orderToChange.id)}/status`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ statut: newStatut.key }),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Opération impossible.");
+      Alert.alert("MissOdora", `Statut mis à jour : ${newStatut.label}`);
+      setOrderToChange(null);
+      await loadOrders();
+    } catch (err) {
+      Alert.alert("Erreur", err.message);
+    } finally {
+      setChangingStatus(false);
+    }
+  };
   const createPromo = async () => {
     const code = newPromoCode.trim().toUpperCase();
     const reduction = Number(newPromoReduction);
@@ -458,8 +651,8 @@ useEffect(() => {
             try {
               const token = await getAdminToken();
               const response = await fetch(
-                `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}`,
-                { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }
+                `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}/disable`,
+                { method: "POST", headers: { Authorization: `Bearer ${token}` } }
               );
               const data = await response.json();
               if (!response.ok) throw new Error(data.error || "Opération impossible.");
@@ -474,6 +667,37 @@ useEffect(() => {
     );
   };
 
+  const deletePromo = (promo) => {
+    Alert.alert(
+      "Supprimer définitivement",
+      `Supprimer le code ${promo.code} ? Cette action est irréversible.`,
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const token = await getAdminToken();
+              const response = await fetch(
+  `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}`,
+  {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  }
+);
+              const data = await response.json();
+              if (!response.ok) throw new Error(data.error || "Opération impossible.");
+              Alert.alert("MissOdora", `Code ${promo.code} supprimé définitivement`);
+              await loadPromos();
+            } catch (err) {
+              Alert.alert("Erreur", err.message);
+            }
+          },
+        },
+      ]
+    );
+  };
   const addFlashProduct = () => {
     const productId = flashProductId.trim();
     const produit = catalogueProduits.find((item) => String(item.id) === productId);
@@ -736,8 +960,86 @@ useEffect(() => {
     );
   };
 
+  const appliquerEtatCommandesClient = (etat) => {
+    commandesClientRef.current = etat.commandes;
+    setCommandesClient(etat.commandes);
+    setCurseurCommandesClient(etat.curseur);
+    setErreurCommandesClient(etat.erreurListe);
+    setErreurPageCommandes(etat.erreurPage);
+  };
+
+  const chargerCommandesClient = async (item, cursor) => {
+    const uid = String(item?.uid || "").trim();
+    if (!uid || uid.includes("@") || /\s/.test(uid) || uid.startsWith("guest_")) {
+      Alert.alert("Client", "Identifiant client invalide.");
+      return;
+    }
+    const suite = Boolean(cursor);
+    if (suite) {
+      if (!reserverChargementPage(verrouPageCommandes.current)) return;
+      setChargementPageCommandes(true);
+    } else {
+      generationCommandesRef.current += 1;
+      libererChargementPage(verrouPageCommandes.current);
+      setClientSelectionne(item);
+      commandesClientRef.current = [];
+      setCommandesClient([]);
+      setCurseurCommandesClient(null);
+      setErreurCommandesClient("");
+      setErreurPageCommandes("");
+      setCommandesClientLoading(true);
+    }
+    const generation = generationCommandesRef.current;
+    try {
+      const token = await getAdminToken();
+      const chemin = `${API_URL}/admin/users/${encodeURIComponent(uid)}/orders`;
+      const response = await fetch(
+        cursor ? `${chemin}?cursor=${encodeURIComponent(cursor)}` : chemin,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (generationCommandesRef.current !== generation) return;
+      if (!response.ok) throw new Error(data.error || "Impossible de charger les commandes.");
+      const commandes = Array.isArray(data.orders)
+        ? data.orders.filter((commande) => commande?.userId === uid)
+        : [];
+      appliquerEtatCommandesClient(appliquerPageCommandesClient({
+        suite,
+        precedentes: commandesClientRef.current,
+        curseurActuel: cursor,
+        ok: true,
+        commandes,
+        nextCursor: data.nextCursor,
+        message: "",
+      }));
+    } catch (err) {
+      if (generationCommandesRef.current !== generation) return;
+      appliquerEtatCommandesClient(appliquerPageCommandesClient({
+        suite,
+        precedentes: commandesClientRef.current,
+        curseurActuel: cursor,
+        ok: false,
+        commandes: [],
+        nextCursor: null,
+        message: err.message || "Impossible de charger les commandes.",
+      }));
+    } finally {
+      if (generationCommandesRef.current === generation) {
+        if (suite) libererChargementPage(verrouPageCommandes.current);
+        setCommandesClientLoading(false);
+        setChargementPageCommandes(false);
+      }
+    }
+  };
+
+  const ouvrirFicheClient = (item) => chargerCommandesClient(item, null);
+
   const renderUser = ({ item }) => (
     <View style={styles.userCard}>
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onPress={() => ouvrirFicheClient(item)}
+      >
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{item.displayName || "Client MissOdora"}</Text>
         <Text style={styles.email}>{item.email || "E-mail non renseigné"}</Text>
@@ -747,6 +1049,7 @@ useEffect(() => {
         {item.contactEmail ? <Text style={styles.detail}>Adresse : {item.contactEmail}</Text> : null}
         {item.isAdmin && <Text style={styles.adminLabel}>ADMINISTRATEUR</Text>}
       </View>
+      </TouchableOpacity>
       {!item.isAdmin && (
         <TouchableOpacity
           style={[styles.actionButton, item.disabled ? styles.unblockButton : styles.blockButton]}
@@ -804,7 +1107,6 @@ useEffect(() => {
       <Text style={[styles.statValue, color ? { color } : null]}>{value}</Text>
     </View>
   );
-
     const filteredCatalogue = catalogueProduits.filter((p) => {
     const q = searchCatalogue.trim().toLowerCase();
     if (!q) return true;
@@ -822,6 +1124,67 @@ useEffect(() => {
     if (b?.status === "draft" && a?.status !== "draft") return 1;
     return String(a?.campaignId || "").localeCompare(String(b?.campaignId || ""));
   });
+  const campagnesEnCours = campagnesFlashAffichees.filter(
+    (campagne) => campagne?.presentation?.espace === "encours" && !brouillonFerme(campagne)
+  );
+  const campagnesHistorique = trierCampagnesHistorique(
+    flashCampagnes.filter((campagne) => (
+      campagne?.presentation?.espace === "historique" || brouillonFerme(campagne)
+    ))
+  );
+  const nombreCampagnesNonClassees = flashCampagnes.filter((campagne) => {
+    const espace = campagne?.presentation?.espace;
+    return espace !== "encours" && espace !== "historique";
+  }).length;
+  const renduCampagneHistorique = (campagne, index) => {
+    const lignes = Array.isArray(campagne?.produitsDetail) ? campagne.produitsDetail : [];
+    const cle = String(campagne?.campaignId || `historique-${index}`);
+    const libelle = brouillonFerme(campagne)
+      ? "Brouillon fermé"
+      : (typeof campagne?.presentation?.libelle === "string"
+        ? campagne.presentation.libelle.trim()
+        : "");
+    const motif = typeof campagne?.saleCloseReason === "string"
+      ? campagne.saleCloseReason.trim()
+      : "";
+    const clotureVente = campagne?.saleClosedAt;
+    const clotureVentePresente = clotureVente !== undefined && clotureVente !== null && clotureVente !== "";
+    return (
+      <View key={cle} style={styles.formCard}>
+        <Text style={styles.detail}>Identifiant : {campagne?.campaignId || "—"}</Text>
+        {libelle ? (
+          <Text style={styles.detail}>Libellé : {libelle}</Text>
+        ) : null}
+        <Text style={styles.detail}>Création : {formaterDateCampagne(campagne?.createdAt)}</Text>
+        <Text style={styles.detail}>Publication : {formaterDateCampagne(campagne?.publishedAt)}</Text>
+        <Text style={styles.detail}>Fin : {formaterDateCampagne(campagne?.endTimestamp)}</Text>
+        <Text style={styles.detail}>Clôture : {formaterDateCampagne(campagne?.closedAt)}</Text>
+        {clotureVentePresente ? (
+          <Text style={styles.detail}>
+            Clôture de la vente : {formaterDateCampagne(clotureVente)}
+          </Text>
+        ) : null}
+        {motif ? (
+          <Text style={styles.detail}>Motif : {libelleMotifCloture(motif)}</Text>
+        ) : null}
+        {lignes.length === 0 ? (
+          <Text style={styles.detail}>Aucun produit enregistré.</Text>
+        ) : (
+          lignes.map((ligne, ligneIndex) => (
+            <Text key={`${cle}-${ligneIndex}`} style={styles.detail}>
+              • {ligne?.nom || ligne?.productId || "Produit"} {ligne?.contenance || "—"}
+              {"\n"}Prix normal : {ligne?.prixNormal ?? "—"} €
+              {"\n"}Prix flash : {ligne?.prixFlash ?? "—"} €
+              {"\n"}Quota initial : {ligne?.quotaInitial ?? "—"}
+              {"\n"}Réservées : {ligne?.quantiteReservee ?? 0}
+              {"\n"}Consommées : {ligne?.quantiteConsommee ?? 0}
+              {"\n"}Disponibles : {quantiteDisponibleFlash(ligne)}
+            </Text>
+          ))
+        )}
+      </View>
+    );
+  };
 
   if (loading) {
     return (
@@ -850,42 +1213,61 @@ useEffect(() => {
       <Text style={styles.title}>MISSODORA</Text>
       <Text style={styles.subtitle}>ESPACE ADMINISTRATEUR</Text>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
-        <View style={styles.tabsRow}>
-          <TouchableOpacity
-            style={[styles.tabButton, tab === "clients" && styles.tabButtonActive]}
-            onPress={() => setTab("clients")}
-          >
-            <Text style={[styles.tabText, tab === "clients" && styles.tabTextActive]}>Clients</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabButton, tab === "orders" && styles.tabButtonActive]}
-            onPress={() => setTab("orders")}
-          >
-            <Text style={[styles.tabText, tab === "orders" && styles.tabTextActive]}>Commandes</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabButton, tab === "stats" && styles.tabButtonActive]}
-            onPress={() => setTab("stats")}
-          >
-            <Text style={[styles.tabText, tab === "stats" && styles.tabTextActive]}>Stats</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabButton, tab === "promos" && styles.tabButtonActive]}
-            onPress={() => setTab("promos")}
-          >
-            <Text style={[styles.tabText, tab === "promos" && styles.tabTextActive]}>Promos</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabButton, tab === "flash" && styles.tabButtonActive]}
-            onPress={() => setTab("flash")}
-          >
-            <Text style={[styles.tabText, tab === "flash" && styles.tabTextActive]}>Vente Flash</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+      <View style={styles.tabsContainer}>
+  <TouchableOpacity
+    style={[styles.tabButton, tab === "clients" && styles.tabButtonActive]}
+    onPress={() => setTab("clients")}
+  >
+    <Text style={[styles.tabText, tab === "clients" && styles.tabTextActive]}>Clients</Text>
+  </TouchableOpacity>
+  <TouchableOpacity
+    style={[styles.tabButton, tab === "orders" && styles.tabButtonActive]}
+    onPress={() => setTab("orders")}
+  >
+    <Text style={[styles.tabText, tab === "orders" && styles.tabTextActive]}>Cmd</Text>
+  </TouchableOpacity>
+  <TouchableOpacity
+    style={[styles.tabButton, tab === "stats" && styles.tabButtonActive]}
+    onPress={() => setTab("stats")}
+  >
+    <Text style={[styles.tabText, tab === "stats" && styles.tabTextActive]}>Stats</Text>
+  </TouchableOpacity>
+  <TouchableOpacity
+    style={[styles.tabButton, tab === "promos" && styles.tabButtonActive]}
+    onPress={() => setTab("promos")}
+  >
+    <Text style={[styles.tabText, tab === "promos" && styles.tabTextActive]}>Promos</Text>
+  </TouchableOpacity>
+  <TouchableOpacity
+    style={[styles.tabButton, tab === "flash" && styles.tabButtonActive]}
+    onPress={() => setTab("flash")}
+  >
+    <Text style={[styles.tabText, tab === "flash" && styles.tabTextActive]}>Flash</Text>
+  </TouchableOpacity>
+  <TouchableOpacity
+    style={[styles.tabButton, tab === "historique" && styles.tabButtonActive]}
+    onPress={() => setTab("historique")}
+  >
+    <Text
+      style={[styles.tabText, tab === "historique" && styles.tabTextActive]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.7}
+    >
+      Historique
+    </Text>
+  </TouchableOpacity>
+</View>
 
       {!!error && <Text style={styles.error}>{error}</Text>}
+      {(tab === "flash" || tab === "historique") && !!avertissementReconciliation && (
+        <Text style={styles.avertissement}>{avertissementReconciliation}</Text>
+      )}
+      {(tab === "flash" || tab === "historique") && nombreCampagnesNonClassees > 0 && (
+        <Text style={styles.avertissement}>
+          {nombreCampagnesNonClassees} campagne(s) sans classement reçu du serveur. Elles ne sont affichées ni dans Campagnes en cours ni dans l'historique.
+        </Text>
+      )}
 
       {tab === "clients" && (
         <>
@@ -1070,25 +1452,72 @@ useEffect(() => {
           ) : promos.length === 0 ? (
             <Text style={styles.empty}>Aucun code promo.</Text>
           ) : (
-            promos.map((p) => (
-              <View key={p.id} style={styles.promoCard}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.promoCode}>{p.code}</Text>
-                  <Text style={styles.detail}>{p.reduction}% de réduction</Text>
-                  <Text style={styles.detail}>
-                    Statut : {p.isActive === false ? "Désactivé" : "Actif"}
-                  </Text>
-                </View>
-                {p.isActive !== false && (
-                  <TouchableOpacity
-                    style={[styles.actionButton, styles.blockButton]}
-                    onPress={() => disablePromo(p)}
-                  >
-                    <Text style={styles.actionText}>Désactiver</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))
+
+promos.map((p) => {
+  const estUtilise =
+    p.status === "used" || !!p.usedAt || !!p.usedByUid;
+
+  const estReserve =
+  p.status === "reserved" ||
+  !!p.reservedByUid ||
+  !!p.reservedCommandeId ||
+  !!p.reservedAttemptId ||
+  !!p.reservedPaymentIntentId;
+
+  const estDesactive =
+    p.isActive === false || p.status === "disabled";
+
+  const statut = estUtilise
+    ? "Utilisé"
+    : estReserve
+      ? "Réservé"
+      : estDesactive
+        ? "Désactivé"
+        : "Actif";
+
+  const peutDesactiver =
+    !estUtilise && !estReserve && !estDesactive;
+
+  return (
+    <View key={p.id} style={styles.promoCard}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.promoCode}>{p.code}</Text>
+
+        <Text style={styles.detail}>
+          {p.reduction}% de réduction
+        </Text>
+
+        <Text style={styles.detail}>
+          Statut : {statut}
+        </Text>
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {peutDesactiver && (
+          <TouchableOpacity
+            style={[styles.actionButton, styles.blockButton]}
+            onPress={() => disablePromo(p)}
+          >
+            <Text style={styles.actionText}>Désactiver</Text>
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity
+          disabled={estReserve}
+          style={[
+            styles.actionButton,
+            { backgroundColor: "#333" },
+            estReserve && { opacity: 0.4 },
+          ]}
+          onPress={() => deletePromo(p)}
+        >
+          <Text style={styles.actionText}>Supprimer</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+})
+
           )}
         </ScrollView>
       )}
@@ -1111,10 +1540,10 @@ useEffect(() => {
               <ActivityIndicator size="large" color="#d4af37" />
               <Text style={styles.loadingText}>Chargement...</Text>
             </View>
-          ) : campagnesFlashAffichees.length > 0 ? (
+          ) : campagnesEnCours.length > 0 ? (
             <>
-              <Text style={styles.sectionTitle}>Campagnes flash</Text>
-              {campagnesFlashAffichees.map((campagne) => {
+              <Text style={styles.sectionTitle}>Campagnes en cours</Text>
+              {campagnesEnCours.map((campagne) => {
                 const brouillon = campagne.status === "draft" && campagne.published === false;
                 const fermee = campagne.status === "closed" && campagne.published === false;
                 const libelle = brouillon ? "Brouillon" : fermee ? "Fermée" : campagne.status || "Inconnu";
@@ -1169,7 +1598,7 @@ useEffect(() => {
               })}
             </>
           ) : (
-            <Text style={styles.empty}>Aucune campagne flash enregistrée.</Text>
+            <Text style={styles.empty}>Aucune campagne en cours.</Text>
           )}
 		  <Text style={styles.sectionTitle}>Produits disponibles</Text>
 <View style={styles.searchContainer}>
@@ -1320,6 +1749,167 @@ useEffect(() => {
           </View>
         </ScrollView>
       )}
+
+      {tab === "historique" && (
+        <ScrollView
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadFlashCampaigns();
+              }}
+              tintColor="#d4af37"
+            />
+          }
+        >
+          <Text style={styles.sectionTitle}>Historique des ventes flash</Text>
+          <Text style={styles.detail}>
+            Consultation uniquement. Cet onglet ne publie, ne ferme et ne supprime aucune campagne.
+          </Text>
+          {flashCampagnesLoading ? (
+            <View style={styles.center}>
+              <ActivityIndicator size="large" color="#d4af37" />
+              <Text style={styles.loadingText}>Chargement...</Text>
+            </View>
+          ) : campagnesHistorique.length > 0 ? (
+            campagnesHistorique.map((campagne, index) => renduCampagneHistorique(campagne, index))
+          ) : (
+            <Text style={styles.empty}>Aucune campagne dans l'historique.</Text>
+          )}
+        </ScrollView>
+      )}
+        <Modal
+        visible={!!clientSelectionne && ecranAuPremierPlan}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setClientSelectionne(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 16 }}>
+          <View style={{ backgroundColor: "#191d40", borderRadius: 16, padding: 18, borderWidth: 1, borderColor: "#d4af37", maxHeight: "88%" }}>
+            <ScrollView>
+              <Text style={styles.userName}>{clientSelectionne?.displayName || "Client MissOdora"}</Text>
+              <Text style={styles.email}>{clientSelectionne?.email || "E-mail non renseigné"}</Text>
+              <Text style={styles.detail}>Identifiant : {clientSelectionne?.uid}</Text>
+              <Text style={styles.detail}>Création : {formatDate(clientSelectionne?.creationTime)}</Text>
+              <Text style={styles.detail}>Dernière connexion : {formatDate(clientSelectionne?.lastSignInTime)}</Text>
+              <Text style={styles.detail}>Compte : {clientSelectionne?.disabled ? "Bloqué" : "Actif"}</Text>
+              <Text style={styles.detail}>E-mail Firebase : {clientSelectionne?.emailVerified ? "Vérifié" : "Non vérifié"}</Text>
+              <Text style={styles.detail}>E-mail contact : {clientSelectionne?.emailContactVerified ? "Vérifié" : "Non vérifié"}</Text>
+              {clientSelectionne && !clientSelectionne.isAdmin ? (
+                <TouchableOpacity
+                  style={[styles.actionButton, clientSelectionne.disabled ? styles.unblockButton : styles.blockButton, { marginTop: 14 }]}
+                  onPress={() => changeUserStatus(clientSelectionne)}
+                >
+                  <Text style={styles.actionText}>{clientSelectionne.disabled ? "Débloquer" : "Bloquer"}</Text>
+                </TouchableOpacity>
+              ) : null}
+              <Text style={[styles.userName, { marginTop: 18, fontSize: 16 }]}>Commandes</Text>
+              {commandesClientLoading ? (
+                <ActivityIndicator color="#d4af37" style={{ marginTop: 16 }} />
+              ) : erreurCommandesClient ? (
+                <Text style={styles.error}>{erreurCommandesClient}</Text>
+              ) : commandesClient.length === 0 ? (
+                <Text style={styles.empty}>Ce client n'a aucune commande enregistrée.</Text>
+              ) : (
+                commandesClient.map((commande) => (
+                  <TouchableOpacity
+                    key={commande.id}
+                    style={[styles.orderCard, { marginTop: 10 }]}
+                    onPress={() =>
+                      navigation.navigate("DetailCommande", {
+                        commande: { ...commande, _adminView: true },
+                      })
+                    }
+                  >
+                    <Text style={styles.orderId}>#{String(commande.id).slice(-8).toUpperCase()}</Text>
+                    <Text style={styles.detail}>{commande.statut} • {formatDate(commande.createdAt)}</Text>
+                    <Text style={styles.orderTotal}>{(commande.montantRecalcule || commande.total || 0).toFixed(2)} €</Text>
+                  </TouchableOpacity>
+                ))
+              )}
+              {erreurPageCommandes ? (
+                <Text style={styles.error}>{erreurPageCommandes}</Text>
+              ) : null}
+              {curseurCommandesClient ? (
+                <TouchableOpacity
+                  style={[styles.primaryButton, { marginTop: 12 }]}
+                  disabled={chargementPageCommandes}
+                  onPress={() => chargerCommandesClient(clientSelectionne, curseurCommandesClient)}
+                >
+                  <Text style={styles.primaryButtonText}>
+                    {chargementPageCommandes ? "Chargement..." : "Voir les commandes plus anciennes"}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                style={{ paddingVertical: 14, alignItems: "center" }}
+                onPress={() => setClientSelectionne(null)}
+              >
+                <Text style={{ color: "#cccccc", fontSize: 14 }}>Fermer</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+	        <Modal
+        visible={!!orderToChange}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setOrderToChange(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
+          <View style={{ backgroundColor: "#191d40", borderRadius: 16, padding: 20, borderWidth: 1, borderColor: "#d4af37" }}>
+            <Text style={{ color: "#d4af37", fontSize: 18, fontWeight: "bold", textAlign: "center", marginBottom: 10 }}>
+              Changer le statut
+            </Text>
+            {orderToChange && (
+              <Text style={{ color: "#ffffff", textAlign: "center", marginBottom: 20 }}>
+                Commande #{orderToChange.id.slice(-8).toUpperCase()}{"\n"}
+                Statut actuel : {orderToChange.statut}
+              </Text>
+            )}
+            {changingStatus ? (
+              <ActivityIndicator size="large" color="#d4af37" />
+            ) : (
+              <>
+                {STATUTS_DISPONIBLES.map((s) => (
+                  <TouchableOpacity
+                    key={s.key}
+                    style={{
+                      backgroundColor: s.key === "annulée" ? "#8b2525" : "#2a5b8b",
+                      paddingVertical: 14,
+                      borderRadius: 10,
+                      alignItems: "center",
+                      marginBottom: 10,
+                    }}
+                    onPress={() => {
+                      Alert.alert(
+                        "Confirmer",
+                        `Passer la commande au statut "${s.label}" ?`,
+                        [
+                          { text: "Non", style: "cancel" },
+                          { text: "Oui", onPress: () => confirmChangeStatus(s) },
+                        ]
+                      );
+                    }}
+                  >
+                    <Text style={{ color: "#ffffff", fontWeight: "bold", fontSize: 16 }}>
+                      {s.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  style={{ paddingVertical: 12, alignItems: "center" }}
+                  onPress={() => setOrderToChange(null)}
+                >
+                  <Text style={{ color: "#cccccc", fontSize: 14 }}>Fermer</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1352,20 +1942,37 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     letterSpacing: 2,
   },
-  tabsRow: { flexDirection: "row", marginBottom: 14, gap: 8 },
-  tabButton: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: "#4b4329",
-    borderRadius: 10,
-    alignItems: "center",
-    backgroundColor: "#191d40",
-    marginRight: 6,
-  },
-  tabButtonActive: { borderColor: "#d4af37", backgroundColor: "#2a2550" },
-  tabText: { color: "#ffffff", fontWeight: "600", fontSize: 12 },
-  tabTextActive: { color: "#d4af37", fontWeight: "bold" },
+  tabsContainer: {
+  flexDirection: "row",
+  justifyContent: "space-between", // Répartit les onglets sur la ligne
+  marginBottom: 14,
+  width: "100%",
+},
+tabButton: {
+  paddingVertical: 10,
+  paddingHorizontal: 4, // Réduit de 14 à 4
+  borderWidth: 1,
+  borderColor: "#4b4329",
+  borderRadius: 10,
+  alignItems: "center",
+  justifyContent: "center",
+  backgroundColor: "#191d40",
+  flex: 1, // Permet aux onglets de prendre la même largeur
+  marginHorizontal: 3, // Espacement entre les onglets
+},
+tabButtonActive: {
+  borderColor: "#d4af37",
+  borderWidth: 2,
+},
+tabText: {
+  color: "#ffffff",
+  fontWeight: "700",
+  fontSize: 11,
+},
+tabTextActive: {
+  color: "#d4af37",
+  fontWeight: "bold",
+},
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -1398,6 +2005,12 @@ const styles = StyleSheet.create({
   actionText: { color: "#ffffff", fontWeight: "bold" },
   loadingText: { color: "#ffffff", marginTop: 12 },
   error: { color: "#ff7777", textAlign: "center", marginTop: 10 },
+  avertissement: {
+    color: "#e6c35c",
+    textAlign: "center",
+    marginTop: 10,
+    marginHorizontal: 16,
+  },
   empty: { color: "#ffffff", textAlign: "center", marginTop: 30 },
   filtresWrapper: { height: 50, marginBottom: 12 },
   filtresContent: { paddingHorizontal: 2, alignItems: "center" },
