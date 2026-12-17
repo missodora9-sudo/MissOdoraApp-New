@@ -1,0 +1,4 @@
+{
+  "$schema": "./node_modules/rn-privacy/config.schema.json",
+  "rules": []
+}
