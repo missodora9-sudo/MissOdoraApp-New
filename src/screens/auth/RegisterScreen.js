@@ -1,18 +1,71 @@
 import React, { useState, useRef } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
-  ImageBackground, Animated, KeyboardAvoidingView, Platform,
-  ActivityIndicator, SafeAreaView
+  View,
+  Text,
+  Alert,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  ImageBackground,
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+  Dimensions,
+  Image,
+  Linking, 
 } from 'react-native';
+import Constants from 'expo-constants';
+import * as WebBrowser from 'expo-web-browser';
+import * as AuthSession from 'expo-auth-session';
+import * as Google from 'expo-auth-session/providers/google';
+import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
+import BrandButton from '../../ui/BrandButton';
+import { brandConfig } from '../../ui/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../../context/AuthContext';
 import { useCommandes } from '../../../context/CommandesContext';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useAppTranslation } from '../../../hooks/useAppTranslation';
+
+const { width, height } = Dimensions.get('window');
+const SCALE = Math.min(width / 390, height / 844);
+
+const getImage = (nomFichier) => {
+  return `https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/${nomFichier}.png`;
+};
 
 export default function RegisterScreen({ navigation, route }) {
-  const { register } = useAuth();
-  const { fusionnerCommandesInvité, mettreAJourCommande, ajouterCommande, rechargerCommandes } = useCommandes();
+  const { t } = useAppTranslation();
+  const { register, loginWithGoogleIdToken, enterAppAsGuest, redirectAfterLogin } = useAuth();
+
+  const GOOGLE_WEB = Constants.expoConfig?.extra?.google?.webClientId;
+  const GOOGLE_ANDROID = Constants.expoConfig?.extra?.google?.androidClientId;
+  const GOOGLE_IOS = Constants.expoConfig?.extra?.google?.iosClientId;
+
+  const isExpoGo = Constants.appOwnership === 'expo';
+  const shouldUseProxy = isExpoGo || __DEV__;
+
+  const redirectUri = AuthSession.makeRedirectUri({
+    scheme: 'missodora',
+    useProxy: shouldUseProxy,
+  });
+
+  WebBrowser.maybeCompleteAuthSession();
+
+  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
+    expoClientId: GOOGLE_WEB,
+    androidClientId: GOOGLE_ANDROID,
+    iosClientId: GOOGLE_IOS,
+    redirectUri,
+    responseType: 'id_token',
+    scopes: ['openid', 'profile', 'email'],
+  });
+
+  const { rechargerCommandes } = useCommandes();
   const commande = route.params?.commande;
-  const returnTo = route.params?.returnTo;
+  const redirectTo = route.params?.redirectTo;
 
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({
@@ -26,14 +79,15 @@ export default function RegisterScreen({ navigation, route }) {
     password: '',
     passwordConfirm: '',
   });
+
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const successAnim = useRef(new Animated.Value(0)).current;
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
 
-  // ⭐ REFS pour la navigation entre champs
   const nomRef = useRef();
   const emailRef = useRef();
   const telephoneRef = useRef();
@@ -41,9 +95,22 @@ export default function RegisterScreen({ navigation, route }) {
   const codePostalRef = useRef();
   const passwordConfirmRef = useRef();
 
-  const background = require('../../../assets/bg-gradient.jpg');
+  const missodoraImages = {
+    bg1: 'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-burj-khalifa.png',
+    bg2: 'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-oud-royal.png',
+    bg3: 'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-gold-elixir.png',
+    logo: 'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/MissOdoraLogo.png',
+    defaultBg: 'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-skyline.png'
+  };
 
-  // --- Masque téléphonique français --- 
+  const currentBackground = missodoraImages[`bg${step}`] || missodoraImages.defaultBg;
+  const slideAnim = useRef(new Animated.Value(0)).current;
+
+  const registerButtonLabel =
+    redirectTo === 'Paiement' || redirectAfterLogin === 'Paiement'
+      ? t('createAccountToPay')
+      : t('createAccount');
+
   const phoneMask = (text) => {
     const nums = text.replace(/\D/g, '');
     let out = '';
@@ -54,454 +121,1191 @@ export default function RegisterScreen({ navigation, route }) {
     return out;
   };
 
-  // --- Validation des étapes ---
   const validateStep = () => {
     const e = {};
+
     if (step === 1) {
-      if (!form.prenom.trim()) e.prenom = 'Prénom requis';
-      if (!form.nom.trim()) e.nom = 'Nom requis';
-      if (!form.telephone.trim()) e.telephone = 'Téléphone requis';
-      if (!/^\d{2} \d{2} \d{2} \d{2} \d{2}$/.test(form.telephone)) e.telephone = 'Numéro de téléphone invalide';
-      if (!form.email.trim() || !/^[\w.-]+@[\w.-]+\.[A-Za-z]{2,6}$/.test(form.email)) e.email = 'Email invalide';
+      if (!form.prenom.trim()) e.prenom = t('firstNameRequired');
+      if (!form.nom.trim()) e.nom = t('lastNameRequired');
+      if (!form.telephone.trim()) e.telephone = t('phoneRequired');
+      if (!/^\d{2} \d{2} \d{2} \d{2} \d{2}$/.test(form.telephone)) {
+        e.telephone = t('phoneInvalid');
+      }
+      if (!form.email.trim() || !/^[\w.-]+@[\w.-]+\.[A-Za-z]{2,6}$/.test(form.email)) {
+        e.email = t('emailInvalid');
+      }
     }
+
     if (step === 2) {
-      if (!form.adresse.trim()) e.adresse = 'Adresse requise';
-      if (!form.ville.trim()) e.ville = 'Ville requise';
-      if (!form.codePostal.trim()) e.codePostal = 'Code postal requis';
-      else if (!/^\d{5}$/.test(form.codePostal)) e.codePostal = 'Code postal invalide';
+      if (!form.adresse.trim()) e.adresse = t('addressRequired');
+      if (!form.ville.trim()) e.ville = t('cityRequired');
+      if (!form.codePostal.trim()) e.codePostal = t('postalCodeRequired');
+      else if (!/^\d{5}$/.test(form.codePostal)) e.codePostal = t('postalCodeInvalid');
     }
+
     if (step === 3) {
-      if (form.password.length < 8) e.password = '8 caractères minimum';
-      if (form.password !== form.passwordConfirm) e.passwordConfirm = 'Les mots de passe ne correspondent pas';
-    }
+  if (form.password.length < 8) e.password = t('passwordMinLength');
+  if (form.password !== form.passwordConfirm) e.passwordConfirm = t('passwordsNotMatch');
+  if (!acceptTerms) e.terms = t('mustAcceptTerms') || "Vous devez accepter les conditions pour continuer.";
+}
+
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
-  const nextStep = () => { if (validateStep()) setStep(step + 1); };
-  const prevStep = () => setStep(step - 1);
-
-  // --- CORRIGÉ : Recréer la commande après inscription ---
-  const recréerCommandeApresInscription = async (nouvelUserId) => {
-    try {
-      if (commande && commande.id) {
-        console.log('🔄 RegisterScreen - Transfert commande invité vers compte:', {
-          ancienId: commande.id,
-          nouvelUserId: nouvelUserId
-        });
-
-        // ✅ CORRECTION : METTRE À JOUR LA COMMANDE EXISTANTE au lieu d'en créer une nouvelle
-        const commandeMiseAJour = {
-          ...commande,
-          // ⚠️ NE PAS CHANGER L'ID - garder le même ID pour éviter la duplication
-          userId: nouvelUserId, // Seulement changer l'userId
-          statut: 'en_attente', // Remettre en attente pour le paiement
-          dateMaj: new Date().toISOString(),
-          transferredFromGuest: true,
-          originalGuestOrderId: commande.id.startsWith('guest_') ? commande.id : null
-        };
-
-        console.log('✅ RegisterScreen - Commande mise à jour:', commandeMiseAJour.id);
-        
-        // Ajouter la commande mise à jour (avec le même ID)
-        await ajouterCommande(commandeMiseAJour, nouvelUserId);
-        return commandeMiseAJour;
-      }
-      return null;
-    } catch (error) {
-      console.error("❌ RegisterScreen - Erreur recréation commande:", error);
-      return null;
+  const nextStep = () => {
+    if (validateStep()) {
+      Animated.timing(slideAnim, {
+        toValue: -width,
+        duration: 300,
+        useNativeDriver: true,
+      }).start(() => {
+        setStep(step + 1);
+        slideAnim.setValue(width);
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 300,
+          useNativeDriver: true,
+        }).start();
+      });
     }
   };
 
-  const nettoyerAncienneCommandeInvité = async () => {
+  
+  const handleGoogleContinue = async () => {
     try {
-      if (commande?.id && commande.id.startsWith('guest_')) {
-        await mettreAJourCommande(commande.id, {
-          statut: 'transférée',
-          transferredTo: `CMD-${Date.now()}`
-        });
-      }
-    } catch (error) {
-      console.error("❌ RegisterScreen - Erreur nettoyage commande invité:", error);
-    }
-  };
+      if (isExpoGo) {
+        const res = await promptAsync({ useProxy: shouldUseProxy });
 
-  // --- CORRIGÉ : Gérer l'inscription ---
-  const handleRegister = async () => {
-    if (!validateStep()) return;
-    setLoading(true);
-    try {
-      const result = await register(
-        form.email.trim(),
-        form.password,
-        form.prenom.trim(),
-        form.nom,
-        form.telephone.trim(),
-        {
-          adresse: form.adresse.trim(),
-          ville: form.ville.trim(),
-          codePostal: form.codePostal.trim(),
+        if (res?.type === 'success' && res?.params?.id_token) {
+          await loginWithGoogleIdToken(res.params.id_token);
+          // App.js gère la vérification et la destination.
+        } else if (res?.type !== 'dismiss' && res?.type !== 'cancel') {
+          alert(t('loginError'));
         }
+
+        return;
+      }
+
+      const { GoogleSignin } = await import(
+        '@react-native-google-signin/google-signin'
       );
 
-      let commandeAFinaliser = commande;
+      GoogleSignin.configure({ webClientId: GOOGLE_WEB });
 
-      if (result.user?.uid) {
-        console.log('🔄 RegisterScreen - Fusion commandes invité pour user:', result.user.uid);
-        
-        // 1. Fusionner les commandes invité
-        await fusionnerCommandesInvité(result.user.uid, commande?.id);
-        
-        // 2. Recharger les commandes pour avoir les données fraîches
-        await rechargerCommandes();
-        
-        // 3. Mettre à jour la commande existante au lieu d'en créer une nouvelle
-        if (commande) {
-          console.log('🔍 RegisterScreen - Commande avant mise à jour:', {
-            id: commande.id,
-            statut: commande.statut
-          });
-          
-          commandeAFinaliser = await recréerCommandeApresInscription(result.user.uid);
-          console.log('✅ RegisterScreen - Commande après mise à jour:', {
-            id: commandeAFinaliser.id,
-            statut: commandeAFinaliser.statut
-          });
-        }
-      }
-
-      Animated.sequence([
-        Animated.timing(successAnim, { toValue: 1, duration: 400, useNativeDriver: true }),
-        Animated.timing(successAnim, { toValue: 0, duration: 600, delay: 1000, useNativeDriver: true }),
-      ]).start(() => {
-        if (returnTo === 'Paiement' && commandeAFinaliser) {
-          console.log('🎯 RegisterScreen - Navigation vers Paiement avec commande:', commandeAFinaliser.id);
-          navigation.replace('Paiement', { 
-            commande: commandeAFinaliser,
-            fromRegistration: true
-          });
-        } else {
-          navigation.reset({ index: 0, routes: [{ name: 'Accueil' }] });
-        }
+      await GoogleSignin.hasPlayServices({
+        showPlayServicesUpdateDialog: true,
       });
-    } catch (err) {
-      console.error("❌ RegisterScreen - Erreur inscription:", err);
 
-      // ✅ Gestion spécifique de l'email déjà utilisé
-      if (err?.code === "auth/email-already-in-use") {
-        setErrors({ global: "⚠️ Cette adresse email est déjà utilisée. Essayez de vous connecter." });
-      } else if (err?.message) {
-        setErrors({ global: err.message });
-      } else {
-        setErrors({ global: "Erreur lors de l'inscription" });
+      const resultGoogle = await GoogleSignin.signIn();
+      const idToken = resultGoogle?.data?.idToken;
+
+      if (!idToken) {
+        throw new Error(t('loginError'));
       }
-    } finally {
-      setLoading(false);
+
+      await loginWithGoogleIdToken(idToken);
+
+      // App.js gère la vérification et la destination.
+    } catch (e) {
+      alert(e.message || t('loginError'));
     }
+  };
+
+  
+  const prevStep = () => {
+    Animated.timing(slideAnim, {
+      toValue: width,
+      duration: 300,
+      useNativeDriver: true,
+    }).start(() => {
+      setStep(step - 1);
+      slideAnim.setValue(-width);
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+    });
+  };
+
+  const handleGuestContinue = async () => {
+  Alert.alert(
+    'Vous êtes déjà connecté !',
+    'Vous utilisez actuellement MissOdora en mode invité. Vous pouvez continuer à profiter de l’application sans créer de compte.',
+    [
+      {
+        text: 'Compris',
+        style: 'default',
+      },
+    ]
+  );
+};
+
+  
+const handleRegister = async () => {
+  // Vérification des conditions
+  if (!acceptTerms) {
+    Alert.alert(
+      t('termsRequiredTitle') || "Conditions requises",
+      t('mustAcceptTerms') || "Vous devez accepter les conditions pour continuer.",
+      [{ text: "OK" }]
+    );
+    return;
+  }
+
+  if (!validateStep()) return;
+
+  setLoading(true);
+
+  try {
+    const result = await register(
+      form.email.trim(),
+      form.password,
+      form.prenom.trim(),
+      form.nom,
+      form.telephone.trim(),
+      {
+        adresse: form.adresse.trim(),
+        ville: form.ville.trim(),
+        codePostal: form.codePostal.trim(),
+      }
+    );
+
+    // Rechargement des commandes après création du compte
+    if (result?.user?.uid) {
+      await rechargerCommandes();
+    }
+
+    // Animation de confirmation, sans navigation manuelle
+    Animated.sequence([
+      Animated.spring(successAnim, {
+        toValue: 1,
+        friction: 8,
+        tension: 40,
+        useNativeDriver: true,
+      }),
+      Animated.delay(1500),
+      Animated.timing(successAnim, {
+        toValue: 0,
+        duration: 500,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    // App.js prend automatiquement le relais :
+    // vérification e-mail, puis reprise du paiement si nécessaire.
+
+  } catch (err) {
+    if (err?.code === 'auth/email-already-in-use') {
+      setErrors({ global: t('emailAlreadyInUse') });
+    } else if (err?.message) {
+      setErrors({ global: err.message });
+    } else {
+      setErrors({ global: t('registrationError') });
+    }
+  } finally {
+    setLoading(false);
+  }
+};
+
+
+  const renderStepIndicator = () => (
+    <View style={styles.stepIndicatorContainer}>
+      {[1, 2, 3].map((stepNum) => (
+        <View key={stepNum} style={styles.stepItem}>
+          <LinearGradient
+            colors={
+              stepNum === step
+                ? ['#C9A86A', '#D4B483']
+                : stepNum < step
+                ? ['#34C759', '#30D158']
+                : ['#F5F5F5', '#E0E0E0']
+            }
+            style={[styles.stepCircle, stepNum < step && styles.stepCircleCompleted]}
+          >
+            {stepNum < step ? (
+              <Ionicons name="checkmark" size={18 * SCALE} color="#FFF" />
+            ) : (
+              <Text style={[styles.stepNumber, stepNum === step && styles.stepNumberActive]}>
+                {stepNum}
+              </Text>
+            )}
+          </LinearGradient>
+
+          <Text
+            style={[
+              styles.stepLabel,
+              stepNum === step && styles.stepLabelActive,
+              stepNum < step && styles.stepLabelCompleted
+            ]}
+          >
+            {stepNum === 1
+              ? t('stepIdentity')
+              : stepNum === 2
+              ? t('stepAddress')
+              : t('stepSecurity')}
+          </Text>
+
+          {stepNum < 3 && (
+            <View
+              style={[
+                styles.stepLine,
+                stepNum < step && styles.stepLineCompleted
+              ]}
+            />
+          )}
+        </View>
+      ))}
+    </View>
+  );
+
+  const getNavButtonsStyle = () => {
+    return step === 1 ? { justifyContent: 'flex-end' } : { justifyContent: 'space-between' };
   };
 
   return (
-    <ImageBackground source={background} style={styles.bg} imageStyle={{ opacity: 0.9 }}>
-      {/* ⭐ CORRIGÉ : keyboardVerticalOffset réduit */}
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0} // ⭐ RÉDUIT de 90 à 60
+    <SafeAreaProvider>
+      <ImageBackground
+        source={{ uri: currentBackground }}
+        style={styles.bg}
+        resizeMode="cover"
       >
-        <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
-          {/* ⭐ CORRIGÉ : Header avec meilleur espacement */}
-          <View style={styles.header}>
-            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-              <Ionicons name="arrow-back" size={24} color="#333" />
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>Créer un compte</Text>
-            <TouchableOpacity onPress={() => navigation.goBack()}>
-              <Text style={styles.cancelText}>Annuler</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* ⭐ CORRIGÉ : ScrollView avec meilleur positionnement */}
-          <ScrollView 
-            contentContainerStyle={styles.scrollContainer}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            keyboardDismissMode="on-drag"
-            bounces={false}
+        <LinearGradient
+          colors={['rgba(0, 0, 0, 0.4)', 'rgba(0, 0, 0, 0.6)']}
+          style={styles.overlayDark}
+        >
+          <LinearGradient
+            colors={['rgba(255, 248, 235, 0.92)', 'rgba(255, 240, 220, 0.88)']}
+            style={styles.overlayLight}
           >
-            <Animated.View style={styles.card}>
-              
-              {commande && (
-                <View style={styles.commandeInfo}>
-                  <Text style={styles.commandeInfoText}>
-                    Votre commande sera transférée à votre nouveau compte
-                  </Text>
-                </View>
-              )}
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              style={styles.keyboardView}
+              keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
+            >
+              <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+                <ScrollView
+                  contentContainerStyle={styles.scrollContainer}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  <View style={styles.header}>
+                    <TouchableOpacity
+                      onPress={() => navigation.goBack()}
+                      style={styles.backButtonPremium}
+                    >
+                      <Ionicons name="arrow-back" size={22 * SCALE} color="#C9A86A" />
+                    </TouchableOpacity>
 
-              <Text style={styles.title}>Étape {step} sur 3</Text>
+                    <View style={styles.headerCenter}>
+                      <Image
+                        source={{ uri: missodoraImages.logo }}
+                        style={styles.logo}
+                        resizeMode="contain"
+                      />
+                      <LinearGradient
+                        colors={['rgba(201, 168, 106, 0.9)', 'rgba(212, 180, 131, 0.8)']}
+                        style={styles.headerTitleContainer}
+                      >
+                        <Text style={styles.headerTitle}>{t('createAccountTitle')}</Text>
+                        <Text style={styles.headerSubtitle}>{t('appSubtitle')}</Text>
+                      </LinearGradient>
+                    </View>
 
-              {errors.global && <Text style={styles.error}>{errors.global}</Text>}
-
-              {step === 1 && (
-                <>
-                  <TextInput
-                    style={[styles.input, errors.prenom && styles.inputError]}
-                    placeholder="Prénom *"
-                    value={form.prenom}
-                    onChangeText={(t) => setForm({ ...form, prenom: t })}
-                    returnKeyType="next"
-                    onSubmitEditing={() => nomRef.current?.focus()}
-                    blurOnSubmit={false}
-                  />
-                  {errors.prenom && <Text style={styles.error}>{errors.prenom}</Text>}
-
-                  <TextInput
-                    ref={nomRef}
-                    style={[styles.input, errors.nom && styles.inputError]}
-                    placeholder="Nom *"
-                    value={form.nom}
-                    onChangeText={(t) => setForm({ ...form, nom: t })}
-                    returnKeyType="next"
-                    onSubmitEditing={() => emailRef.current?.focus()}
-                    blurOnSubmit={false}
-                  />
-                  {errors.nom && <Text style={styles.error}>{errors.nom}</Text>}
-
-                  <TextInput
-                    ref={emailRef}
-                    style={[styles.input, errors.email && styles.inputError]}
-                    placeholder="Email *"
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    value={form.email}
-                    onChangeText={(t) => setForm({ ...form, email: t })}
-                    returnKeyType="next"
-                    onSubmitEditing={() => telephoneRef.current?.focus()}
-                    blurOnSubmit={false}
-                  />
-                  {errors.email && <Text style={styles.error}>{errors.email}</Text>}
-
-                  <TextInput
-                    ref={telephoneRef}
-                    style={[styles.input, errors.telephone && styles.inputError]}
-                    placeholder="Téléphone *"
-                    keyboardType="phone-pad"
-                    value={form.telephone}
-                    onChangeText={(t) => setForm({ ...form, telephone: phoneMask(t) })}
-                    maxLength={14}
-                    returnKeyType="done"
-                  />
-                  {errors.telephone && <Text style={styles.error}>{errors.telephone}</Text>}
-                </>
-              )}
-
-              {step === 2 && (
-                <>
-                  <TextInput
-                    style={[styles.input, errors.adresse && styles.inputError]}
-                    placeholder="Adresse *"
-                    value={form.adresse}
-                    onChangeText={(t) => setForm({ ...form, adresse: t })}
-                    returnKeyType="next"
-                    onSubmitEditing={() => villeRef.current?.focus()}
-                    blurOnSubmit={false}
-                  />
-                  {errors.adresse && <Text style={styles.error}>{errors.adresse}</Text>}
-
-                  <TextInput
-                    ref={villeRef}
-                    style={[styles.input, errors.ville && styles.inputError]}
-                    placeholder="Ville *"
-                    value={form.ville}
-                    onChangeText={(t) => setForm({ ...form, ville: t })}
-                    returnKeyType="next"
-                    onSubmitEditing={() => codePostalRef.current?.focus()}
-                    blurOnSubmit={false}
-                  />
-                  {errors.ville && <Text style={styles.error}>{errors.ville}</Text>}
-
-                  <TextInput
-                    ref={codePostalRef}
-                    style={[styles.input, errors.codePostal && styles.inputError]}
-                    placeholder="Code Postal *"
-                    keyboardType="number-pad"
-                    maxLength={5}
-                    value={form.codePostal}
-                    onChangeText={(t) => setForm({ ...form, codePostal: t })}
-                    returnKeyType="done"
-                  />
-                  {errors.codePostal && <Text style={styles.error}>{errors.codePostal}</Text>}
-                </>
-              )}
-
-              {step === 3 && (
-                <>
-                  <View style={styles.passwordContainer}>
-                    <TextInput
-                      style={[styles.input, errors.password && styles.inputError, { flex: 1 }]}
-                      placeholder="Mot de passe *"
-                      secureTextEntry={!showPassword}
-                      value={form.password}
-                      onChangeText={(t) => setForm({ ...form, password: t })}
-                      returnKeyType="next"
-                      onSubmitEditing={() => passwordConfirmRef.current?.focus()}
-                      blurOnSubmit={false}
-                    />
-                    <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeButton}>
-                      <Ionicons name={showPassword ? "eye-off" : "eye"} size={24} color="#666" />
+                    <TouchableOpacity
+                      onPress={() => navigation.goBack()}
+                      style={styles.cancelButton}
+                    >
+                      <Text style={styles.cancelText}>{t('cancel')}</Text>
                     </TouchableOpacity>
                   </View>
-                  {errors.password && <Text style={styles.error}>{errors.password}</Text>}
 
-                  <View style={styles.passwordContainer}>
-                    <TextInput
-                      ref={passwordConfirmRef}
-                      style={[styles.input, errors.passwordConfirm && styles.inputError, { flex: 1 }]}
-                      placeholder="Confirmer le mot de passe *"
-                      secureTextEntry={!showConfirmPassword}
-                      value={form.passwordConfirm}
-                      onChangeText={(t) => setForm({ ...form, passwordConfirm: t })}
-                      returnKeyType="done"
-                    />
-                    <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={styles.eyeButton}>
-                      <Ionicons name={showConfirmPassword ? "eye-off" : "eye"} size={24} color="#666" />
-                    </TouchableOpacity>
-                  </View>
-                  {errors.passwordConfirm && <Text style={styles.error}>{errors.passwordConfirm}</Text>}
-                </>
-              )}
+                  {renderStepIndicator()}
 
-              <View style={styles.navButtons}>
-                {step > 1 && (
-                  <TouchableOpacity style={[styles.button, styles.backButton]} onPress={prevStep}>
-                    <Text style={[styles.buttonText, { color: '#333' }]}>Retour</Text>
-                  </TouchableOpacity>
-                )}
-                {step < 3 && (
-                  <TouchableOpacity style={styles.button} onPress={nextStep}>
-                    <Text style={styles.buttonText}>Suivant</Text>
-                  </TouchableOpacity>
-                )}
-                {step === 3 && (
-                  <TouchableOpacity style={styles.button} onPress={handleRegister} disabled={loading}>
-                    {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Créer mon compte</Text>}
-                  </TouchableOpacity>
-                )}
-              </View>
+                  <Animated.View
+                    style={[
+                      styles.card,
+                      {
+                        transform: [{ translateX: slideAnim }]
+                      }
+                    ]}
+                  >
+                    {commande && (
+                      <LinearGradient
+                        colors={['rgba(201, 168, 106, 0.1)', 'rgba(212, 180, 131, 0.05)']}
+                        style={styles.commandeInfoPremium}
+                      >
+                        <Ionicons name="diamond-outline" size={22 * SCALE} color="#C9A86A" />
+                        <View style={styles.commandeTextContainer}>
+                          <Text style={styles.commandeTitle}>{t('orderTransfer')}</Text>
+                          <Text style={styles.commandeInfoTextPremium}>
+                            {t('orderTransferDescription')}
+                          </Text>
+                        </View>
+                      </LinearGradient>
+                    )}
 
-              <Animated.View style={[styles.successBadge, { opacity: successAnim }]}>
-                <Text style={styles.successText}>Compte créé avec succès !</Text>
-              </Animated.View>
-            </Animated.View>
-          </ScrollView>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
-    </ImageBackground>
+                    {errors.global ? (
+                      <View style={styles.errorContainerPremium}>
+                        <Ionicons name="warning" size={20 * SCALE} color="#FF6B6B" />
+                        <Text style={styles.errorPremium}>{errors.global}</Text>
+                      </View>
+                    ) : null}
+
+                    {step === 1 && (
+                      <View style={styles.stepContainer}>
+                        <Text style={styles.stepTitle}>{t('yourIdentity')}</Text>
+                        <Text style={styles.stepDescription}>
+                          {t('identityDescription')}
+                        </Text>
+
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="person-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            style={[styles.inputPremium, errors.prenom && styles.inputErrorPremium]}
+                            placeholder={`${t('firstName')} *`}
+                            placeholderTextColor="#999"
+                            value={form.prenom}
+                            onChangeText={(t) => setForm({ ...form, prenom: t })}
+                            returnKeyType="next"
+                            onSubmitEditing={() => nomRef.current?.focus()}
+                          />
+                        </View>
+                        {errors.prenom ? <Text style={styles.errorText}>{errors.prenom}</Text> : null}
+
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="people-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            ref={nomRef}
+                            style={[styles.inputPremium, errors.nom && styles.inputErrorPremium]}
+                            placeholder={`${t('lastName')} *`}
+                            placeholderTextColor="#999"
+                            value={form.nom}
+                            onChangeText={(t) => setForm({ ...form, nom: t })}
+                            returnKeyType="next"
+                            onSubmitEditing={() => emailRef.current?.focus()}
+                          />
+                        </View>
+                        {errors.nom ? <Text style={styles.errorText}>{errors.nom}</Text> : null}
+
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="mail-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            ref={emailRef}
+                            style={[styles.inputPremium, errors.email && styles.inputErrorPremium]}
+                            placeholder={`${t('email')} *`}
+                            placeholderTextColor="#999"
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            value={form.email}
+                            onChangeText={(t) => setForm({ ...form, email: t })}
+                            returnKeyType="next"
+                            onSubmitEditing={() => telephoneRef.current?.focus()}
+                          />
+                        </View>
+                        {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
+
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="call-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            ref={telephoneRef}
+                            style={[styles.inputPremium, errors.telephone && styles.inputErrorPremium]}
+                            placeholder={`${t('phone')} *`}
+                            placeholderTextColor="#999"
+                            keyboardType="phone-pad"
+                            value={form.telephone}
+                            onChangeText={(t) => setForm({ ...form, telephone: phoneMask(t) })}
+                            maxLength={14}
+                            returnKeyType="done"
+                          />
+                        </View>
+                        {errors.telephone ? <Text style={styles.errorText}>{errors.telephone}</Text> : null}
+                      </View>
+                    )}
+
+                    {step === 2 && (
+                      <View style={styles.stepContainer}>
+                        <Text style={styles.stepTitle}>{t('yourAddress')}</Text>
+                        <Text style={styles.stepDescription}>
+                          {t('addressDescription')}
+                        </Text>
+
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="location-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            style={[styles.inputPremium, errors.adresse && styles.inputErrorPremium]}
+                            placeholder={`${t('address')} *`}
+                            placeholderTextColor="#999"
+                            value={form.adresse}
+                            onChangeText={(t) => setForm({ ...form, adresse: t })}
+                            returnKeyType="next"
+                            onSubmitEditing={() => villeRef.current?.focus()}
+                          />
+                        </View>
+                        {errors.adresse ? <Text style={styles.errorText}>{errors.adresse}</Text> : null}
+
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="business-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            ref={villeRef}
+                            style={[styles.inputPremium, errors.ville && styles.inputErrorPremium]}
+                            placeholder={`${t('city')} *`}
+                            placeholderTextColor="#999"
+                            value={form.ville}
+                            onChangeText={(t) => setForm({ ...form, ville: t })}
+                            returnKeyType="next"
+                            onSubmitEditing={() => codePostalRef.current?.focus()}
+                          />
+                        </View>
+                        {errors.ville ? <Text style={styles.errorText}>{errors.ville}</Text> : null}
+
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="navigate-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            ref={codePostalRef}
+                            style={[styles.inputPremium, errors.codePostal && styles.inputErrorPremium]}
+                            placeholder={`${t('postalCode')} *`}
+                            placeholderTextColor="#999"
+                            keyboardType="number-pad"
+                            maxLength={5}
+                            value={form.codePostal}
+                            onChangeText={(t) => setForm({ ...form, codePostal: t })}
+                            returnKeyType="done"
+                          />
+                        </View>
+                        {errors.codePostal ? <Text style={styles.errorText}>{errors.codePostal}</Text> : null}
+                      </View>
+                    )}
+
+                                        {step === 3 && (
+                      <View style={styles.stepContainer}>
+                        <Text style={styles.stepTitle}>{t('accountSecurity')}</Text>
+                        <Text style={styles.stepDescription}>
+                          {t('securityDescription')}
+                        </Text>
+
+                        {/* Mot de passe */}
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="lock-closed-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            style={[styles.inputPremium, errors.password && styles.inputErrorPremium, { flex: 1 }]}
+                            placeholder={`${t('passwordMinLength')} *`}
+                            placeholderTextColor="#999"
+                            secureTextEntry={!showPassword}
+                            value={form.password}
+                            onChangeText={(t) => setForm({ ...form, password: t })}
+                            returnKeyType="next"
+                            onSubmitEditing={() => passwordConfirmRef.current?.focus()}
+                          />
+                          <TouchableOpacity
+                            onPress={() => setShowPassword(!showPassword)}
+                            style={styles.eyeButtonPremium}
+                          >
+                            <Ionicons
+                              name={showPassword ? 'eye-off' : 'eye'}
+                              size={22 * SCALE}
+                              color="#C9A86A"
+                            />
+                          </TouchableOpacity>
+                        </View>
+                        {errors.password ? <Text style={styles.errorText}>{errors.password}</Text> : null}
+
+                        {/* Confirmation mot de passe */}
+                        <View style={styles.inputGroup}>
+                          <Ionicons name="shield-checkmark-outline" size={20 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                          <TextInput
+                            ref={passwordConfirmRef}
+                            style={[styles.inputPremium, errors.passwordConfirm && styles.inputErrorPremium, { flex: 1 }]}
+                            placeholder={t('confirmPassword')}
+                            placeholderTextColor="#999"
+                            secureTextEntry={!showConfirmPassword}
+                            value={form.passwordConfirm}
+                            onChangeText={(t) => setForm({ ...form, passwordConfirm: t })}
+                            returnKeyType="done"
+                          />
+                          <TouchableOpacity
+                            onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                            style={styles.eyeButtonPremium}
+                          >
+                            <Ionicons
+                              name={showConfirmPassword ? 'eye-off' : 'eye'}
+                              size={22 * SCALE}
+                              color="#C9A86A"
+                            />
+                          </TouchableOpacity>
+                        </View>
+                        {errors.passwordConfirm ? <Text style={styles.errorText}>{errors.passwordConfirm}</Text> : null}
+
+                        {/* Info sécurité */}
+                        <View style={styles.securityInfo}>
+                          <Ionicons name="information-circle" size={18 * SCALE} color="#34C759" />
+                          <Text style={styles.securityText}>
+                            {t('securityInfo')}
+                          </Text>
+                        </View>
+
+                        {/* ✅ Case à cocher conditions */}
+                        <View style={styles.termsContainer}>
+                          <TouchableOpacity
+                            style={styles.checkbox}
+                            onPress={() => setAcceptTerms(!acceptTerms)}
+                            activeOpacity={0.7}
+                          >
+                            <Ionicons
+                              name={acceptTerms ? "checkbox" : "square-outline"}
+                              size={22 * SCALE}
+                              color={acceptTerms ? "#C9A86A" : "#999"}
+                            />
+                          </TouchableOpacity>
+
+                          <Text style={styles.termsText}>
+                            {t('iAcceptThe') || "J'accepte les"}{" "}
+                            <Text
+                              style={styles.termsLink}
+                              onPress={() => Linking.openURL('https://missodora9-sudo.github.io/missodora-legal/terms.html')}
+                            >
+                              {t('termsOfService') || "Conditions d'utilisation"}
+                            </Text>
+                            {" "}{t('and') || "et la"}{" "}
+                            <Text
+                              style={styles.termsLink}
+                              onPress={() => Linking.openURL('https://missodora9-sudo.github.io/missodora-legal/')}
+                            >
+                              {t('privacyPolicy') || "Politique de confidentialité"}
+                            </Text>
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+
+                    <View style={[styles.navButtons, getNavButtonsStyle()]}>
+                      {step > 1 && (
+                        <TouchableOpacity style={styles.backButtonStep} onPress={prevStep}>
+                          <Ionicons name="arrow-back" size={20 * SCALE} color="#C9A86A" />
+                          <Text style={styles.backButtonText}>{t('back')}</Text>
+                        </TouchableOpacity>
+                      )}
+
+                      {step < 3 ? (
+                        step === 1 ? (
+                          <TouchableOpacity style={styles.nextLinkButton} onPress={nextStep}>
+                            <Text style={styles.nextLinkText}>
+                              {t('continueToAddress')}
+                            </Text>
+                            <Ionicons name="arrow-forward" size={20 * SCALE} color="#C9A86A" />
+                          </TouchableOpacity>
+                        ) : (
+                          <TouchableOpacity style={styles.nextLinkButtonStep} onPress={nextStep}>
+                            <Text style={styles.nextLinkStepText}>
+                              {t('continueToSecurity')}
+                            </Text>
+                            <Ionicons name="arrow-forward" size={20 * SCALE} color="#C9A86A" />
+                          </TouchableOpacity>
+                        )
+                      ) : (
+                        brandConfig.enabled ? (
+                          <BrandButton
+                            title={registerButtonLabel}
+                            variant="gold"
+                            onPress={handleRegister}
+                            disabled={loading}
+                            left={<Ionicons name="person-add" size={22 * SCALE} color="#FFF" />}
+                            style={[styles.registerButton, loading && styles.registerButtonDisabled]}
+                          />
+                        ) : (
+                          <TouchableOpacity
+                            style={[styles.registerButton, loading && styles.registerButtonDisabled]}
+                            onPress={handleRegister}
+                            disabled={loading}
+                          >
+                            <LinearGradient
+                              colors={['#C9A86A', '#D4B483']}
+                              style={styles.registerGradient}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 0 }}
+                            >
+                              {loading ? (
+                                <ActivityIndicator color="#FFF" />
+                              ) : (
+                                <>
+                                  <Ionicons name="person-add" size={22 * SCALE} color="#FFF" />
+                                  <Text style={styles.registerButtonText}>
+                                    {registerButtonLabel}
+                                  </Text>
+                                </>
+                              )}
+                            </LinearGradient>
+                          </TouchableOpacity>
+                        )
+                      )}
+                    </View>
+
+                    <Animated.View
+                      style={[
+                        styles.successBadgePremium,
+                        {
+                          opacity: successAnim,
+                          transform: [
+                            {
+                              scale: successAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0.8, 1]
+                              })
+                            }
+                          ]
+                        }
+                      ]}
+                    >
+                      <LinearGradient
+                        colors={['#34C759', '#30D158']}
+                        style={styles.successGradient}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                      >
+                        <Ionicons name="checkmark-done" size={24 * SCALE} color="#FFF" />
+                        <Text style={styles.successTextPremium}>
+                          {t('accountCreatedSuccess')}
+                        </Text>
+                      </LinearGradient>
+                    </Animated.View>
+
+                    <View style={styles.bottomLinks}>
+                      <View style={styles.separatorContainer}>
+                        <View style={styles.separatorLine} />
+                        <Text style={styles.separatorText}>{t('or')}</Text>
+                        <View style={styles.separatorLine} />
+                      </View>
+
+                      <TouchableOpacity
+                        onPress={handleGoogleContinue}
+                        style={styles.socialButton}
+                      >
+                        <Ionicons name="logo-google" size={22 * SCALE} color="#DB4437" />
+                        <Text style={styles.socialButtonText}>{t('continueWithGoogle')}</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.loginLink}
+                        onPress={() => navigation.navigate('Login')}
+                      >
+                        <Text style={styles.loginText}>
+                          {t('alreadyMember')} <Text style={styles.loginHighlight}>{t('login')}</Text>
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.guestLink}
+                        onPress={handleGuestContinue}
+                      >
+                        <Text style={styles.guestText}>
+                          {t('continueWithoutAccount')}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </Animated.View>
+                </ScrollView>
+              </SafeAreaView>
+            </KeyboardAvoidingView>
+          </LinearGradient>
+        </LinearGradient>
+      </ImageBackground>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  bg: { flex: 1 },
-  // ⭐ CORRIGÉ : Header avec meilleur espacement
-  header: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    justifyContent: 'space-between', 
-    width: '100%', 
-    paddingHorizontal: 10, 
-    paddingTop: Platform.OS === 'ios' ? 10 : 20, // ⭐ AJUSTÉ
-    paddingBottom: 10, // ⭐ AJOUTÉ
-    marginBottom: 5 // ⭐ RÉDUIT
+  bg: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
   },
-  backButton: { padding: 6 },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#333' },
-  cancelText: { color: '#888', fontSize: 15 },
-  // ⭐ CORRIGÉ : scrollContainer avec meilleur positionnement
-  scrollContainer: { 
-    flexGrow: 1, 
-    justifyContent: 'flex-start', // ⭐ CHANGÉ
-    alignItems: 'center', 
-    padding: 24,
-    paddingTop: 10, // ⭐ AJOUTÉ
-    paddingBottom: 40
+  overlayDark: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
   },
-  card: { 
-    width: '100%', 
-    maxWidth: 720, 
-    backgroundColor: 'rgba(255,255,255,0.97)', 
-    borderRadius: 16, 
-    padding: 20, 
-    shadowColor: '#000', 
-    shadowOffset: { width: 0, height: 6 }, 
-    shadowOpacity: 0.12, 
-    shadowRadius: 12, 
-    elevation: 10 
+  overlayLight: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 248, 235, 0.92)',
   },
-  commandeInfo: { 
-    backgroundColor: '#E7F3FF', 
-    padding: 12, 
-    borderRadius: 8, 
-    marginBottom: 16, 
-    borderLeftWidth: 4, 
-    borderLeftColor: '#2E86DE' 
+  keyboardView: {
+    flex: 1,
   },
-  commandeInfoText: { 
-    color: '#2E86DE', 
-    fontWeight: '600', 
-    fontSize: 14, 
-    textAlign: 'center' 
+  safeArea: {
+    flex: 1,
   },
-  title: { 
-    fontSize: 18, 
-    fontWeight: '700', 
-    color: '#111', 
-    textAlign: 'center', 
-    marginBottom: 8 
+  scrollContainer: {
+    flexGrow: 1,
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 6 * SCALE,
   },
-  input: { 
-    borderWidth: 1, 
-    borderColor: '#e6e7ee', 
-    borderRadius: 10, 
-    padding: 12, 
-    fontSize: 16, 
-    marginBottom: 8, 
-    backgroundColor: '#fff' 
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8 * SCALE,
+    paddingTop: Platform.OS === 'ios' ? 4 * SCALE : 10 * SCALE,
+    paddingBottom: 8 * SCALE,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(201, 168, 106, 0.2)',
   },
-  inputError: { borderColor: '#ef4444' },
-  error: { color: '#ef4444', marginBottom: 8, fontSize: 13 },
-  button: { 
-    backgroundColor: '#2E86DE', 
-    padding: 14, 
-    borderRadius: 12, 
-    alignItems: 'center', 
-    marginTop: 8, 
-    flex: 1, 
-    marginHorizontal: 4 
+  backButtonPremium: {
+    padding: 6 * SCALE,
+    backgroundColor: 'rgba(201, 168, 106, 0.1)',
+    borderRadius: 8 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 168, 106, 0.3)',
   },
-  navButtons: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    marginTop: 12 
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center',
+    marginHorizontal: 8 * SCALE,
   },
-  successBadge: { 
-    marginTop: 16, 
-    alignSelf: 'center', 
-    backgroundColor: '#ecfdf5', 
-    paddingHorizontal: 14, 
-    paddingVertical: 8, 
-    borderRadius: 20, 
-    borderWidth: 1, 
-    borderColor: '#34d399' 
+  logo: {
+    width: 38 * SCALE,
+    height: 38 * SCALE,
+    marginBottom: 5 * SCALE,
   },
-  successText: { 
-    color: '#065f46', 
-    fontWeight: '700' 
+  headerTitleContainer: {
+    paddingHorizontal: 20 * SCALE,
+    paddingVertical: 8 * SCALE,
+    borderRadius: 12 * SCALE,
+    alignItems: 'center',
+    shadowColor: '#C9A86A',
+    shadowOffset: { width: 0, height: 2 * SCALE },
+    shadowOpacity: 0.25,
+    shadowRadius: 4 * SCALE,
+    elevation: 3,
+    minWidth: 190 * SCALE,
   },
-  passwordContainer: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    marginBottom: 8 
+  headerTitle: {
+    fontSize: 16 * SCALE,
+    fontWeight: '700',
+    color: '#FFF',
+    textAlign: 'center',
+    letterSpacing: 0.5,
   },
-  eyeButton: { marginLeft: 10 }
+  headerSubtitle: {
+    fontSize: 11 * SCALE,
+    color: '#FFF',
+    opacity: 0.9,
+    letterSpacing: 0.8,
+    marginTop: 2 * SCALE,
+  },
+  cancelButton: {
+    padding: 8 * SCALE,
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+    borderRadius: 8 * SCALE,
+  },
+  cancelText: {
+    color: '#888',
+    fontWeight: '600',
+    fontSize: 13 * SCALE,
+  },
+  stepIndicatorContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 12 * SCALE,
+    paddingVertical: 6 * SCALE,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(201, 168, 106, 0.1)',
+    marginBottom: 10 * SCALE,
+  },
+  stepItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    position: 'relative',
+  },
+  stepCircle: {
+    width: 32 * SCALE,
+    height: 32 * SCALE,
+    borderRadius: 16 * SCALE,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  stepCircleCompleted: {
+    shadowColor: '#34C759',
+    shadowOpacity: 0.25,
+  },
+  stepNumber: {
+    color: '#666',
+    fontWeight: '600',
+    fontSize: 14 * SCALE,
+  },
+  stepNumberActive: {
+    color: '#FFF',
+    fontWeight: '700',
+  },
+  stepLabel: {
+    fontSize: 10 * SCALE,
+    color: '#999',
+    position: 'absolute',
+    bottom: -18 * SCALE,
+    width: 65 * SCALE,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  stepLabelActive: {
+    color: '#C9A86A',
+    fontWeight: '700',
+  },
+  stepLabelCompleted: {
+    color: '#34C759',
+  },
+  stepLine: {
+    flex: 1,
+    height: 2,
+    backgroundColor: '#E0E0E0',
+    marginHorizontal: 2,
+  },
+  stepLineCompleted: {
+    backgroundColor: '#34C759',
+  },
+  card: {
+    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    borderRadius: 18 * SCALE,
+    padding: 12 * SCALE,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 * SCALE },
+    shadowOpacity: 0.08,
+    shadowRadius: 8 * SCALE,
+    elevation: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 168, 106, 0.2)',
+    marginBottom: 12 * SCALE,
+  },
+  commandeInfoPremium: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(201, 168, 106, 0.08)',
+    padding: 14 * SCALE,
+    borderRadius: 12 * SCALE,
+    marginBottom: 15 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 168, 106, 0.2)',
+  },
+  commandeTextContainer: {
+    flex: 1,
+    marginLeft: 12 * SCALE,
+  },
+  commandeTitle: {
+    color: '#C9A86A',
+    fontWeight: '700',
+    fontSize: 14 * SCALE,
+    marginBottom: 4 * SCALE,
+  },
+  commandeInfoTextPremium: {
+    color: '#666',
+    fontWeight: '500',
+    fontSize: 12 * SCALE,
+    lineHeight: 16 * SCALE,
+  },
+  stepContainer: {
+    marginBottom: 10 * SCALE,
+  },
+  stepTitle: {
+    fontSize: 22 * SCALE,
+    fontWeight: '700',
+    color: '#333',
+    marginBottom: 4 * SCALE,
+    textAlign: 'center',
+    letterSpacing: 0.5,
+  },
+  stepDescription: {
+    fontSize: 13 * SCALE,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 12 * SCALE,
+    lineHeight: 16 * SCALE,
+    paddingHorizontal: 6 * SCALE,
+  },
+  inputGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10 * SCALE,
+    backgroundColor: '#FFF',
+    borderRadius: 12 * SCALE,
+    borderWidth: 1,
+    borderColor: '#EEE',
+    paddingHorizontal: 10 * SCALE,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  inputIcon: {
+    marginRight: 8 * SCALE,
+  },
+  inputPremium: {
+    flex: 1,
+    padding: 10 * SCALE,
+    fontSize: 14 * SCALE,
+    color: '#333',
+  },
+  inputErrorPremium: {
+    borderColor: '#FF6B6B',
+  },
+  errorContainerPremium: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 107, 107, 0.1)',
+    padding: 12 * SCALE,
+    borderRadius: 10 * SCALE,
+    marginBottom: 15 * SCALE,
+    borderWidth: 1,
+    borderColor: '#FF6B6B',
+  },
+  errorPremium: {
+    color: '#FF6B6B',
+    marginLeft: 10 * SCALE,
+    flex: 1,
+    fontSize: 14 * SCALE,
+    fontWeight: '500',
+  },
+  errorText: {
+    color: '#FF6B6B',
+    fontSize: 12 * SCALE,
+    marginTop: -10 * SCALE,
+    marginBottom: 10 * SCALE,
+    marginLeft: 42 * SCALE,
+    fontWeight: '500',
+  },
+  eyeButtonPremium: {
+    padding: 8 * SCALE,
+  },
+  securityInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(52, 199, 89, 0.1)',
+    padding: 10 * SCALE,
+    borderRadius: 10 * SCALE,
+    marginTop: 10 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(52, 199, 89, 0.2)',
+  },
+  securityText: {
+    color: '#34C759',
+    fontSize: 12 * SCALE,
+    marginLeft: 8 * SCALE,
+    flex: 1,
+    fontWeight: '500',
+  },
+  termsContainer: {
+  flexDirection: 'row',
+  alignItems: 'flex-start',
+  marginTop: 15 * SCALE,
+  marginBottom: 10 * SCALE,
+  paddingHorizontal: 5 * SCALE,
+},
+checkbox: {
+  marginRight: 10 * SCALE,
+  marginTop: 2 * SCALE,
+},
+termsText: {
+  flex: 1,
+  fontSize: 13 * SCALE,
+  color: '#666',
+  lineHeight: 18 * SCALE,
+},
+termsLink: {
+  color: '#C9A86A',
+  fontWeight: '600',
+  textDecorationLine: 'underline',
+},
+  navButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12 * SCALE,
+  },
+  backButtonStep: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12 * SCALE,
+    paddingVertical: 10 * SCALE,
+    backgroundColor: 'rgba(201, 168, 106, 0.1)',
+    borderRadius: 12 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 168, 106, 0.3)',
+    minWidth: 90 * SCALE,
+    justifyContent: 'center',
+  },
+  backButtonText: {
+    color: '#C9A86A',
+    fontWeight: '600',
+    fontSize: 14 * SCALE,
+    marginLeft: 6 * SCALE,
+  },
+  nextLinkButtonStep: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12 * SCALE,
+    paddingVertical: 10 * SCALE,
+    backgroundColor: 'transparent',
+    borderRadius: 12 * SCALE,
+    minWidth: 90 * SCALE,
+    justifyContent: 'center',
+  },
+  nextLinkStepText: {
+    color: '#C9A86A',
+    fontWeight: '700',
+    fontSize: 14 * SCALE,
+    marginRight: 6 * SCALE,
+    textAlign: 'center',
+  },
+  nextButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#C9A86A',
+    paddingHorizontal: 16 * SCALE,
+    paddingVertical: 12 * SCALE,
+    borderRadius: 12 * SCALE,
+    justifyContent: 'center',
+    shadowColor: '#C9A86A',
+    shadowOffset: { width: 0, height: 3 * SCALE },
+    shadowOpacity: 0.2,
+    shadowRadius: 5 * SCALE,
+    elevation: 4,
+    minWidth: 160 * SCALE,
+  },
+  nextButtonText: {
+    color: '#FFF',
+    fontWeight: '700',
+    fontSize: 16 * SCALE,
+    marginRight: 8 * SCALE,
+    textAlign: 'center',
+  },
+  nextLinkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 0,
+    paddingVertical: 6 * SCALE,
+    backgroundColor: 'transparent',
+    minWidth: 0,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  nextLinkText: {
+    color: '#C9A86A',
+    fontWeight: '700',
+    fontSize: 16 * SCALE,
+    marginRight: 8 * SCALE,
+    textAlign: 'center',
+  },
+  registerButton: {
+    flex: 1,
+    borderRadius: 12 * SCALE,
+    overflow: 'hidden',
+    shadowColor: '#C9A86A',
+    shadowOffset: { width: 0, height: 3 * SCALE },
+    shadowOpacity: 0.35,
+    shadowRadius: 8 * SCALE,
+    elevation: 6,
+  },
+  registerButtonDisabled: {
+    opacity: 0.7,
+  },
+  registerGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16 * SCALE,
+    borderRadius: 12 * SCALE,
+  },
+  registerButtonText: {
+    color: '#FFF',
+    fontWeight: '700',
+    fontSize: 16 * SCALE,
+    marginLeft: 8 * SCALE,
+  },
+  successBadgePremium: {
+    marginTop: 12 * SCALE,
+    borderRadius: 15 * SCALE,
+    overflow: 'hidden',
+    shadowColor: '#34C759',
+    shadowOffset: { width: 0, height: 3 * SCALE },
+    shadowOpacity: 0.35,
+    shadowRadius: 6 * SCALE,
+    elevation: 5,
+  },
+  successGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12 * SCALE,
+  },
+  successTextPremium: {
+    color: '#FFF',
+    fontWeight: '700',
+    fontSize: 14 * SCALE,
+    marginLeft: 8 * SCALE,
+  },
+  bottomLinks: {
+    marginTop: 12 * SCALE,
+    alignItems: 'center',
+  },
+  loginLink: {
+    marginBottom: 10 * SCALE,
+  },
+  loginText: {
+    color: '#666',
+    fontSize: 14 * SCALE,
+    fontWeight: '500',
+  },
+  loginHighlight: {
+    color: '#C9A86A',
+    fontWeight: '700',
+  },
+  guestLink: {
+    paddingVertical: 8 * SCALE,
+  },
+  guestText: {
+    color: '#888',
+    fontSize: 13 * SCALE,
+    fontWeight: '500',
+    textDecorationLine: 'underline',
+  },
+  separatorContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 10 * SCALE,
+  },
+  separatorLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#EEE',
+  },
+  separatorText: {
+    marginHorizontal: 12 * SCALE,
+    color: '#999',
+    fontSize: 13 * SCALE,
+    fontWeight: '600',
+  },
+  socialButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 14 * SCALE,
+    backgroundColor: '#FFF',
+    borderRadius: 10 * SCALE,
+    borderWidth: 1,
+    borderColor: '#DDD',
+    marginBottom: 15 * SCALE,
+  },
+  socialButtonText: {
+    marginLeft: 10 * SCALE,
+    fontWeight: '600',
+    fontSize: 13 * SCALE,
+    color: '#333',
+  },
 });

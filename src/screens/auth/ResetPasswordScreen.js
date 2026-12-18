@@ -11,164 +11,561 @@ import {
   Platform,
   ScrollView,
   ImageBackground,
+  Dimensions,
+  Image,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../../context/AuthContext';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useAppTranslation } from '../../../hooks/useAppTranslation';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import BrandButton from '../../ui/BrandButton';
+import { brandConfig } from '../../ui/theme';
+
+const { width, height } = Dimensions.get('window');
+const SCALE = Math.min(width / 390, height / 844);
+
+const getImage = (nomFichier) => {
+  return `https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/${nomFichier}.png`;
+};
 
 export default function ResetPasswordScreen({ navigation }) {
+  const { t } = useAppTranslation();
   const { sendPasswordResetEmail } = useAuth();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [emailError, setEmailError] = useState('');
+
+  const missodoraImages = {
+    bg: getImage('dubai-burj-khalifa'),
+    logo: getImage('MissOdoraLogo'),
+  };
+
+  const validateEmail = (email) => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email) {
+      setEmailError(t('emailRequired'));
+      return false;
+    }
+    if (!emailRegex.test(email)) {
+      setEmailError(t('emailInvalid'));
+      return false;
+    }
+    setEmailError('');
+    return true;
+  };
 
   const handleResetPassword = async () => {
-    console.log("🔍 Étape 1 - Bouton cliqué, email:", email);
-
-    if (!email) {
-      console.log("❌ Étape 2 - Email vide");
-      Alert.alert('Erreur', 'Veuillez saisir votre email.');
+    if (!validateEmail(email)) {
       return;
     }
 
-    // Validation email simple
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      console.log("❌ Étape 2b - Email invalide:", email);
-      Alert.alert('Erreur', 'Veuillez saisir une adresse email valide.');
-      return;
-    }
-
-    console.log("✅ Étape 3 - Email valide, début envoi");
     setLoading(true);
 
     try {
-      console.log("🔍 Étape 4 - Appel via AuthContext...");
       await sendPasswordResetEmail(email.trim());
-      console.log("✅ Étape 5 - Email envoyé avec succès");
 
       Alert.alert(
-        'Email envoyé 📧',
-        `Un lien a été envoyé à : ${email}\n\nVérifiez vos spams.`,
-        [{ text: 'Compris', onPress: () => navigation.goBack() }]
+        t('emailSentSuccess'),
+        `${t('resetEmailSent')}\n${email}\n\n${t('checkInbox')}`,
+        [
+          {
+            text: t('backToLogin'),
+            onPress: () => navigation.navigate('Login')
+          },
+          {
+            text: t('ok'),
+            style: 'default'
+          }
+        ]
       );
     } catch (err) {
-      console.log("❌ Erreur lors de l'envoi:", err.message || err);
-      Alert.alert(
-        'Erreur',
-        `Impossible d'envoyer le lien de réinitialisation.\n${err.message || ''}`
-      );
+      let errorMessage = t('genericError');
+
+      if (err?.code === 'auth/user-not-found') {
+        errorMessage = t('userNotFound');
+      } else if (err?.code === 'auth/invalid-email') {
+        errorMessage = t('invalidEmail');
+      } else if (err?.code === 'auth/too-many-requests') {
+        errorMessage = t('tooManyRequests');
+      } else if (err?.message) {
+        errorMessage = err.message;
+      }
+
+      Alert.alert(t('error'), errorMessage);
     } finally {
-      console.log("🔍 Étape 6 - Fin du processus");
       setLoading(false);
     }
   };
 
   return (
-    <ImageBackground 
-      source={require('../../../assets/bg-gradient.jpg')}
-      style={styles.bg} 
-      imageStyle={{ opacity: 0.9 }}
+    <ImageBackground
+      source={{ uri: missodoraImages.bg }}
+      style={styles.bg}
+      resizeMode="cover"
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
+      <LinearGradient
+        colors={['rgba(0, 0, 0, 0.5)', 'rgba(0, 0, 0, 0.7)']}
+        style={styles.overlayDark}
       >
-        <ScrollView contentContainerStyle={styles.container}>
-          <View style={styles.card}>
-            <Text style={styles.title}>Réinitialiser le mot de passe</Text>
-            <Text style={styles.subtitle}>
-              Entrez votre email pour recevoir un lien de réinitialisation
-            </Text>
-
-            <TextInput
-              placeholder="Votre email"
-              value={email}
-              onChangeText={setEmail}
-              style={styles.input}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              editable={!loading}
-            />
-
-            <TouchableOpacity
-              style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={handleResetPassword}
-              disabled={loading}
+        <LinearGradient
+          colors={['rgba(255, 248, 235, 0.92)', 'rgba(255, 240, 220, 0.88)']}
+          style={styles.overlayLight}
+        >
+          <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              style={styles.keyboardView}
+              keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
             >
-              {loading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.buttonText}>Envoyer le lien de réinitialisation</Text>
-              )}
-            </TouchableOpacity>
+              <ScrollView
+                contentContainerStyle={styles.scrollContainer}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                <View style={styles.header}>
+                  <TouchableOpacity
+                    onPress={() => navigation.goBack()}
+                    style={styles.backButton}
+                  >
+                    <Ionicons name="arrow-back" size={26 * SCALE} color="#C9A86A" />
+                  </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.button, styles.cancelButton]}
-              onPress={() => navigation.goBack()}
-              disabled={loading}
-            >
-              <Text style={[styles.buttonText, styles.cancelButtonText]}>Annuler / Retour</Text>
-            </TouchableOpacity>
+                  <Image
+                    source={{ uri: missodoraImages.logo }}
+                    style={styles.logo}
+                    resizeMode="contain"
+                  />
 
-            <View style={styles.infoBox}>
-              <Text style={styles.infoText}>
-                💡 Astuce : Les emails de réinitialisation peuvent arriver dans les courriers indésirables. Vérifiez ce dossier !
-              </Text>
-            </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+                  <TouchableOpacity
+                    onPress={() => navigation.goBack()}
+                    style={styles.cancelButton}
+                  >
+                    <Text style={styles.cancelText}>{t('cancel')}</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.card}>
+                  <View style={styles.headerCard}>
+                    <View style={styles.iconContainer}>
+                      <LinearGradient
+                        colors={['#C9A86A', '#D4B483']}
+                        style={styles.iconCircle}
+                      >
+                        <Ionicons name="key-outline" size={32 * SCALE} color="#FFF" />
+                      </LinearGradient>
+                    </View>
+
+                    <Text style={styles.title}>{t('resetPasswordTitle')}</Text>
+
+                    <LinearGradient
+                      colors={['rgba(201, 168, 106, 0.9)', 'rgba(212, 180, 131, 0.8)']}
+                      style={styles.brandContainer}
+                    >
+                      <Text style={styles.brandText}>{t('appSubtitle')}</Text>
+                    </LinearGradient>
+
+                    <Text style={styles.subtitle}>
+                      {t('resetPasswordDescription')}
+                    </Text>
+                  </View>
+
+                  <View style={styles.formContainer}>
+                    <View style={styles.inputContainer}>
+                      <Ionicons name="mail-outline" size={22 * SCALE} color="#C9A86A" style={styles.inputIcon} />
+                      <TextInput
+                        placeholder={t('email')}
+                        placeholderTextColor="#999"
+                        value={email}
+                        onChangeText={(text) => {
+                          setEmail(text);
+                          if (emailError) validateEmail(text);
+                        }}
+                        style={[styles.input, emailError && styles.inputError]}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoComplete="email"
+                        autoCorrect={false}
+                        editable={!loading}
+                        returnKeyType="send"
+                        onSubmitEditing={handleResetPassword}
+                      />
+                    </View>
+
+                    {emailError ? (
+                      <View style={styles.errorContainer}>
+                        <Ionicons name="alert-circle" size={16 * SCALE} color="#FF6B6B" />
+                        <Text style={styles.errorText}>{emailError}</Text>
+                      </View>
+                    ) : null}
+
+                    {brandConfig.enabled ? (
+                      <BrandButton
+                        title={t('sendResetLink')}
+                        variant="gold"
+                        onPress={handleResetPassword}
+                        disabled={loading}
+                        style={[styles.sendButton, loading && styles.sendButtonDisabled]}
+                        left={<Ionicons name="paper-plane-outline" size={22 * SCALE} color="#FFF" />}
+                      />
+                    ) : (
+                      <TouchableOpacity
+                        style={[styles.sendButton, loading && styles.sendButtonDisabled]}
+                        onPress={handleResetPassword}
+                        disabled={loading}
+                      >
+                        <LinearGradient
+                          colors={['#C9A86A', '#D4B483']}
+                          style={styles.sendButtonGradient}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 0 }}
+                        >
+                          {loading ? (
+                            <ActivityIndicator color="#FFF" />
+                          ) : (
+                            <>
+                              <Ionicons name="paper-plane-outline" size={22 * SCALE} color="#FFF" />
+                              <Text style={styles.sendButtonText}>
+                                {t('sendResetLink')}
+                              </Text>
+                            </>
+                          )}
+                        </LinearGradient>
+                      </TouchableOpacity>
+                    )}
+
+                    {brandConfig.enabled ? (
+                      <BrandButton
+                        title={t('backToLogin')}
+                        variant="blue"
+                        onPress={() => navigation.goBack()}
+                        disabled={loading}
+                        style={styles.cancelActionButton}
+                        right={<Ionicons name="arrow-forward-circle" size={16 * SCALE} color="#FFD700" />}
+                        textStyle={{ color: '#FFD700' }}
+                      />
+                    ) : (
+                      <TouchableOpacity
+                        style={styles.cancelActionButton}
+                        onPress={() => navigation.goBack()}
+                        disabled={loading}
+                      >
+                        <Text style={styles.cancelActionText}>{t('backToLogin')}</Text>
+                      </TouchableOpacity>
+                    )}
+
+                    <View style={styles.instructionsContainer}>
+                      <View style={styles.instructionItem}>
+                        <Ionicons name="checkmark-circle" size={18 * SCALE} color="#34C759" />
+                        <Text style={styles.instructionText}>
+                          {t('checkInboxStep')}
+                        </Text>
+                      </View>
+
+                      <View style={styles.instructionItem}>
+                        <Ionicons name="mail-open-outline" size={18 * SCALE} color="#C9A86A" />
+                        <Text style={styles.instructionText}>
+                          {t('clickLinkStep')}
+                        </Text>
+                      </View>
+
+                      <View style={styles.instructionItem}>
+                        <Ionicons name="lock-closed-outline" size={18 * SCALE} color="#C9A86A" />
+                        <Text style={styles.instructionText}>
+                          {t('createPasswordStep')}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.noteContainer}>
+                      <Ionicons name="information-circle-outline" size={18 * SCALE} color="#F59E0B" />
+                      <Text style={styles.noteText}>
+                        {t('checkSpamWarning')}
+                      </Text>
+                    </View>
+
+                    <View style={styles.registerLink}>
+                      <Text style={styles.registerText}>{t('noAccount')}</Text>
+                      <TouchableOpacity onPress={() => navigation.navigate('Register')}>
+                        <Text style={styles.registerLinkText}>{t('createAccount')}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              </ScrollView>
+            </KeyboardAvoidingView>
+          </SafeAreaView>
+        </LinearGradient>
+      </LinearGradient>
     </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  bg: { flex: 1 },
-  container: { padding: 24, justifyContent: 'center', flexGrow: 1 },
+  bg: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  overlayDark: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  overlayLight: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 248, 235, 0.92)',
+  },
+  safeArea: {
+    flex: 1,
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollContainer: {
+    flexGrow: 1,
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 6 * SCALE,
+    justifyContent: 'flex-start',
+  },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 5 * SCALE,
+    paddingTop: Platform.OS === 'ios' ? 10 * SCALE : 20 * SCALE,
+    paddingBottom: 15 * SCALE,
+    marginBottom: 5 * SCALE,
+  },
+  backButton: {
+    padding: 8 * SCALE,
+    backgroundColor: 'rgba(201, 168, 106, 0.1)',
+    borderRadius: 10 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 168, 106, 0.3)',
+  },
+  logo: {
+    width: 45 * SCALE,
+    height: 45 * SCALE,
+  },
+  cancelButton: {
+    padding: 8 * SCALE,
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+    borderRadius: 10 * SCALE,
+  },
+  cancelText: {
+    color: '#888',
+    fontWeight: '600',
+    fontSize: 14 * SCALE,
+  },
+
   card: {
-    backgroundColor: 'rgba(255,255,255,0.96)',
-    borderRadius: 16,
-    padding: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    borderRadius: 20 * SCALE,
+    padding: 20 * SCALE,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 6 * SCALE },
+    shadowOpacity: 0.1,
+    shadowRadius: 12 * SCALE,
+    elevation: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 168, 106, 0.2)',
+    marginTop: 0,
+    marginBottom: 10 * SCALE,
+    minHeight: height * 0.65,
+  },
+
+  headerCard: {
+    alignItems: 'center',
+    marginBottom: 20 * SCALE,
+  },
+  iconContainer: {
+    marginBottom: 15 * SCALE,
+  },
+  iconCircle: {
+    width: 70 * SCALE,
+    height: 70 * SCALE,
+    borderRadius: 35 * SCALE,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#C9A86A',
+    shadowOffset: { width: 0, height: 4 * SCALE },
+    shadowOpacity: 0.4,
+    shadowRadius: 8 * SCALE,
+    elevation: 6,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#0f172a',
+    fontSize: 22 * SCALE,
+    fontWeight: '800',
+    color: '#333',
     textAlign: 'center',
-    marginBottom: 6,
+    marginBottom: 10 * SCALE,
+    letterSpacing: 0.5,
+    lineHeight: 26 * SCALE,
+  },
+  brandContainer: {
+    paddingHorizontal: 18 * SCALE,
+    paddingVertical: 8 * SCALE,
+    borderRadius: 15 * SCALE,
+    marginBottom: 12 * SCALE,
+    shadowColor: '#C9A86A',
+    shadowOffset: { width: 0, height: 3 * SCALE },
+    shadowOpacity: 0.3,
+    shadowRadius: 6 * SCALE,
+    elevation: 5,
+  },
+  brandText: {
+    fontSize: 14 * SCALE,
+    fontWeight: '700',
+    color: '#FFF',
+    letterSpacing: 0.5,
   },
   subtitle: {
-    fontSize: 14,
-    color: '#374151',
+    fontSize: 13 * SCALE,
+    color: '#666',
     textAlign: 'center',
-    marginBottom: 20,
-    lineHeight: 20,
+    lineHeight: 18 * SCALE,
+    paddingHorizontal: 10 * SCALE,
+  },
+
+  formContainer: {
+    marginBottom: 10 * SCALE,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF',
+    borderRadius: 12 * SCALE,
+    borderWidth: 1,
+    borderColor: '#EEE',
+    paddingHorizontal: 12 * SCALE,
+    marginBottom: 10 * SCALE,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  inputIcon: {
+    marginRight: 10 * SCALE,
   },
   input: {
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 10,
-    padding: 14,
-    fontSize: 16,
-    marginBottom: 16,
-    backgroundColor: '#fff',
+    flex: 1,
+    paddingVertical: 10 * SCALE,
+    fontSize: 14 * SCALE,
+    color: '#333',
   },
-  button: {
-    backgroundColor: '#111827',
-    paddingVertical: 14,
-    borderRadius: 12,
+  inputError: {
+    borderColor: '#FF6B6B',
+  },
+  errorContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 10,
+    marginBottom: 10 * SCALE,
+    marginLeft: 8 * SCALE,
   },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  cancelButton: { backgroundColor: '#f3f4f6', marginTop: 10 },
-  cancelButtonText: { color: '#111827' },
-  infoBox: { backgroundColor: '#f0f9ff', borderLeftWidth: 4, borderLeftColor: '#0ea5e9', padding: 12, borderRadius: 8, marginTop: 20 },
-  infoText: { color: '#0369a1', fontSize: 13, lineHeight: 18 },
+  errorText: {
+    color: '#FF6B6B',
+    fontSize: 13 * SCALE,
+    marginLeft: 6 * SCALE,
+    fontWeight: '500',
+  },
+
+  sendButton: {
+    borderRadius: 12 * SCALE,
+    overflow: 'hidden',
+    marginBottom: 12 * SCALE,
+    shadowColor: '#C9A86A',
+    shadowOffset: { width: 0, height: 3 * SCALE },
+    shadowOpacity: 0.4,
+    shadowRadius: 6 * SCALE,
+    elevation: 5,
+  },
+  sendButtonDisabled: {
+    opacity: 0.7,
+  },
+  sendButtonGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16 * SCALE,
+    borderRadius: 12 * SCALE,
+  },
+  sendButtonText: {
+    color: '#FFF',
+    fontWeight: '700',
+    fontSize: 16 * SCALE,
+    marginLeft: 8 * SCALE,
+  },
+
+  cancelActionButton: {
+    alignItems: 'center',
+    paddingVertical: 14 * SCALE,
+    marginBottom: 15 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 168, 106, 0.3)',
+    borderRadius: 12 * SCALE,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+  },
+  cancelActionText: {
+    color: '#C9A86A',
+    fontWeight: '600',
+    fontSize: 14 * SCALE,
+  },
+
+  instructionsContainer: {
+    backgroundColor: 'rgba(249, 250, 251, 0.8)',
+    borderRadius: 12 * SCALE,
+    padding: 14 * SCALE,
+    marginBottom: 15 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 168, 106, 0.1)',
+  },
+  instructionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8 * SCALE,
+  },
+  instructionText: {
+    color: '#555',
+    fontSize: 13 * SCALE,
+    marginLeft: 10 * SCALE,
+    flex: 1,
+  },
+
+  noteContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    padding: 12 * SCALE,
+    borderRadius: 10 * SCALE,
+    marginBottom: 15 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.2)',
+  },
+  noteText: {
+    color: '#92400E',
+    fontSize: 13 * SCALE,
+    marginLeft: 8 * SCALE,
+    flex: 1,
+    lineHeight: 18 * SCALE,
+    fontWeight: '500',
+  },
+
+  registerLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10 * SCALE,
+  },
+  registerText: {
+    color: '#666',
+    fontSize: 14 * SCALE,
+  },
+  registerLinkText: {
+    color: '#C9A86A',
+    fontWeight: '700',
+    fontSize: 14 * SCALE,
+    marginLeft: 5 * SCALE,
+  },
 });
