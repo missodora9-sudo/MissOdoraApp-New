@@ -1,392 +1,801 @@
 import React from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, Dimensions } from 'react-native';
+import {
+  View,
+  Text,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  Dimensions,
+  ImageBackground,
+  TextInput
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { usePanier } from '../context/PanierContext';
 import { useCommandes } from '../context/CommandesContext';
-import { useStock } from '../context/StockContext';
 import { useNavigation } from '@react-navigation/native';
+import { useAuth } from '../context/AuthContext';
+import { useAppTranslation } from '../hooks/useAppTranslation';
+import Icon from 'react-native-vector-icons/MaterialIcons';
+import BrandButton from '../src/ui/BrandButton';
+import TopToolbar from '../src/ui/TopToolbar';
+import { brandConfig } from '../src/ui/theme';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
+const SCALE = Math.min(width / 430, height / 900, 0.75);
+
+function genererCleUniqueArticle(article) {
+  const productId = article.productId || article.id || '';
+  const contenance = article.contenance || 'std';
+  const collection = article.collection || '';
+  const estVenteFlash = article.estVenteFlash ? 'flash' : 'normal';
+  const flashId = article.estVenteFlash
+    ? (article.flashId || 'flash-sans-id')
+    : '';
+  const reductionAppliquee = article.reductionAppliquee || 0;
+  const base = `${productId}_${contenance}_${collection}_${estVenteFlash}_${flashId}_${reductionAppliquee}`;
+  if (article.estVenteFlash !== true) return base;
+  const campaignId = typeof article.campaignId === "string" && article.campaignId.trim() !== ""
+    ? article.campaignId.trim()
+    : "flash-sans-campagne";
+  return `${base}_${campaignId}`;
+}
+
+function messageErreurEnregistrementCommande(error) {
+  const code = error?.code;
+  const message = typeof error?.message === "string" ? error.message.trim() : "";
+  if (
+    (code === "CAMPAGNE_FLASH_REQUISE" || code === "CAMPAGNES_FLASH_MULTIPLES") &&
+    message &&
+    !message.startsWith("{") &&
+    !message.startsWith("[")
+  ) {
+    return message;
+  }
+  return "Une erreur est survenue pendant l'enregistrement. Ton panier est conservé. Tu peux réessayer.";
+}
+
+const BACKGROUND_URL =
+  "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond1a.png";
 
 export default function PanierScreen() {
-  const { panier, total, viderPanier, incrementQuantity, decrementQuantity } = usePanier();
+  const { t } = useAppTranslation();
+  const {
+    panier,
+    total,
+    viderPanier,
+    incrementQuantity,
+    decrementQuantity,
+    supprimerDuPanier
+  } = usePanier();
   const { ajouterCommande, mettreAJourCommande, getCommandesEnAttente } = useCommandes();
-  const { stock, diminuerStock, augmenterStock, estEnRupture, getStock } = useStock(); // ← Ajout de getStock
   const navigation = useNavigation();
 
-  // --- Commander ---
-  const handleCommander = async () => {
-    if (panier.length === 0) {
-      Alert.alert('Votre panier est vide', 'Ajoutez des produits avant de commander.');
+  const { user, isGuest } = useAuth();
+
+  const [searchQuery, setSearchQuery] = React.useState("");
+
+  const fusionnerArticles = (articlesExistants, nouveauxArticles) => {
+    let articlesFusionnes = [...articlesExistants];
+
+    for (const nouvelArticle of nouveauxArticles) {
+      const cleNouvelArticle = genererCleUniqueArticle(nouvelArticle);
+
+      const indexExistant = articlesFusionnes.findIndex((a) => {
+        const cleExistante = genererCleUniqueArticle(a);
+        return cleExistante === cleNouvelArticle;
+      });
+
+      if (indexExistant !== -1) {
+        articlesFusionnes[indexExistant] = {
+          ...articlesFusionnes[indexExistant],
+          quantite:
+            (articlesFusionnes[indexExistant].quantite || 1) +
+            (nouvelArticle.quantite || 1),
+          cartItemId: articlesFusionnes[indexExistant].cartItemId
+        };
+      } else {
+        articlesFusionnes.push({
+          ...nouvelArticle,
+          cartItemId: cleNouvelArticle,
+          quantite: nouvelArticle.quantite || 1
+        });
+      }
+    }
+
+    return articlesFusionnes;
+  };
+
+  
+const handleCommander = async () => {
+  if (!panier || panier.length === 0) {
+    Alert.alert(
+      t('emptyCart'),
+      t('emptyCartMessage'),
+      [
+        {
+          text: t('exploreCollections'),
+          onPress: () => navigation.navigate('Marques')
+        }
+      ]
+    );
+    return;
+  }
+
+  let commandeActive = null;
+
+  try {
+    const articlesPanier = panier.map((item) => ({
+      ...item,
+      productId: item.productId || String(item.id).replace(/-\d+ml$/i, ""),
+      prix: item.prix ?? 0,
+      quantite: item.quantite ?? 1,
+      cartItemId: item.cartItemId || genererCleUniqueArticle(item)
+    }));
+
+    // Vérifier uniquement les nouveaux articles du panier.
+    const articleSansContenance = articlesPanier.find(
+      (item) =>
+        typeof item.contenance !== "string" ||
+        item.contenance.trim() === ""
+    );
+
+    if (articleSansContenance) {
+      const nomArticle =
+        articleSansContenance.nom ||
+        articleSansContenance.name ||
+        articleSansContenance.productId ||
+        articleSansContenance.id ||
+        "Un article";
+
+      Alert.alert(
+        "Contenance manquante",
+        `La contenance de "${nomArticle}" est manquante. Retire cet article du panier ou corrige sa fiche avant de continuer.`
+      );
       return;
     }
 
-    const commandesEnAttente = getCommandesEnAttente();
-    let commandeActive = commandesEnAttente[0];
+    const commandesEnAttente = getCommandesEnAttente() || [];
+
+    commandeActive = commandesEnAttente.find((c) => {
+      // Invité : reprendre uniquement ses commandes temporaires.
+      if (isGuest || !user?.uid) {
+        return c.temp === true && !c.userId;
+      }
+
+      // Client connecté : reprendre uniquement ses propres commandes.
+      return c.userId === user.uid && c.temp !== true;
+    });
 
     if (commandeActive) {
-      const articlesMisAJour = [...commandeActive.articles, ...panier];
-      const nouveauTotal = articlesMisAJour.reduce(
-        (sum, item) => sum + (item.prix * (item.quantite || 1)),
+      const articlesFusionnes = fusionnerArticles(
+        commandeActive.articles || [],
+        articlesPanier
+      );
+
+      const nouveauTotal = articlesFusionnes.reduce(
+        (sum, item) =>
+          sum + ((item.prix ?? 0) * (item.quantite ?? 1)),
         0
       );
-      await mettreAJourCommande(commandeActive.id, { articles: articlesMisAJour, total: nouveauTotal });
-      commandeActive = { ...commandeActive, articles: articlesMisAJour, total: nouveauTotal };
-    } else {
-      const nouvelleCommande = {
-        id: `CMD-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        date: new Date().toISOString(),
-        articles: panier,
-        total,
-        statut: 'en_attente',
-        adresseLivraison: { adresse: 'Non renseignée', codePostal: '', ville: '' },
-      };
-      await ajouterCommande(nouvelleCommande);
-      commandeActive = nouvelleCommande;
-    }
 
-    viderPanier();
+      const miseAJourReussie = await mettreAJourCommande(
+        commandeActive.id,
+        {
+          articles: articlesFusionnes,
+          total: nouveauTotal
+        }
+      );
+
+      if (miseAJourReussie !== true) {
+        Alert.alert(
+          "Commande non enregistrée",
+          "La mise à jour de ta commande a échoué. Ton panier est conservé."
+        );
+        return;
+      }
+
+      commandeActive = {
+        ...commandeActive,
+        articles: articlesFusionnes,
+        total: nouveauTotal
+      };
+    } else {
+      const articlesFusionnes = fusionnerArticles([], articlesPanier);
+
+      const nouvelleCommande = {
+        id: `DUBAI-CMD-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        date: new Date().toISOString(),
+        articles: articlesFusionnes,
+        total: articlesFusionnes.reduce(
+          (sum, item) =>
+            sum + ((item.prix ?? 0) * (item.quantite ?? 1)),
+          0
+        ),
+        statut: "en_attente",
+        adresseLivraison: {
+          adresse: t("notSpecified"),
+          codePostal: "",
+          ville: ""
+        },
+        provenance: t("appName")
+      };
+
+      const commandeEnregistree = await ajouterCommande(nouvelleCommande);
+
+      if (!commandeEnregistree) {
+        Alert.alert(
+          "Commande non enregistrée",
+          "La création de ta commande a échoué. Ton panier est conservé."
+        );
+        return;
+      }
+
+      commandeActive = commandeEnregistree;
+    }
+  } catch (error) {
+    console.error("Erreur lors de l'enregistrement de la commande :", error);
 
     Alert.alert(
-      'Commande enregistrée !',
-      'Souhaitez-vous payer maintenant ou continuer vos achats ?',
+      "Commande non enregistrée",
+      messageErreurEnregistrementCommande(error)
+    );
+    return;
+  }
+
+  // Le panier est vidé uniquement après confirmation de l'enregistrement.
+  viderPanier();
+
+  Alert.alert(
+    t("orderRegistered"),
+    t("orderRegisteredMessage"),
+    [
+      {
+        text: t("continueShopping"),
+        onPress: () => navigation.navigate("Accueil"),
+        style: "cancel"
+      },
+      {
+        text: t("payNow"),
+        onPress: () => {
+          navigation.navigate("Paiement", {
+            commande: commandeActive
+          });
+        }
+      }
+    ],
+    { cancelable: false }
+  );
+};
+
+
+  const handleIncrement = (item) => {
+    if (!item?.id || !item?.contenance) return;
+    incrementQuantity(item.id, item.contenance, item.collection, item.estVenteFlash, item.flashId, item.campaignId);
+  };
+
+  const handleDecrement = (item) => {
+    if (!item?.id || !item?.contenance) return;
+    decrementQuantity(item.id, item.contenance, item.collection, item.estVenteFlash, item.flashId, item.campaignId);
+  };
+
+  const handleSupprimerArticle = (item) => {
+    Alert.alert(
+      t('removeFromCart') || '🗑️ Supprimer du panier',
+      t('removeFromCartMessage') ||
+        `Voulez-vous supprimer "${getNomAffichage(item)}" du panier ?`,
       [
-        { text: 'Continuer mes achats', onPress: () => navigation.navigate('Marques'), style: 'cancel' },
-        { text: 'Payer maintenant', onPress: () => navigation.navigate('Paiement', { commande: commandeActive }) },
-      ],
-      { cancelable: false }
+        { text: t('cancel') || 'Annuler', style: 'cancel' },
+        {
+          text: t('delete') || 'Supprimer',
+          style: 'destructive',
+          onPress: () => {
+            supprimerDuPanier(item.id, item.contenance, item.collection, item.estVenteFlash, item.flashId, item.campaignId);
+          }
+        }
+      ]
     );
   };
 
-  // --- Gestion du + / - avec le stock Firestore ---
-  const handleIncrement = async (item) => {
-    const contenance = item.contenance || "50ml";
-    
-    // 🔥 CORRECTION : Vérifier si la contenance spécifique est en rupture
-    if (estEnRupture(item.id, contenance)) {
-      Alert.alert("Rupture de stock", `La contenance ${contenance} n'est plus disponible.`);
-      return;
-    }
-    
-    incrementQuantity(item.cartItemId);
-    // 🔥 CORRECTION : Passer la contenance à diminuerStock
-    await diminuerStock(item.id, contenance);
-  };
+  const getNomAffichage = (item) =>
+    item.nomComplet ?? (item.contenance ? `${item.nom} - ${item.contenance}` : item.nom);
 
-  const handleDecrement = async (item) => {
-    if (item.quantite > 0) {
-      const contenance = item.contenance || "50ml";
-      decrementQuantity(item.cartItemId);
-      // 🔥 CORRECTION : Passer la contenance à augmenterStock
-      await augmenterStock(item.id, contenance);
-    }
-  };
+  const filteredPanier = panier.filter((p) =>
+    (p.nom || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
+  );
 
-  // 🔥 MODIF 1: Afficher le nom complet avec contenance
-  const getNomAffichage = (item) => {
-    if (item.nomComplet) {
-      return item.nomComplet;
-    }
-    return item.contenance ? `${item.nom} - ${item.contenance}` : item.nom;
-  };
-
-  // 🔥 NOUVELLE FONCTION : Calculer le stock restant pour un item
-  const getStockRestant = (item) => {
-    const contenance = item.contenance || "50ml";
-    const stockData = stock[item.id];
-    
-    if (!stockData) return 0;
-    
-    // Si stockData est un objet (par contenance)
-    if (typeof stockData === 'object' && stockData !== null) {
-      return stockData[contenance] || 0;
-    }
-    
-    // Si stockData est un nombre (ancien format)
-    return stockData;
-  };
-
-  // 🔥 NOUVELLE FONCTION : Calculer le stock total pour un produit
-  const getStockTotal = (produitId) => {
-    const stockData = stock[produitId];
-    
-    if (!stockData) return 0;
-    
-    // Si stockData est un objet (par contenance)
-    if (typeof stockData === 'object' && stockData !== null) {
-      return Object.values(stockData).reduce((sum, qty) => sum + qty, 0);
-    }
-    
-    // Si stockData est un nombre (ancien format)
-    return stockData;
-  };
+  const hasItems = panier && panier.length > 0;
 
   const renderItem = ({ item }) => {
-    const stockRestant = getStockRestant(item);
-    const stockTotalProduit = getStockTotal(item.id);
-    const contenance = item.contenance || "50ml";
-    
+    const contenance =
+  typeof item.contenance === "string" && item.contenance.trim() !== ""
+    ? item.contenance.trim()
+    : "Non renseignée";
+    const sousTotal = ((item.prix ?? 0) * (item.quantite ?? 0)).toFixed(2);
+
     return (
-      <View style={styles.item}>
-        <View style={{ flex: 1 }}>
-          {/* 🔥 MODIF 2: Utiliser le nom complet avec contenance */}
-          <Text style={styles.nom}>{getNomAffichage(item)}</Text>
-          
-          {/* 🔥 MODIF 3: Ajouter un badge pour la contenance */}
-          {item.contenance && (
-            <View style={styles.contenanceBadge}>
-              <Text style={styles.contenanceText}>{item.contenance}</Text>
-            </View>
-          )}
-          
-          <Text style={styles.prix}>{item.prix.toFixed(2)} €</Text>
-          <Text style={styles.quantiteInfo}>Quantité: {item.quantite}</Text>
-          <Text style={styles.sousTotal}>
-            Sous-total: {(item.prix * item.quantite).toFixed(2)} €
-          </Text>
-          
-          {/* 🔥 CORRECTION : Afficher le stock restant pour la contenance */}
-          <View style={styles.stockContainer}>
-            <Text style={[styles.stockInfo, stockRestant === 0 && styles.stockEpuise]}>
-              Stock {contenance}: {stockRestant} unité(s)
+      <View style={styles.itemCard}>
+        <View style={styles.itemTopRow}>
+          <View style={styles.itemMainInfos}>
+            <Text style={styles.nomProduit} numberOfLines={2}>
+              {getNomAffichage(item)}
             </Text>
-            {stockTotalProduit > stockRestant && (
-              <Text style={styles.stockAutresContenances}>
-                (autres contenances: {stockTotalProduit - stockRestant})
-              </Text>
-            )}
+
+            <View style={styles.metaRow}>
+              <View style={styles.contenanceBadge}>
+                <Text style={styles.contenanceText}>{contenance}</Text>
+              </View>
+
+              <View style={styles.collectionBadge}>
+                <Text style={styles.collectionText}>
+                  {item.collection ? item.collection.replace('DE DUBAI', '').trim() : 'DUBAI'}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={styles.typeProduit}>{item.type || t('perfumeDubai')}</Text>
+          </View>
+
+          <View style={styles.priceBox}>
+            <Text style={styles.prixUnitaire}>{(item.prix ?? 0).toFixed(2)} €</Text>
+            <Text style={styles.priceMiniLabel}>{t('unitPrice')}</Text>
           </View>
         </View>
 
-        <View style={styles.quantityContainer}>
-          <TouchableOpacity 
-            style={[styles.qtyButton, item.quantite <= 1 && { opacity: 0.5 }]} 
-            onPress={() => handleDecrement(item)}
-            disabled={item.quantite <= 1}
-          >
-            <Text style={styles.qtyText}>−</Text>
-          </TouchableOpacity>
+        <View style={styles.itemBottomRow}>
+          <View style={styles.quantityControls}>
+            <TouchableOpacity
+              style={[styles.qtyButton, item.quantite <= 1 && styles.qtyButtonDisabled]}
+              onPress={() => handleDecrement(item)}
+              disabled={item.quantite <= 1}
+            >
+              <Text style={styles.qtyText}>−</Text>
+            </TouchableOpacity>
 
-          <Text style={styles.qtyValue}>{item.quantite}</Text>
+            <View style={styles.qtyDisplay}>
+              <Text style={styles.qtyValue}>{item.quantite}</Text>
+            </View>
 
-          <TouchableOpacity 
-            style={[styles.qtyButton, stockRestant === 0 && { opacity: 0.5 }]} 
-            onPress={() => handleIncrement(item)}
-            disabled={stockRestant === 0}
-          >
-            <Text style={styles.qtyText}>+</Text>
-          </TouchableOpacity>
+            <TouchableOpacity style={styles.qtyButton} onPress={() => handleIncrement(item)}>
+              <Text style={styles.qtyText}>+</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.rightActions}>
+            <Text style={styles.sousTotal}>{sousTotal} €</Text>
+
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={() => handleSupprimerArticle(item)}
+            >
+              <Icon name="delete-outline" size={16 * SCALE} color="#ff6b6b" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.stockRow}>
+          <Text style={styles.stockDisponible}>✅ {t('unlimitedStock')}</Text>
         </View>
       </View>
     );
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.titre}>🛒 Mon Panier</Text>
+    <View style={styles.mainContainer}>
+      <ImageBackground
+        source={{ uri: BACKGROUND_URL }}
+        style={styles.backgroundImage}
+        resizeMode="cover"
+      >
+        <LinearGradient
+         colors={[
+  'rgba(0, 0, 0, 0.08)',
+  'rgba(0, 0, 0, 0.12)',
+  'rgba(0, 0, 0, 0.18)'
+]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={styles.gradientOverlay}
+        />
 
-      <FlatList
-        data={panier}
-        renderItem={renderItem}
-        keyExtractor={(item) => 
-          // 🔥 MODIF 4: Clé unique avec id + contenance
-          item.cartItemId 
-            ? item.cartItemId.toString() 
-            : `${item.id}-${item.contenance || 'default'}`
-        }
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Text style={styles.vide}>Votre panier est vide</Text>
-            <TouchableOpacity 
-              style={styles.boutonCatalogue}
-              onPress={() => navigation.navigate('Marques')}
+        <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+          <TopToolbar navigation={navigation} />
+
+          <View style={styles.header}>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.goBack()}
+              activeOpacity={0.8}
             >
-              <Text style={styles.boutonCatalogueText}>Parcourir le catalogue</Text>
+              <Icon name="arrow-back" size={26 * SCALE} color="#FFD700" />
             </TouchableOpacity>
+
+            <Text style={styles.titre}>
+  <Text style={{ color: '#FFD700' }}>🛒 </Text>
+  {t('myCart')}
+</Text>
           </View>
-        }
-        contentContainerStyle={{ paddingBottom: 20 }}
-      />
 
-      <View style={styles.footer}>
-        <Text style={styles.total}>Total : {total.toFixed(2)} €</Text>
+          {!hasItems ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyIcon}>🏺</Text>
+              <Text style={styles.emptyTitle}>{t('emptyCart')}</Text>
+              <Text style={styles.emptyText}>{t('emptyCartMessage')}</Text>
+              <BrandButton
+                title={t('exploreCollections')}
+                variant="gold"
+                onPress={() => navigation.navigate('Marques')}
+                style={styles.explorerButton}
+              />
+            </View>
+          ) : (
+            <View style={styles.contentArea}>
+              <View style={styles.searchContainer}>
+                <View style={styles.searchWrapper}>
+                  <Icon name="search" size={16 * SCALE} color="#FFD700" />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder={t('search')}
+                    placeholderTextColor="rgba(255, 255, 255, 0.7)"
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                  />
+                  {searchQuery.length > 0 && (
+                    <TouchableOpacity onPress={() => setSearchQuery("")}>
+                      <Icon name="close" size={14 * SCALE} color="#FFD700" />
+                    </TouchableOpacity>
+                  )}
+                </View>
 
-        <TouchableOpacity
-          style={[styles.commanderBtn, panier.length === 0 && { opacity: 0.6 }]}
-          onPress={handleCommander}
-          disabled={panier.length === 0}
-        >
-          <Text style={styles.commanderText}>Commander</Text>
-        </TouchableOpacity>
+                <Text style={styles.productCount}>
+                  {filteredPanier.length} {t('items', { count: panier.length })}
+                </Text>
+              </View>
 
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.retourBtn}>
-          <Text style={styles.retourText}>← Retour au catalogue</Text>
-        </TouchableOpacity>
-      </View>
+              <FlatList
+                data={filteredPanier}
+                renderItem={renderItem}
+                keyExtractor={(item) => genererCleUniqueArticle(item)}
+                contentContainerStyle={styles.listContainer}
+                showsVerticalScrollIndicator={false}
+                ListFooterComponent={<View style={{ height: 18 * SCALE }} />}
+              />
+
+              <View style={styles.summaryPanel}>
+                <LinearGradient
+                  colors={['rgba(255,255,255,0.98)', 'rgba(248,249,250,0.98)']}
+                  style={styles.summaryCard}
+                >
+                  <View style={styles.summaryHeaderRow}>
+                    <Text style={styles.summaryTitle}>{t('orderSummary')}</Text>
+                    <Text style={styles.summaryTotal}>{total.toFixed(2)} €</Text>
+                  </View>
+
+                  <View style={styles.summaryLine}>
+                    <Text style={styles.summaryLabel}>{t('items', { count: panier.length })}</Text>
+                    <Text style={styles.summaryValue}>{filteredPanier.length}</Text>
+                  </View>
+
+                  <View style={styles.summaryLine}>
+                    <Text style={styles.summaryLabel}>{t('delivery')}</Text>
+                    <Text style={styles.summaryValueGreen}>{t('freeDelivery')}</Text>
+                  </View>
+
+                  <View style={styles.separator} />
+
+                  <View style={styles.actionButtons}>
+                    {brandConfig.enabled ? (
+                      <>
+                        <BrandButton
+                          title={t('validateOrder')}
+                          variant="gold"
+                          onPress={handleCommander}
+                          style={styles.commanderButton}
+                        />
+
+                        <TouchableOpacity
+                          style={styles.continueButton}
+                          onPress={() => navigation.navigate('Marques')}
+                          activeOpacity={0.9}
+                        >
+                          <LinearGradient
+                            colors={['#080808', '#292929']}
+                            style={styles.continueButtonGradient}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                          >
+                            <Text style={styles.continueButtonText}>
+                              ↻ {t('continueShopping')}
+                            </Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+                      </>
+                    ) : (
+                      <>
+                        <TouchableOpacity style={styles.commanderButton} onPress={handleCommander}>
+                          <LinearGradient
+                            colors={['#28a745', '#20c997']}
+                            style={styles.commanderButtonGradient}
+                          >
+                            <Text style={styles.commanderButtonText}>
+                              {t('validateOrder')} ✨
+                            </Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.continueButton}
+                          onPress={() => navigation.navigate('Marques')}
+                          activeOpacity={0.9}
+                        >
+                          <LinearGradient
+                            colors={['#080808', '#292929']}
+                            style={styles.continueButtonGradient}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                          >
+                            <Text style={styles.continueButtonText}>
+                              ↻ {t('continueShopping')}
+                            </Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+                      </>
+                    )}
+                  </View>
+                </LinearGradient>
+              </View>
+            </View>
+          )}
+        </SafeAreaView>
+      </ImageBackground>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: '#fff', 
-    paddingHorizontal: 15, 
-    paddingTop: 20 
+  mainContainer: {
+    flex: 1,
+    backgroundColor: '#0c2461',
   },
-  titre: { 
-    fontSize: 24, 
-    fontWeight: '700', 
-    textAlign: 'center', 
-    marginBottom: 15 
+  safeArea: {
+    flex: 1,
+    backgroundColor: 'transparent',
   },
-  item: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'flex-start', 
-    paddingVertical: 12, 
-    borderBottomColor: '#eee', 
-    borderBottomWidth: 1 
-  },
-  nom: { 
-    fontSize: 16, 
-    color: '#333', 
-    fontWeight: '600',
-    marginBottom: 4
-  },
-  // 🔥 MODIF 5: Styles pour le badge de contenance
-  contenanceBadge: {
-    backgroundColor: '#e3f2fd',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
-    alignSelf: 'flex-start',
-    marginBottom: 6,
-  },
-  contenanceText: {
-    fontSize: 12,
-    color: '#1976d2',
-    fontWeight: '600',
-  },
-  prix: { 
-    fontSize: 14, 
-    color: '#2196F3', 
-    marginTop: 4,
-    fontWeight: '500'
-  },
-  quantiteInfo: { 
-    fontSize: 12, 
-    color: '#666', 
-    marginTop: 4 
-  },
-  sousTotal: {
-    fontSize: 12,
-    color: '#4CAF50',
-    marginTop: 2,
-    fontWeight: '600'
-  },
-  // 🔥 NOUVEAUX STYLES pour le stock
-  stockContainer: {
-    marginTop: 4,
-  },
-  stockInfo: { 
-    fontSize: 12, 
-    color: '#28a745', 
-    fontWeight: '500'
-  },
-  stockEpuise: {
-    color: '#ff3b30',
-    fontWeight: '600',
-  },
-  stockAutresContenances: {
-    fontSize: 10,
-    color: '#666',
-    fontStyle: 'italic',
-    marginTop: 2,
-  },
-  quantityContainer: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    backgroundColor: '#f8f8f8', 
-    borderRadius: 10, 
-    paddingHorizontal: 6,
-    marginTop: 8
-  },
-  qtyButton: { 
-    width: width * 0.08, 
-    height: width * 0.08, 
-    borderRadius: 6, 
-    borderWidth: 1, 
-    borderColor: '#ccc', 
-    alignItems: 'center', 
-    justifyContent: 'center', 
-    backgroundColor: '#fff' 
-  },
-  qtyText: { 
-    fontSize: 18, 
-    fontWeight: 'bold', 
-    color: '#333' 
-  },
-  qtyValue: { 
-    marginHorizontal: 10, 
-    fontSize: 16, 
-    fontWeight: '600' 
-  },
-  footer: { 
-    marginTop: 20, 
-    borderTopWidth: 1, 
-    borderTopColor: '#ddd', 
-    paddingTop: 15, 
-    alignItems: 'center' 
-  },
-  total: { 
-    fontSize: 20, 
-    fontWeight: 'bold', 
-    textAlign: 'right', 
-    marginBottom: 15, 
+  backgroundImage: {
+    flex: 1,
     width: '100%',
-    color: '#2196F3'
+    height: '100%',
   },
-  commanderBtn: { 
-    backgroundColor: '#2196F3', 
-    paddingVertical: 14, 
-    borderRadius: 10, 
-    alignItems: 'center', 
-    width: '100%' 
+  gradientOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
-  commanderText: { 
-    color: '#fff', 
-    fontSize: 16, 
-    fontWeight: '700' 
+
+  header: {
+  paddingTop: 14 * SCALE,
+  paddingBottom: 14 * SCALE,
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: 'rgba(0, 0, 0, 0.05)',
+  borderBottomWidth: 0,
+  borderBottomColor: 'transparent',
+  borderBottomColor: '#D4AF37',
+},
+  backButton: {
+  position: 'absolute',
+  left: 12 * SCALE,
+  minWidth: 52 * SCALE,
+  minHeight: 52 * SCALE,
+  paddingHorizontal: 16 * SCALE,
+  paddingVertical: 12 * SCALE,
+  borderRadius: 14 * SCALE,
+  justifyContent: 'center',
+  alignItems: 'center',
+  backgroundColor: 'rgba(0, 0, 0, 0.95)',
+  borderWidth: 1.5,
+  borderColor: '#D4AF37',
+},
+  titre: {
+    fontSize: 18 * SCALE,
+    fontWeight: '800',
+    color: '#FFD700',
+    textAlign: 'center',
+    letterSpacing: 0.8,
+    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
   },
-  retourBtn: { 
-    marginTop: 20 
+
+  contentArea: { flex: 1 },
+
+  searchContainer: {
+    paddingHorizontal: 14 * SCALE,
+    paddingTop: 10 * SCALE,
+    paddingBottom: 8 * SCALE,
   },
-  retourText: { 
-    color: '#2196F3', 
-    fontWeight: 'bold', 
-    textAlign: 'center', 
-    fontSize: 16 
+  searchWrapper: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  backgroundColor: 'rgba(0, 0, 0, 0.88)',
+  borderRadius: 12 * SCALE,
+  paddingHorizontal: 12 * SCALE,
+  paddingVertical: 8 * SCALE,
+  borderWidth: 1.5,
+  borderColor: '#D4AF37',
+},
+  searchInput: {
+    flex: 1,
+    color: '#fff',
+    fontSize: 13 * SCALE,
+    marginLeft: 8 * SCALE,
   },
-  emptyContainer: {
+  productCount: {
+    alignSelf: 'flex-end',
+    marginTop: 6 * SCALE,
+    marginRight: 6 * SCALE,
+    fontSize: 11 * SCALE,
+    color: 'rgba(255,255,255,0.85)',
+    fontWeight: '600',
+  },
+
+  listContainer: {
+    paddingHorizontal: 14 * SCALE,
+    paddingBottom: 10 * SCALE,
+  },
+
+  itemCard: {
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderRadius: 18 * SCALE,
+    padding: 14 * SCALE,
+    marginBottom: 12 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 215, 0, 0.12)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6 * SCALE,
+    elevation: 3,
+  },
+
+  itemTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 10 * SCALE,
+  },
+  itemMainInfos: { flex: 1, marginRight: 10 * SCALE },
+  nomProduit: {
+    fontSize: 15 * SCALE,
+    fontWeight: '800',
+    color: '#0c2461',
+    lineHeight: 19 * SCALE,
+    marginBottom: 8 * SCALE,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6 * SCALE,
+    marginBottom: 6 * SCALE,
+    flexWrap: 'wrap',
+  },
+  contenanceBadge: {
+    backgroundColor: '#0c2461',
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 5 * SCALE,
+    borderRadius: 999,
+  },
+  contenanceText: { color: '#fff', fontSize: 10.5 * SCALE, fontWeight: '700' },
+  collectionBadge: {
+    backgroundColor: 'rgba(12, 36, 97, 0.08)',
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 5 * SCALE,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(12, 36, 97, 0.12)',
+  },
+  collectionText: { fontSize: 10 * SCALE, color: '#0c2461', fontWeight: '700' },
+  typeProduit: { fontSize: 11.5 * SCALE, color: '#6c757d', fontStyle: 'italic' },
+
+  priceBox: { alignItems: 'flex-end', minWidth: 72 * SCALE },
+  prixUnitaire: { fontSize: 16 * SCALE, fontWeight: '800', color: '#28a745' },
+  priceMiniLabel: { fontSize: 9.5 * SCALE, color: '#7a7a7a', marginTop: 2 * SCALE },
+
+  itemBottomRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8 * SCALE,
+  },
+  quantityControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 14 * SCALE,
+    padding: 3 * SCALE,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  qtyButton: {
+    width: 32 * SCALE,
+    height: 32 * SCALE,
+    borderRadius: 16 * SCALE,
+    backgroundColor: '#0c2461',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 50
   },
-  vide: { 
-    textAlign: 'center', 
-    color: '#666', 
-    marginBottom: 20,
-    fontSize: 16
+  qtyButtonDisabled: { backgroundColor: '#c9c9c9', opacity: 0.7 },
+  qtyText: { color: '#fff', fontSize: 18 * SCALE, fontWeight: '700' },
+  qtyDisplay: { width: 36 * SCALE, alignItems: 'center' },
+  qtyValue: { fontSize: 15 * SCALE, fontWeight: '800', color: '#0c2461' },
+
+  rightActions: { flexDirection: 'row', alignItems: 'center', gap: 8 * SCALE },
+  sousTotal: { fontSize: 15 * SCALE, fontWeight: '800', color: '#0c2461' },
+  deleteButton: {
+    width: 34 * SCALE,
+    height: 34 * SCALE,
+    borderRadius: 17 * SCALE,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 107, 107, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 107, 107, 0.25)',
   },
-  boutonCatalogue: {
-    backgroundColor: '#4CAF50',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 8
+
+  stockRow: { borderTopWidth: 1, borderTopColor: '#eeeeee', paddingTop: 8 * SCALE },
+  stockDisponible: { fontSize: 11 * SCALE, fontWeight: '600', color: '#28a745' },
+
+  summaryPanel: {
+    paddingHorizontal: 14 * SCALE,
+    paddingBottom: 14 * SCALE,
+    paddingTop: 4 * SCALE,
+    backgroundColor: 'transparent',
   },
-  boutonCatalogueText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 14
-  }
+  summaryCard: {
+    borderRadius: 18 * SCALE,
+    padding: 14 * SCALE,
+    borderWidth: 1,
+    borderColor: 'rgba(255,215,0,0.18)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8 * SCALE,
+    elevation: 4,
+  },
+  summaryHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10 * SCALE,
+  },
+  summaryTitle: { fontSize: 14 * SCALE, fontWeight: '800', color: '#0c2461' },
+  summaryTotal: { fontSize: 18 * SCALE, fontWeight: '900', color: '#28a745' },
+  summaryLine: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 * SCALE },
+  summaryLabel: { fontSize: 12 * SCALE, color: '#666', fontWeight: '600' },
+  summaryValue: { fontSize: 12 * SCALE, color: '#333', fontWeight: '700' },
+  summaryValueGreen: { fontSize: 12 * SCALE, color: '#28a745', fontWeight: '700' },
+  separator: { height: 1, backgroundColor: '#e9ecef', marginVertical: 10 * SCALE },
+
+  actionButtons: { gap: 8 * SCALE },
+  commanderButton: { borderRadius: 14 * SCALE, overflow: 'hidden' },
+  commanderButtonGradient: { paddingVertical: 13 * SCALE, alignItems: 'center' },
+  commanderButtonText: { color: '#fff', fontSize: 14 * SCALE, fontWeight: '800', letterSpacing: 0.5 },
+
+  continueButton: { borderRadius: 14 * SCALE, overflow: 'hidden' },
+  continueButtonGradient: { paddingVertical: 13 * SCALE, alignItems: 'center', justifyContent: 'center' },
+  continueButtonText: { color: '#FFD700', fontSize: 14 * SCALE, fontWeight: '800', letterSpacing: 0.5 },
+
+  emptyContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28 * SCALE,
+  },
+  emptyIcon: { fontSize: 56 * SCALE, marginBottom: 16 * SCALE },
+  emptyTitle: { fontSize: 22 * SCALE, fontWeight: '800', color: '#FFD700', marginBottom: 8 * SCALE, textAlign: 'center' },
+  emptyText: { fontSize: 15 * SCALE, color: 'rgba(255,255,255,0.92)', textAlign: 'center', marginBottom: 24 * SCALE, lineHeight: 20 * SCALE },
+  explorerButton: { width: '100%', borderRadius: 18 * SCALE, overflow: 'hidden' },
 });
