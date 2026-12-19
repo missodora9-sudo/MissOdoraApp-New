@@ -494,8 +494,19 @@ export default function PaiementScreen() {
   const [commandeAffichee, setCommandeAffichee] = useState(commande);
   const [messagePrixFlash, setMessagePrixFlash] = useState("");
   const [paiementInterrompu, setPaiementInterrompu] = useState("");
-  const { mettreAJourCommande } = useCommandes();
-  const { user, isGuest, loading: authLoading } = useAuth();
+  const { mettreAJourCommande, commandes, getCommandeByGuestOrderId } = useCommandes();
+
+useEffect(() => {
+  if (!commandeAffichee?.id) return;
+  const migree = commandes.find(
+    (c) => c.guestOrderId === commandeAffichee.id && c.id !== commandeAffichee.id
+  );
+  if (migree) {
+    console.log("[PAIEMENT] Commande migrée détectée :", commandeAffichee.id, "→", migree.id);
+    setCommandeAffichee(migree);
+  }
+}, [commandes, commandeAffichee?.id]);
+  const { user, isGuest, loading: authLoading, setRedirectToPayment } = useAuth();
   const { confirmPayment } = useStripe();
 
   // ⭐ REFS pour la navigation fluide entre champs
@@ -510,6 +521,15 @@ export default function PaiementScreen() {
   const secretReutilisableRef = useRef("");
   const confirmationEnCoursRef = useRef(false);
   const verrouRef = useRef("");
+  const commandeIdValidePaiementRef = useRef("");
+  const commandeRouteId = commande?.id ? String(commande.id) : "";
+  const commandeRouteIdPrecedentRef = useRef(commandeRouteId);
+
+  useEffect(() => {
+    if (commandeRouteIdPrecedentRef.current === commandeRouteId) return;
+    commandeIdValidePaiementRef.current = "";
+    commandeRouteIdPrecedentRef.current = commandeRouteId;
+  }, [commandeRouteId]);
 
   // États INITIAUX vides
   const initialFormState = { adresse: "", ville: "", codePostal: "" };
@@ -557,15 +577,32 @@ export default function PaiementScreen() {
     },
   });
 
+  const resoudreCommandePayable = async () => {
+    const idAffiche = commandeAffichee?.id;
+    if (!idAffiche) return null;
+    if (!String(idAffiche).startsWith("DUBAI-CMD-")) {
+      return commandeAffichee;
+    }
+    const migree = await getCommandeByGuestOrderId(idAffiche);
+    if (!migree?.id || migree.userId !== user?.uid) return null;
+    if (String(migree.id).startsWith("DUBAI-CMD-")) return null;
+    setCommandeAffichee(migree);
+    return migree;
+  };
+
   const enregistrerFacturation = async () => {
-    if (!commandeAffichee?.id) {
-      Alert.alert("Erreur", "Commande introuvable. Paiement interrompu.");
-      return false;
+    const commandePayable = await resoudreCommandePayable();
+    if (!commandePayable?.id || String(commandePayable.id).startsWith("DUBAI-CMD-")) {
+      Alert.alert(
+        "Erreur",
+        "Votre commande est encore en cours de récupération. Aucun paiement n'a été lancé.",
+      );
+      return null;
     }
 
     try {
       const commandeEnregistree = await mettreAJourCommande(
-        commandeAffichee.id,
+        commandePayable.id,
         {
           adresseLivraison: { ...formData },
           clientSnapshot: {
@@ -586,14 +623,14 @@ export default function PaiementScreen() {
         return false;
       }
 
-      return true;
+      return commandePayable.id;
     } catch (err) {
       console.error("Erreur enregistrement facturation:", err);
       Alert.alert(
         "Erreur",
         "Impossible d'enregistrer vos coordonnées. Aucun paiement n'a été lancé.",
       );
-      return false;
+      return null;
     }
   };
 
@@ -663,12 +700,13 @@ export default function PaiementScreen() {
     )
       return;
 
+    commandeIdValidePaiementRef.current = "";
     setLoading(true);
 
     try {
-      const facturationOk = await enregistrerFacturation();
+      const commandeIdPaiement = await enregistrerFacturation();
 
-      if (!facturationOk) {
+      if (!commandeIdPaiement) {
         definirVerrou("reprise");
         return;
       }
@@ -680,7 +718,11 @@ export default function PaiementScreen() {
         parametresConfirmation(),
       );
 
-      appliquerDecisionStripe(decisionStatutStripe({ error, paymentIntent }));
+      const decisionPaiement = decisionStatutStripe({ error, paymentIntent });
+      if (!error && decisionPaiement.type === "succes") {
+        commandeIdValidePaiementRef.current = String(commandeIdPaiement);
+      }
+      appliquerDecisionStripe(decisionPaiement);
     } catch (err) {
       console.error("Erreur confirmation paiement existant:", err);
       secretReutilisableRef.current = "";
@@ -824,7 +866,10 @@ export default function PaiementScreen() {
       if (!user?.email) {
         throw new Error("Adresse e-mail du client indisponible.");
       }
-      if (!commande?.id) {
+      const commandeIdFacture = String(
+        commandeIdValidePaiementRef.current || "",
+      ).trim();
+      if (!commandeIdFacture) {
         throw new Error("Identifiant de commande indisponible.");
       }
 
@@ -840,11 +885,11 @@ export default function PaiementScreen() {
         throw new Error("Authentification indisponible.");
       }
 
-      const url = `${API_BASE_URL}/factures/${encodeURIComponent(commande.id)}/telecharger`;
-      const nomCommande = String(commande.id).replace(/[^a-zA-Z0-9_-]/g, "_");
+      const url = `${API_BASE_URL}/factures/${encodeURIComponent(commandeIdFacture)}/telecharger`;
+      const nomCommande = commandeIdFacture.replace(/[^a-zA-Z0-9_-]/g, "_");
       const statutsAReessayer = [409, 404, 503];
-      const maxTentatives = 5;
-      const delaiMs = 2000;
+      const maxTentatives = 10;
+      const delaiMs = 3000;
       let factureUri = null;
 
       for (let tentative = 1; tentative <= maxTentatives; tentative += 1) {
@@ -885,35 +930,56 @@ export default function PaiementScreen() {
 
       if (!factureUri) {
         throw new Error(
-          "La facture officielle n'est pas encore disponible. Réessayez depuis Mes commandes.",
+          "Votre paiement a bien été validé. La facture est en cours de génération et sera disponible dans quelques instants. Vous pouvez la retrouver dans « Mes commandes ».",
         );
       }
 
       await MailComposer.composeAsync({
         recipients: [user.email],
-        subject: `Votre facture MissOdora - Commande ${commande.id}`,
+        subject: `Votre facture MissOdora - Commande ${commandeIdFacture}`,
         body: `Bonjour ${user.prenom || ""},\nVotre commande a été confirmée avec succès.\nMerci pour votre achat chez MissOdora.`,
         attachments: [factureUri],
       });
     } catch (err) {
       console.error("[FACTURE OFFICIELLE - EMAIL]", err);
+      const factureEnCours =
+        err.message ===
+        "Votre paiement a bien été validé. La facture est en cours de génération et sera disponible dans quelques instants. Vous pouvez la retrouver dans « Mes commandes ».";
       Alert.alert(
         "Facture indisponible",
         err.message ||
           "Impossible de préparer votre facture. Vous pourrez la récupérer depuis Mes commandes.",
+        factureEnCours
+          ? [
+              {
+                text: "Voir mes commandes",
+                onPress: () => navigation.navigate("MesCommandes"),
+              },
+            ]
+          : undefined,
       );
     }
   };
   const handleInscription = () => {
+    setRedirectToPayment(commande);
     navigation.navigate("Register", {
       commande,
-      returnTo: "Paiement",
+      redirectTo: "Paiement",
     });
   };
 
   const actualiserPrixFlashOfficiel = async (idToken, options = {}) => {
     const exigerChangementDeBase = options.exigerChangementDeBase === true;
     factureConfirmeeRef.current = null;
+    const commandePayable = await resoudreCommandePayable();
+    if (!commandePayable?.id || String(commandePayable.id).startsWith("DUBAI-CMD-")) {
+      Alert.alert(
+        "Prix flash",
+        "Votre commande est encore en cours de récupération. Aucun paiement n’a été lancé.",
+      );
+      setLoading(false);
+      return;
+    }
     const articlesAvant = Array.isArray(commandeAffichee.articles)
       ? commandeAffichee.articles
       : [];
@@ -927,7 +993,7 @@ export default function PaiementScreen() {
             Authorization: `Bearer ${idToken}`,
           },
           body: JSON.stringify({
-            commandeId: commandeAffichee.id,
+            commandeId: commandePayable.id,
           }),
         },
       );
@@ -1004,13 +1070,14 @@ export default function PaiementScreen() {
       return;
 
     if (verrouRef.current === "incertain") {
-      const commandeId = commandeAffichee?.id;
-
-      if (!commandeId) {
+      const commandePayable = await resoudreCommandePayable();
+      const commandeId = commandePayable?.id;
+      if (!commandeId || String(commandeId).startsWith("DUBAI-CMD-")) {
         Alert.alert("Paiement à vérifier", MESSAGE_PAIEMENT_INCERTAIN);
         return;
       }
 
+      commandeIdValidePaiementRef.current = "";
       paymentProcessingRef.current = true;
       setLoading(true);
 
@@ -1050,7 +1117,8 @@ export default function PaiementScreen() {
           return;
         }
 
-        if (data?.alreadyPaid || data?.status === "alreadyPaid") {
+        if (response.ok && data?.alreadyPaid === true) {
+          commandeIdValidePaiementRef.current = String(commandeId);
           appliquerDecisionStripe({ type: "succes" });
           return;
         }
@@ -1153,6 +1221,7 @@ export default function PaiementScreen() {
       return;
     }
 
+    commandeIdValidePaiementRef.current = "";
     paymentProcessingRef.current = true;
     setLoading(true);
 
@@ -1165,8 +1234,8 @@ export default function PaiementScreen() {
         return;
       }
 
-      const facturationOk = await enregistrerFacturation();
-      if (!facturationOk) return;
+      const commandeIdPaiement = await enregistrerFacturation();
+      if (!commandeIdPaiement) return;
 
       const utilisateur = auth.currentUser;
       if (!utilisateur) {
@@ -1209,7 +1278,7 @@ export default function PaiementScreen() {
           Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
-          commandeId: commandeAffichee.id,
+          commandeId: commandeIdPaiement,
           expectedAmount: amountInCents,
           ...(codePromoApplique ? { codePromo: codePromoApplique } : {}),
         }),
@@ -1219,10 +1288,12 @@ export default function PaiementScreen() {
       const corpsPaiement = lireCorpsJson(responseText);
       const codeErreur = corpsPaiement?.error;
 
-      if (
-        corpsPaiement?.alreadyPaid === true ||
-        codeErreur === "COMMANDE_DEJA_PAYEE"
-      ) {
+      const dejaPayeeConfirmee =
+        (response.status === 200 && corpsPaiement?.alreadyPaid === true) ||
+        (response.status === 409 && codeErreur === "COMMANDE_DEJA_PAYEE");
+
+      if (dejaPayeeConfirmee) {
+        commandeIdValidePaiementRef.current = String(commandeIdPaiement);
         appliquerDecisionStripe({
           type: "succes",
           conserverVerrou: true,
@@ -1336,7 +1407,11 @@ export default function PaiementScreen() {
         parametresConfirmation(),
       );
 
-      appliquerDecisionStripe(decisionStatutStripe({ error, paymentIntent }));
+      const decisionPaiement = decisionStatutStripe({ error, paymentIntent });
+      if (!error && decisionPaiement.type === "succes") {
+        commandeIdValidePaiementRef.current = String(commandeIdPaiement);
+      }
+      appliquerDecisionStripe(decisionPaiement);
     } catch (err) {
       console.error("Erreur paiement:", err);
 
