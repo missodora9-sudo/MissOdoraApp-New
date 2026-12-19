@@ -36,11 +36,7 @@ WebBrowser.maybeCompleteAuthSession();
 export default function LoginScreen({ navigation }) {
   const { t } = useAppTranslation();
 
-    const {
-    login,
-    enterAppAsGuest,
-    loginWithGoogleIdToken,
-  } = useAuth();
+  const { login, enterAppAsGuest, loginWithGoogleIdToken } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -98,7 +94,7 @@ export default function LoginScreen({ navigation }) {
   }, [response, isExpoGo]);
 
   // ✅ Fonction 1 : callback Google (Expo Go)
-  
+
   // Fonction 1 : callback Google (Expo Go)
   const handleGoogleCallback = async (idToken) => {
     try {
@@ -112,7 +108,6 @@ export default function LoginScreen({ navigation }) {
     }
   };
 
-
   // ✅ Fonction 2 : login Google (bouton)
   // Fonction 2 : connexion Google
   const handleGoogleLogin = async () => {
@@ -125,9 +120,8 @@ export default function LoginScreen({ navigation }) {
         return;
       }
 
-      const { GoogleSignin } = await import(
-        "@react-native-google-signin/google-signin"
-      );
+      const { GoogleSignin } =
+        await import("@react-native-google-signin/google-signin");
 
       GoogleSignin.configure({
         webClientId: GOOGLE_WEB,
@@ -178,14 +172,13 @@ export default function LoginScreen({ navigation }) {
     ]).start();
 
     Image.prefetch(
-      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond5.png"
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond5.png",
     ).catch(() => {});
     Image.prefetch(
-      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/MissOdoraLogo.png"
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/MissOdoraLogo.png",
     ).catch(() => {});
   }, []);
 
-  
   // Fonction 3 : login email/password
   const handleLogin = async () => {
     if (!email || !password) {
@@ -214,13 +207,12 @@ export default function LoginScreen({ navigation }) {
       // - l'accès à l'accueil ;
       // - la reprise du paiement ;
       // - la vidéo de bienvenue.
-
     } catch (err) {
       console.log("🔴 [LoginScreen] Erreur login:", err);
 
       if (err.code === "auth/user-disabled") {
         setError(
-          "Votre compte MissOdora a été bloqué par notre administrateur. Veuillez contacter notre service client pour obtenir de l'aide."
+          "Votre compte MissOdora a été bloqué par notre administrateur. Veuillez contacter notre service client pour obtenir de l'aide.",
         );
       } else {
         setError(err.message || t("loginError"));
@@ -230,7 +222,6 @@ export default function LoginScreen({ navigation }) {
       setIsLoggingIn(false);
     }
   };
-
 
   const handleGuestMode = async () => {
     try {
@@ -294,9 +285,7 @@ export default function LoginScreen({ navigation }) {
                 <View style={styles.card}>
                   <Text style={styles.title}>{t("appName")}</Text>
 
-                  <Text style={styles.subtitle}>
-                    {t("loginSubtitle")}
-                  </Text>
+                  <Text style={styles.subtitle}>{t("loginSubtitle")}</Text>
 
                   {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -338,9 +327,7 @@ export default function LoginScreen({ navigation }) {
                     {isLoggingIn ? (
                       <ActivityIndicator color="#FFF" />
                     ) : (
-                      <Text style={styles.loginText}>
-                        {t("login")}
-                      </Text>
+                      <Text style={styles.loginText}>{t("login")}</Text>
                     )}
                   </TouchableOpacity>
 
@@ -349,7 +336,8 @@ export default function LoginScreen({ navigation }) {
                   <TouchableOpacity
                     style={[
                       styles.googleButton,
-                      (isGoogleLoading || !request) && styles.googleButtonDisabled,
+                      (isGoogleLoading || !request) &&
+                        styles.googleButtonDisabled,
                     ]}
                     onPress={handleGoogleLogin}
                     disabled={isGoogleLoading || !request}
@@ -358,7 +346,11 @@ export default function LoginScreen({ navigation }) {
                       <ActivityIndicator color="#DB4437" />
                     ) : (
                       <>
-                        <Ionicons name="logo-google" size={22} color="#DB4437" />
+                        <Ionicons
+                          name="logo-google"
+                          size={22}
+                          color="#DB4437"
+                        />
                         <Text style={styles.googleText}>
                           {t("continueWithGoogle")}
                         </Text>
@@ -384,7 +376,9 @@ export default function LoginScreen({ navigation }) {
                       title={t("resetPasswordTitle")}
                       variant="blue"
                       onPress={() => navigation.navigate("ResetPassword")}
-                      left={<Icon name="lock-reset" size={18} color="#FFD700" />}
+                      left={
+                        <Icon name="lock-reset" size={18} color="#FFD700" />
+                      }
                       textStyle={{ color: "#FFD700" }}
                     />
                   </View>
@@ -393,9 +387,7 @@ export default function LoginScreen({ navigation }) {
                     style={styles.guestButton}
                     onPress={handleGuestMode}
                   >
-                    <Text style={styles.guestText}>
-                      {t("guestMode")}
-                    </Text>
+                    <Text style={styles.guestText}>{t("guestMode")}</Text>
                   </TouchableOpacity>
                 </View>
               </ScrollView>

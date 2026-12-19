@@ -41,3 +41,30 @@ node
 *firebase-adminsdk*.json
 serviceAccount*.json
 utilisateurs.json
+
+# Backups et propositions
+*.proposition-*.js
+*.backup-*.js
+
+# Documents personnels
+Checklist_*.html
+MISSODORA*.pdf
+MEDIATION*/
+
+# Captures d'écran
+captures/
+captures_jpg/
+
+# Build Android
+dossier aab/
+
+# Vidéos lourdes
+assets/*.mp4
+
+# Images non utilisées
+assets/fond8.png
+assets/images/gold-elixir.avif
+assets/images/images.jfif
+
+# Fichier de config alternatif
+data/prixParContenance.cjs

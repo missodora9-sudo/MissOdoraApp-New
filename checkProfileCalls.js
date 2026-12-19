@@ -13,12 +13,12 @@ function scanFile(filePath) {
   const lines = content.split("\n");
 
   lines.forEach((line, index) => {
-    targetFunctions.forEach(func => {
+    targetFunctions.forEach((func) => {
       if (line.includes(func)) {
         suspiciousCalls.push({
           file: filePath,
           line: index + 1,
-          code: line.trim()
+          code: line.trim(),
         });
       }
     });
@@ -26,12 +26,12 @@ function scanFile(filePath) {
 }
 
 function walkDir(dir) {
-  fs.readdirSync(dir).forEach(file => {
+  fs.readdirSync(dir).forEach((file) => {
     const fullPath = path.join(dir, file);
     if (fs.statSync(fullPath).isDirectory()) {
       walkDir(fullPath);
     } else if (fullPath.endsWith(".js") || fullPath.endsWith(".jsx")) {
-        scanFile(fullPath);
+      scanFile(fullPath);
     }
   });
 }
@@ -40,10 +40,12 @@ walkDir(projectDir);
 
 if (suspiciousCalls.length > 0) {
   console.log("⚠️  Appels à updateUserProfile / updateUserAddress trouvés :\n");
-  suspiciousCalls.forEach(call => {
+  suspiciousCalls.forEach((call) => {
     console.log(`📂 ${call.file}:${call.line}`);
     console.log(`   ${call.code}\n`);
   });
 } else {
-  console.log("✅ Aucun appel à updateUserProfile ou updateUserAddress trouvé !");
+  console.log(
+    "✅ Aucun appel à updateUserProfile ou updateUserAddress trouvé !",
+  );
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   View,
   Text,
@@ -8,45 +8,48 @@ import {
   Alert,
   Dimensions,
   ImageBackground,
-  TextInput
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import { usePanier } from '../context/PanierContext';
-import { useCommandes } from '../context/CommandesContext';
-import { useNavigation } from '@react-navigation/native';
-import { useAuth } from '../context/AuthContext';
-import { useAppTranslation } from '../hooks/useAppTranslation';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import BrandButton from '../src/ui/BrandButton';
-import TopToolbar from '../src/ui/TopToolbar';
-import { brandConfig } from '../src/ui/theme';
+  TextInput,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import { usePanier } from "../context/PanierContext";
+import { useCommandes } from "../context/CommandesContext";
+import { useNavigation } from "@react-navigation/native";
+import { useAuth } from "../context/AuthContext";
+import { useAppTranslation } from "../hooks/useAppTranslation";
+import Icon from "react-native-vector-icons/MaterialIcons";
+import BrandButton from "../src/ui/BrandButton";
+import TopToolbar from "../src/ui/TopToolbar";
+import { brandConfig } from "../src/ui/theme";
 
-const { width, height } = Dimensions.get('window');
+const { width, height } = Dimensions.get("window");
 const SCALE = Math.min(width / 430, height / 900, 0.75);
 
 function genererCleUniqueArticle(article) {
-  const productId = article.productId || article.id || '';
-  const contenance = article.contenance || 'std';
-  const collection = article.collection || '';
-  const estVenteFlash = article.estVenteFlash ? 'flash' : 'normal';
+  const productId = article.productId || article.id || "";
+  const contenance = article.contenance || "std";
+  const collection = article.collection || "";
+  const estVenteFlash = article.estVenteFlash ? "flash" : "normal";
   const flashId = article.estVenteFlash
-    ? (article.flashId || 'flash-sans-id')
-    : '';
+    ? article.flashId || "flash-sans-id"
+    : "";
   const reductionAppliquee = article.reductionAppliquee || 0;
   const base = `${productId}_${contenance}_${collection}_${estVenteFlash}_${flashId}_${reductionAppliquee}`;
   if (article.estVenteFlash !== true) return base;
-  const campaignId = typeof article.campaignId === "string" && article.campaignId.trim() !== ""
-    ? article.campaignId.trim()
-    : "flash-sans-campagne";
+  const campaignId =
+    typeof article.campaignId === "string" && article.campaignId.trim() !== ""
+      ? article.campaignId.trim()
+      : "flash-sans-campagne";
   return `${base}_${campaignId}`;
 }
 
 function messageErreurEnregistrementCommande(error) {
   const code = error?.code;
-  const message = typeof error?.message === "string" ? error.message.trim() : "";
+  const message =
+    typeof error?.message === "string" ? error.message.trim() : "";
   if (
-    (code === "CAMPAGNE_FLASH_REQUISE" || code === "CAMPAGNES_FLASH_MULTIPLES") &&
+    (code === "CAMPAGNE_FLASH_REQUISE" ||
+      code === "CAMPAGNES_FLASH_MULTIPLES") &&
     message &&
     !message.startsWith("{") &&
     !message.startsWith("[")
@@ -67,9 +70,10 @@ export default function PanierScreen() {
     viderPanier,
     incrementQuantity,
     decrementQuantity,
-    supprimerDuPanier
+    supprimerDuPanier,
   } = usePanier();
-  const { ajouterCommande, mettreAJourCommande, getCommandesEnAttente } = useCommandes();
+  const { ajouterCommande, mettreAJourCommande, getCommandesEnAttente } =
+    useCommandes();
   const navigation = useNavigation();
 
   const { user, isGuest } = useAuth();
@@ -93,13 +97,13 @@ export default function PanierScreen() {
           quantite:
             (articlesFusionnes[indexExistant].quantite || 1) +
             (nouvelArticle.quantite || 1),
-          cartItemId: articlesFusionnes[indexExistant].cartItemId
+          cartItemId: articlesFusionnes[indexExistant].cartItemId,
         };
       } else {
         articlesFusionnes.push({
           ...nouvelArticle,
           cartItemId: cleNouvelArticle,
-          quantite: nouvelArticle.quantite || 1
+          quantite: nouvelArticle.quantite || 1,
         });
       }
     }
@@ -107,211 +111,221 @@ export default function PanierScreen() {
     return articlesFusionnes;
   };
 
-  
-const handleCommander = async () => {
-  if (!panier || panier.length === 0) {
-    Alert.alert(
-      t('emptyCart'),
-      t('emptyCartMessage'),
-      [
+  const handleCommander = async () => {
+    if (!panier || panier.length === 0) {
+      Alert.alert(t("emptyCart"), t("emptyCartMessage"), [
         {
-          text: t('exploreCollections'),
-          onPress: () => navigation.navigate('Marques')
+          text: t("exploreCollections"),
+          onPress: () => navigation.navigate("Marques"),
+        },
+      ]);
+      return;
+    }
+
+    let commandeActive = null;
+
+    try {
+      const articlesPanier = panier.map((item) => ({
+        ...item,
+        productId: item.productId || String(item.id).replace(/-\d+ml$/i, ""),
+        prix: item.prix ?? 0,
+        quantite: item.quantite ?? 1,
+        cartItemId: item.cartItemId || genererCleUniqueArticle(item),
+      }));
+
+      // Vérifier uniquement les nouveaux articles du panier.
+      const articleSansContenance = articlesPanier.find(
+        (item) =>
+          typeof item.contenance !== "string" || item.contenance.trim() === "",
+      );
+
+      if (articleSansContenance) {
+        const nomArticle =
+          articleSansContenance.nom ||
+          articleSansContenance.name ||
+          articleSansContenance.productId ||
+          articleSansContenance.id ||
+          "Un article";
+
+        Alert.alert(
+          "Contenance manquante",
+          `La contenance de "${nomArticle}" est manquante. Retire cet article du panier ou corrige sa fiche avant de continuer.`,
+        );
+        return;
+      }
+
+      const commandesEnAttente = getCommandesEnAttente() || [];
+
+      commandeActive = commandesEnAttente.find((c) => {
+        // Invité : reprendre uniquement ses commandes temporaires.
+        if (isGuest || !user?.uid) {
+          return c.temp === true && !c.userId;
         }
-      ]
-    );
-    return;
-  }
 
-  let commandeActive = null;
+        // Client connecté : reprendre uniquement ses propres commandes.
+        return c.userId === user.uid && c.temp !== true;
+      });
 
-  try {
-    const articlesPanier = panier.map((item) => ({
-      ...item,
-      productId: item.productId || String(item.id).replace(/-\d+ml$/i, ""),
-      prix: item.prix ?? 0,
-      quantite: item.quantite ?? 1,
-      cartItemId: item.cartItemId || genererCleUniqueArticle(item)
-    }));
+      if (commandeActive) {
+        const articlesFusionnes = fusionnerArticles(
+          commandeActive.articles || [],
+          articlesPanier,
+        );
 
-    // Vérifier uniquement les nouveaux articles du panier.
-    const articleSansContenance = articlesPanier.find(
-      (item) =>
-        typeof item.contenance !== "string" ||
-        item.contenance.trim() === ""
-    );
+        const nouveauTotal = articlesFusionnes.reduce(
+          (sum, item) => sum + (item.prix ?? 0) * (item.quantite ?? 1),
+          0,
+        );
 
-    if (articleSansContenance) {
-      const nomArticle =
-        articleSansContenance.nom ||
-        articleSansContenance.name ||
-        articleSansContenance.productId ||
-        articleSansContenance.id ||
-        "Un article";
+        const miseAJourReussie = await mettreAJourCommande(commandeActive.id, {
+          articles: articlesFusionnes,
+          total: nouveauTotal,
+        });
+
+        if (miseAJourReussie !== true) {
+          Alert.alert(
+            "Commande non enregistrée",
+            "La mise à jour de ta commande a échoué. Ton panier est conservé.",
+          );
+          return;
+        }
+
+        commandeActive = {
+          ...commandeActive,
+          articles: articlesFusionnes,
+          total: nouveauTotal,
+        };
+      } else {
+        const articlesFusionnes = fusionnerArticles([], articlesPanier);
+
+        const nouvelleCommande = {
+          id: `DUBAI-CMD-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          date: new Date().toISOString(),
+          articles: articlesFusionnes,
+          total: articlesFusionnes.reduce(
+            (sum, item) => sum + (item.prix ?? 0) * (item.quantite ?? 1),
+            0,
+          ),
+          statut: "en_attente",
+          adresseLivraison: {
+            adresse: t("notSpecified"),
+            codePostal: "",
+            ville: "",
+          },
+          provenance: t("appName"),
+        };
+
+        const commandeEnregistree = await ajouterCommande(nouvelleCommande);
+
+        if (!commandeEnregistree) {
+          Alert.alert(
+            "Commande non enregistrée",
+            "La création de ta commande a échoué. Ton panier est conservé.",
+          );
+          return;
+        }
+
+        commandeActive = commandeEnregistree;
+      }
+    } catch (error) {
+      console.error("Erreur lors de l'enregistrement de la commande :", error);
 
       Alert.alert(
-        "Contenance manquante",
-        `La contenance de "${nomArticle}" est manquante. Retire cet article du panier ou corrige sa fiche avant de continuer.`
+        "Commande non enregistrée",
+        messageErreurEnregistrementCommande(error),
       );
       return;
     }
 
-    const commandesEnAttente = getCommandesEnAttente() || [];
-
-    commandeActive = commandesEnAttente.find((c) => {
-      // Invité : reprendre uniquement ses commandes temporaires.
-      if (isGuest || !user?.uid) {
-        return c.temp === true && !c.userId;
-      }
-
-      // Client connecté : reprendre uniquement ses propres commandes.
-      return c.userId === user.uid && c.temp !== true;
-    });
-
-    if (commandeActive) {
-      const articlesFusionnes = fusionnerArticles(
-        commandeActive.articles || [],
-        articlesPanier
-      );
-
-      const nouveauTotal = articlesFusionnes.reduce(
-        (sum, item) =>
-          sum + ((item.prix ?? 0) * (item.quantite ?? 1)),
-        0
-      );
-
-      const miseAJourReussie = await mettreAJourCommande(
-        commandeActive.id,
-        {
-          articles: articlesFusionnes,
-          total: nouveauTotal
-        }
-      );
-
-      if (miseAJourReussie !== true) {
-        Alert.alert(
-          "Commande non enregistrée",
-          "La mise à jour de ta commande a échoué. Ton panier est conservé."
-        );
-        return;
-      }
-
-      commandeActive = {
-        ...commandeActive,
-        articles: articlesFusionnes,
-        total: nouveauTotal
-      };
-    } else {
-      const articlesFusionnes = fusionnerArticles([], articlesPanier);
-
-      const nouvelleCommande = {
-        id: `DUBAI-CMD-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        date: new Date().toISOString(),
-        articles: articlesFusionnes,
-        total: articlesFusionnes.reduce(
-          (sum, item) =>
-            sum + ((item.prix ?? 0) * (item.quantite ?? 1)),
-          0
-        ),
-        statut: "en_attente",
-        adresseLivraison: {
-          adresse: t("notSpecified"),
-          codePostal: "",
-          ville: ""
-        },
-        provenance: t("appName")
-      };
-
-      const commandeEnregistree = await ajouterCommande(nouvelleCommande);
-
-      if (!commandeEnregistree) {
-        Alert.alert(
-          "Commande non enregistrée",
-          "La création de ta commande a échoué. Ton panier est conservé."
-        );
-        return;
-      }
-
-      commandeActive = commandeEnregistree;
-    }
-  } catch (error) {
-    console.error("Erreur lors de l'enregistrement de la commande :", error);
+    // Le panier est vidé uniquement après confirmation de l'enregistrement.
+    viderPanier();
 
     Alert.alert(
-      "Commande non enregistrée",
-      messageErreurEnregistrementCommande(error)
+      t("orderRegistered"),
+      t("orderRegisteredMessage"),
+      [
+        {
+          text: t("continueShopping"),
+          onPress: () => navigation.navigate("Accueil"),
+          style: "cancel",
+        },
+        {
+          text: t("payNow"),
+          onPress: () => {
+            navigation.navigate("Paiement", {
+              commande: commandeActive,
+            });
+          },
+        },
+      ],
+      { cancelable: false },
     );
-    return;
-  }
-
-  // Le panier est vidé uniquement après confirmation de l'enregistrement.
-  viderPanier();
-
-  Alert.alert(
-    t("orderRegistered"),
-    t("orderRegisteredMessage"),
-    [
-      {
-        text: t("continueShopping"),
-        onPress: () => navigation.navigate("Accueil"),
-        style: "cancel"
-      },
-      {
-        text: t("payNow"),
-        onPress: () => {
-          navigation.navigate("Paiement", {
-            commande: commandeActive
-          });
-        }
-      }
-    ],
-    { cancelable: false }
-  );
-};
-
+  };
 
   const handleIncrement = (item) => {
     if (!item?.id || !item?.contenance) return;
-    incrementQuantity(item.id, item.contenance, item.collection, item.estVenteFlash, item.flashId, item.campaignId);
+    incrementQuantity(
+      item.id,
+      item.contenance,
+      item.collection,
+      item.estVenteFlash,
+      item.flashId,
+      item.campaignId,
+    );
   };
 
   const handleDecrement = (item) => {
     if (!item?.id || !item?.contenance) return;
-    decrementQuantity(item.id, item.contenance, item.collection, item.estVenteFlash, item.flashId, item.campaignId);
+    decrementQuantity(
+      item.id,
+      item.contenance,
+      item.collection,
+      item.estVenteFlash,
+      item.flashId,
+      item.campaignId,
+    );
   };
 
   const handleSupprimerArticle = (item) => {
     Alert.alert(
-      t('removeFromCart') || '🗑️ Supprimer du panier',
-      t('removeFromCartMessage') ||
+      t("removeFromCart") || "🗑️ Supprimer du panier",
+      t("removeFromCartMessage") ||
         `Voulez-vous supprimer "${getNomAffichage(item)}" du panier ?`,
       [
-        { text: t('cancel') || 'Annuler', style: 'cancel' },
+        { text: t("cancel") || "Annuler", style: "cancel" },
         {
-          text: t('delete') || 'Supprimer',
-          style: 'destructive',
+          text: t("delete") || "Supprimer",
+          style: "destructive",
           onPress: () => {
-            supprimerDuPanier(item.id, item.contenance, item.collection, item.estVenteFlash, item.flashId, item.campaignId);
-          }
-        }
-      ]
+            supprimerDuPanier(
+              item.id,
+              item.contenance,
+              item.collection,
+              item.estVenteFlash,
+              item.flashId,
+              item.campaignId,
+            );
+          },
+        },
+      ],
     );
   };
 
   const getNomAffichage = (item) =>
-    item.nomComplet ?? (item.contenance ? `${item.nom} - ${item.contenance}` : item.nom);
+    item.nomComplet ??
+    (item.contenance ? `${item.nom} - ${item.contenance}` : item.nom);
 
   const filteredPanier = panier.filter((p) =>
-    (p.nom || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
+    (p.nom || "").toLowerCase().includes(searchQuery.trim().toLowerCase()),
   );
 
   const hasItems = panier && panier.length > 0;
 
   const renderItem = ({ item }) => {
     const contenance =
-  typeof item.contenance === "string" && item.contenance.trim() !== ""
-    ? item.contenance.trim()
-    : "Non renseignée";
+      typeof item.contenance === "string" && item.contenance.trim() !== ""
+        ? item.contenance.trim()
+        : "Non renseignée";
     const sousTotal = ((item.prix ?? 0) * (item.quantite ?? 0)).toFixed(2);
 
     return (
@@ -329,24 +343,33 @@ const handleCommander = async () => {
 
               <View style={styles.collectionBadge}>
                 <Text style={styles.collectionText}>
-                  {item.collection ? item.collection.replace('DE DUBAI', '').trim() : 'DUBAI'}
+                  {item.collection
+                    ? item.collection.replace("DE DUBAI", "").trim()
+                    : "DUBAI"}
                 </Text>
               </View>
             </View>
 
-            <Text style={styles.typeProduit}>{item.type || t('perfumeDubai')}</Text>
+            <Text style={styles.typeProduit}>
+              {item.type || t("perfumeDubai")}
+            </Text>
           </View>
 
           <View style={styles.priceBox}>
-            <Text style={styles.prixUnitaire}>{(item.prix ?? 0).toFixed(2)} €</Text>
-            <Text style={styles.priceMiniLabel}>{t('unitPrice')}</Text>
+            <Text style={styles.prixUnitaire}>
+              {(item.prix ?? 0).toFixed(2)} €
+            </Text>
+            <Text style={styles.priceMiniLabel}>{t("unitPrice")}</Text>
           </View>
         </View>
 
         <View style={styles.itemBottomRow}>
           <View style={styles.quantityControls}>
             <TouchableOpacity
-              style={[styles.qtyButton, item.quantite <= 1 && styles.qtyButtonDisabled]}
+              style={[
+                styles.qtyButton,
+                item.quantite <= 1 && styles.qtyButtonDisabled,
+              ]}
               onPress={() => handleDecrement(item)}
               disabled={item.quantite <= 1}
             >
@@ -357,7 +380,10 @@ const handleCommander = async () => {
               <Text style={styles.qtyValue}>{item.quantite}</Text>
             </View>
 
-            <TouchableOpacity style={styles.qtyButton} onPress={() => handleIncrement(item)}>
+            <TouchableOpacity
+              style={styles.qtyButton}
+              onPress={() => handleIncrement(item)}
+            >
               <Text style={styles.qtyText}>+</Text>
             </TouchableOpacity>
           </View>
@@ -375,7 +401,7 @@ const handleCommander = async () => {
         </View>
 
         <View style={styles.stockRow}>
-          <Text style={styles.stockDisponible}>✅ {t('unlimitedStock')}</Text>
+          <Text style={styles.stockDisponible}>✅ {t("unlimitedStock")}</Text>
         </View>
       </View>
     );
@@ -389,17 +415,17 @@ const handleCommander = async () => {
         resizeMode="cover"
       >
         <LinearGradient
-         colors={[
-  'rgba(0, 0, 0, 0.08)',
-  'rgba(0, 0, 0, 0.12)',
-  'rgba(0, 0, 0, 0.18)'
-]}
+          colors={[
+            "rgba(0, 0, 0, 0.08)",
+            "rgba(0, 0, 0, 0.12)",
+            "rgba(0, 0, 0, 0.18)",
+          ]}
           start={{ x: 0, y: 0 }}
           end={{ x: 0, y: 1 }}
           style={styles.gradientOverlay}
         />
 
-        <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
           <TopToolbar navigation={navigation} />
 
           <View style={styles.header}>
@@ -412,20 +438,20 @@ const handleCommander = async () => {
             </TouchableOpacity>
 
             <Text style={styles.titre}>
-  <Text style={{ color: '#FFD700' }}>🛒 </Text>
-  {t('myCart')}
-</Text>
+              <Text style={{ color: "#FFD700" }}>🛒 </Text>
+              {t("myCart")}
+            </Text>
           </View>
 
           {!hasItems ? (
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyIcon}>🏺</Text>
-              <Text style={styles.emptyTitle}>{t('emptyCart')}</Text>
-              <Text style={styles.emptyText}>{t('emptyCartMessage')}</Text>
+              <Text style={styles.emptyTitle}>{t("emptyCart")}</Text>
+              <Text style={styles.emptyText}>{t("emptyCartMessage")}</Text>
               <BrandButton
-                title={t('exploreCollections')}
+                title={t("exploreCollections")}
                 variant="gold"
-                onPress={() => navigation.navigate('Marques')}
+                onPress={() => navigation.navigate("Marques")}
                 style={styles.explorerButton}
               />
             </View>
@@ -436,7 +462,7 @@ const handleCommander = async () => {
                   <Icon name="search" size={16 * SCALE} color="#FFD700" />
                   <TextInput
                     style={styles.searchInput}
-                    placeholder={t('search')}
+                    placeholder={t("search")}
                     placeholderTextColor="rgba(255, 255, 255, 0.7)"
                     value={searchQuery}
                     onChangeText={setSearchQuery}
@@ -449,7 +475,7 @@ const handleCommander = async () => {
                 </View>
 
                 <Text style={styles.productCount}>
-                  {filteredPanier.length} {t('items', { count: panier.length })}
+                  {filteredPanier.length} {t("items", { count: panier.length })}
                 </Text>
               </View>
 
@@ -464,22 +490,30 @@ const handleCommander = async () => {
 
               <View style={styles.summaryPanel}>
                 <LinearGradient
-                  colors={['rgba(255,255,255,0.98)', 'rgba(248,249,250,0.98)']}
+                  colors={["rgba(255,255,255,0.98)", "rgba(248,249,250,0.98)"]}
                   style={styles.summaryCard}
                 >
                   <View style={styles.summaryHeaderRow}>
-                    <Text style={styles.summaryTitle}>{t('orderSummary')}</Text>
-                    <Text style={styles.summaryTotal}>{total.toFixed(2)} €</Text>
+                    <Text style={styles.summaryTitle}>{t("orderSummary")}</Text>
+                    <Text style={styles.summaryTotal}>
+                      {total.toFixed(2)} €
+                    </Text>
                   </View>
 
                   <View style={styles.summaryLine}>
-                    <Text style={styles.summaryLabel}>{t('items', { count: panier.length })}</Text>
-                    <Text style={styles.summaryValue}>{filteredPanier.length}</Text>
+                    <Text style={styles.summaryLabel}>
+                      {t("items", { count: panier.length })}
+                    </Text>
+                    <Text style={styles.summaryValue}>
+                      {filteredPanier.length}
+                    </Text>
                   </View>
 
                   <View style={styles.summaryLine}>
-                    <Text style={styles.summaryLabel}>{t('delivery')}</Text>
-                    <Text style={styles.summaryValueGreen}>{t('freeDelivery')}</Text>
+                    <Text style={styles.summaryLabel}>{t("delivery")}</Text>
+                    <Text style={styles.summaryValueGreen}>
+                      {t("freeDelivery")}
+                    </Text>
                   </View>
 
                   <View style={styles.separator} />
@@ -488,7 +522,7 @@ const handleCommander = async () => {
                     {brandConfig.enabled ? (
                       <>
                         <BrandButton
-                          title={t('validateOrder')}
+                          title={t("validateOrder")}
                           variant="gold"
                           onPress={handleCommander}
                           style={styles.commanderButton}
@@ -496,47 +530,50 @@ const handleCommander = async () => {
 
                         <TouchableOpacity
                           style={styles.continueButton}
-                          onPress={() => navigation.navigate('Marques')}
+                          onPress={() => navigation.navigate("Marques")}
                           activeOpacity={0.9}
                         >
                           <LinearGradient
-                            colors={['#080808', '#292929']}
+                            colors={["#080808", "#292929"]}
                             style={styles.continueButtonGradient}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
                           >
                             <Text style={styles.continueButtonText}>
-                              ↻ {t('continueShopping')}
+                              ↻ {t("continueShopping")}
                             </Text>
                           </LinearGradient>
                         </TouchableOpacity>
                       </>
                     ) : (
                       <>
-                        <TouchableOpacity style={styles.commanderButton} onPress={handleCommander}>
+                        <TouchableOpacity
+                          style={styles.commanderButton}
+                          onPress={handleCommander}
+                        >
                           <LinearGradient
-                            colors={['#28a745', '#20c997']}
+                            colors={["#28a745", "#20c997"]}
                             style={styles.commanderButtonGradient}
                           >
                             <Text style={styles.commanderButtonText}>
-                              {t('validateOrder')} ✨
+                              {t("validateOrder")} ✨
                             </Text>
                           </LinearGradient>
                         </TouchableOpacity>
 
                         <TouchableOpacity
                           style={styles.continueButton}
-                          onPress={() => navigation.navigate('Marques')}
+                          onPress={() => navigation.navigate("Marques")}
                           activeOpacity={0.9}
                         >
                           <LinearGradient
-                            colors={['#080808', '#292929']}
+                            colors={["#080808", "#292929"]}
                             style={styles.continueButtonGradient}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
                           >
                             <Text style={styles.continueButtonText}>
-                              ↻ {t('continueShopping')}
+                              ↻ {t("continueShopping")}
                             </Text>
                           </LinearGradient>
                         </TouchableOpacity>
@@ -556,19 +593,19 @@ const handleCommander = async () => {
 const styles = StyleSheet.create({
   mainContainer: {
     flex: 1,
-    backgroundColor: '#0c2461',
+    backgroundColor: "#0c2461",
   },
   safeArea: {
     flex: 1,
-    backgroundColor: 'transparent',
+    backgroundColor: "transparent",
   },
   backgroundImage: {
     flex: 1,
-    width: '100%',
-    height: '100%',
+    width: "100%",
+    height: "100%",
   },
   gradientOverlay: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
@@ -576,36 +613,36 @@ const styles = StyleSheet.create({
   },
 
   header: {
-  paddingTop: 14 * SCALE,
-  paddingBottom: 14 * SCALE,
-  alignItems: 'center',
-  justifyContent: 'center',
-  backgroundColor: 'rgba(0, 0, 0, 0.05)',
-  borderBottomWidth: 0,
-  borderBottomColor: 'transparent',
-  borderBottomColor: '#D4AF37',
-},
+    paddingTop: 14 * SCALE,
+    paddingBottom: 14 * SCALE,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.05)",
+    borderBottomWidth: 0,
+    borderBottomColor: "transparent",
+    borderBottomColor: "#D4AF37",
+  },
   backButton: {
-  position: 'absolute',
-  left: 12 * SCALE,
-  minWidth: 52 * SCALE,
-  minHeight: 52 * SCALE,
-  paddingHorizontal: 16 * SCALE,
-  paddingVertical: 12 * SCALE,
-  borderRadius: 14 * SCALE,
-  justifyContent: 'center',
-  alignItems: 'center',
-  backgroundColor: 'rgba(0, 0, 0, 0.95)',
-  borderWidth: 1.5,
-  borderColor: '#D4AF37',
-},
+    position: "absolute",
+    left: 12 * SCALE,
+    minWidth: 52 * SCALE,
+    minHeight: 52 * SCALE,
+    paddingHorizontal: 16 * SCALE,
+    paddingVertical: 12 * SCALE,
+    borderRadius: 14 * SCALE,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.95)",
+    borderWidth: 1.5,
+    borderColor: "#D4AF37",
+  },
   titre: {
     fontSize: 18 * SCALE,
-    fontWeight: '800',
-    color: '#FFD700',
-    textAlign: 'center',
+    fontWeight: "800",
+    color: "#FFD700",
+    textAlign: "center",
     letterSpacing: 0.8,
-    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowColor: "rgba(0,0,0,0.3)",
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 2,
   },
@@ -618,28 +655,28 @@ const styles = StyleSheet.create({
     paddingBottom: 8 * SCALE,
   },
   searchWrapper: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  backgroundColor: 'rgba(0, 0, 0, 0.88)',
-  borderRadius: 12 * SCALE,
-  paddingHorizontal: 12 * SCALE,
-  paddingVertical: 8 * SCALE,
-  borderWidth: 1.5,
-  borderColor: '#D4AF37',
-},
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.88)",
+    borderRadius: 12 * SCALE,
+    paddingHorizontal: 12 * SCALE,
+    paddingVertical: 8 * SCALE,
+    borderWidth: 1.5,
+    borderColor: "#D4AF37",
+  },
   searchInput: {
     flex: 1,
-    color: '#fff',
+    color: "#fff",
     fontSize: 13 * SCALE,
     marginLeft: 8 * SCALE,
   },
   productCount: {
-    alignSelf: 'flex-end',
+    alignSelf: "flex-end",
     marginTop: 6 * SCALE,
     marginRight: 6 * SCALE,
     fontSize: 11 * SCALE,
-    color: 'rgba(255,255,255,0.85)',
-    fontWeight: '600',
+    color: "rgba(255,255,255,0.85)",
+    fontWeight: "600",
   },
 
   listContainer: {
@@ -648,13 +685,13 @@ const styles = StyleSheet.create({
   },
 
   itemCard: {
-    backgroundColor: 'rgba(255,255,255,0.96)',
+    backgroundColor: "rgba(255,255,255,0.96)",
     borderRadius: 18 * SCALE,
     padding: 14 * SCALE,
     marginBottom: 12 * SCALE,
     borderWidth: 1,
-    borderColor: 'rgba(255, 215, 0, 0.12)',
-    shadowColor: '#000',
+    borderColor: "rgba(255, 215, 0, 0.12)",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 6 * SCALE,
@@ -662,140 +699,201 @@ const styles = StyleSheet.create({
   },
 
   itemTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
     marginBottom: 10 * SCALE,
   },
   itemMainInfos: { flex: 1, marginRight: 10 * SCALE },
   nomProduit: {
     fontSize: 15 * SCALE,
-    fontWeight: '800',
-    color: '#0c2461',
+    fontWeight: "800",
+    color: "#0c2461",
     lineHeight: 19 * SCALE,
     marginBottom: 8 * SCALE,
   },
   metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6 * SCALE,
     marginBottom: 6 * SCALE,
-    flexWrap: 'wrap',
+    flexWrap: "wrap",
   },
   contenanceBadge: {
-    backgroundColor: '#0c2461',
+    backgroundColor: "#0c2461",
     paddingHorizontal: 10 * SCALE,
     paddingVertical: 5 * SCALE,
     borderRadius: 999,
   },
-  contenanceText: { color: '#fff', fontSize: 10.5 * SCALE, fontWeight: '700' },
+  contenanceText: { color: "#fff", fontSize: 10.5 * SCALE, fontWeight: "700" },
   collectionBadge: {
-    backgroundColor: 'rgba(12, 36, 97, 0.08)',
+    backgroundColor: "rgba(12, 36, 97, 0.08)",
     paddingHorizontal: 10 * SCALE,
     paddingVertical: 5 * SCALE,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(12, 36, 97, 0.12)',
+    borderColor: "rgba(12, 36, 97, 0.12)",
   },
-  collectionText: { fontSize: 10 * SCALE, color: '#0c2461', fontWeight: '700' },
-  typeProduit: { fontSize: 11.5 * SCALE, color: '#6c757d', fontStyle: 'italic' },
+  collectionText: { fontSize: 10 * SCALE, color: "#0c2461", fontWeight: "700" },
+  typeProduit: {
+    fontSize: 11.5 * SCALE,
+    color: "#6c757d",
+    fontStyle: "italic",
+  },
 
-  priceBox: { alignItems: 'flex-end', minWidth: 72 * SCALE },
-  prixUnitaire: { fontSize: 16 * SCALE, fontWeight: '800', color: '#28a745' },
-  priceMiniLabel: { fontSize: 9.5 * SCALE, color: '#7a7a7a', marginTop: 2 * SCALE },
+  priceBox: { alignItems: "flex-end", minWidth: 72 * SCALE },
+  prixUnitaire: { fontSize: 16 * SCALE, fontWeight: "800", color: "#28a745" },
+  priceMiniLabel: {
+    fontSize: 9.5 * SCALE,
+    color: "#7a7a7a",
+    marginTop: 2 * SCALE,
+  },
 
   itemBottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 8 * SCALE,
   },
   quantityControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#f8f9fa",
     borderRadius: 14 * SCALE,
     padding: 3 * SCALE,
     borderWidth: 1,
-    borderColor: '#e9ecef',
+    borderColor: "#e9ecef",
   },
   qtyButton: {
     width: 32 * SCALE,
     height: 32 * SCALE,
     borderRadius: 16 * SCALE,
-    backgroundColor: '#0c2461',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#0c2461",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  qtyButtonDisabled: { backgroundColor: '#c9c9c9', opacity: 0.7 },
-  qtyText: { color: '#fff', fontSize: 18 * SCALE, fontWeight: '700' },
-  qtyDisplay: { width: 36 * SCALE, alignItems: 'center' },
-  qtyValue: { fontSize: 15 * SCALE, fontWeight: '800', color: '#0c2461' },
+  qtyButtonDisabled: { backgroundColor: "#c9c9c9", opacity: 0.7 },
+  qtyText: { color: "#fff", fontSize: 18 * SCALE, fontWeight: "700" },
+  qtyDisplay: { width: 36 * SCALE, alignItems: "center" },
+  qtyValue: { fontSize: 15 * SCALE, fontWeight: "800", color: "#0c2461" },
 
-  rightActions: { flexDirection: 'row', alignItems: 'center', gap: 8 * SCALE },
-  sousTotal: { fontSize: 15 * SCALE, fontWeight: '800', color: '#0c2461' },
+  rightActions: { flexDirection: "row", alignItems: "center", gap: 8 * SCALE },
+  sousTotal: { fontSize: 15 * SCALE, fontWeight: "800", color: "#0c2461" },
   deleteButton: {
     width: 34 * SCALE,
     height: 34 * SCALE,
     borderRadius: 17 * SCALE,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 107, 107, 0.12)',
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(255, 107, 107, 0.12)",
     borderWidth: 1,
-    borderColor: 'rgba(255, 107, 107, 0.25)',
+    borderColor: "rgba(255, 107, 107, 0.25)",
   },
 
-  stockRow: { borderTopWidth: 1, borderTopColor: '#eeeeee', paddingTop: 8 * SCALE },
-  stockDisponible: { fontSize: 11 * SCALE, fontWeight: '600', color: '#28a745' },
+  stockRow: {
+    borderTopWidth: 1,
+    borderTopColor: "#eeeeee",
+    paddingTop: 8 * SCALE,
+  },
+  stockDisponible: {
+    fontSize: 11 * SCALE,
+    fontWeight: "600",
+    color: "#28a745",
+  },
 
   summaryPanel: {
     paddingHorizontal: 14 * SCALE,
     paddingBottom: 14 * SCALE,
     paddingTop: 4 * SCALE,
-    backgroundColor: 'transparent',
+    backgroundColor: "transparent",
   },
   summaryCard: {
     borderRadius: 18 * SCALE,
     padding: 14 * SCALE,
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.18)',
-    shadowColor: '#000',
+    borderColor: "rgba(255,215,0,0.18)",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.16,
     shadowRadius: 8 * SCALE,
     elevation: 4,
   },
   summaryHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 10 * SCALE,
   },
-  summaryTitle: { fontSize: 14 * SCALE, fontWeight: '800', color: '#0c2461' },
-  summaryTotal: { fontSize: 18 * SCALE, fontWeight: '900', color: '#28a745' },
-  summaryLine: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 * SCALE },
-  summaryLabel: { fontSize: 12 * SCALE, color: '#666', fontWeight: '600' },
-  summaryValue: { fontSize: 12 * SCALE, color: '#333', fontWeight: '700' },
-  summaryValueGreen: { fontSize: 12 * SCALE, color: '#28a745', fontWeight: '700' },
-  separator: { height: 1, backgroundColor: '#e9ecef', marginVertical: 10 * SCALE },
+  summaryTitle: { fontSize: 14 * SCALE, fontWeight: "800", color: "#0c2461" },
+  summaryTotal: { fontSize: 18 * SCALE, fontWeight: "900", color: "#28a745" },
+  summaryLine: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 6 * SCALE,
+  },
+  summaryLabel: { fontSize: 12 * SCALE, color: "#666", fontWeight: "600" },
+  summaryValue: { fontSize: 12 * SCALE, color: "#333", fontWeight: "700" },
+  summaryValueGreen: {
+    fontSize: 12 * SCALE,
+    color: "#28a745",
+    fontWeight: "700",
+  },
+  separator: {
+    height: 1,
+    backgroundColor: "#e9ecef",
+    marginVertical: 10 * SCALE,
+  },
 
   actionButtons: { gap: 8 * SCALE },
-  commanderButton: { borderRadius: 14 * SCALE, overflow: 'hidden' },
-  commanderButtonGradient: { paddingVertical: 13 * SCALE, alignItems: 'center' },
-  commanderButtonText: { color: '#fff', fontSize: 14 * SCALE, fontWeight: '800', letterSpacing: 0.5 },
+  commanderButton: { borderRadius: 14 * SCALE, overflow: "hidden" },
+  commanderButtonGradient: {
+    paddingVertical: 13 * SCALE,
+    alignItems: "center",
+  },
+  commanderButtonText: {
+    color: "#fff",
+    fontSize: 14 * SCALE,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
 
-  continueButton: { borderRadius: 14 * SCALE, overflow: 'hidden' },
-  continueButtonGradient: { paddingVertical: 13 * SCALE, alignItems: 'center', justifyContent: 'center' },
-  continueButtonText: { color: '#FFD700', fontSize: 14 * SCALE, fontWeight: '800', letterSpacing: 0.5 },
+  continueButton: { borderRadius: 14 * SCALE, overflow: "hidden" },
+  continueButtonGradient: {
+    paddingVertical: 13 * SCALE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  continueButtonText: {
+    color: "#FFD700",
+    fontSize: 14 * SCALE,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
 
   emptyContainer: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     paddingHorizontal: 28 * SCALE,
   },
   emptyIcon: { fontSize: 56 * SCALE, marginBottom: 16 * SCALE },
-  emptyTitle: { fontSize: 22 * SCALE, fontWeight: '800', color: '#FFD700', marginBottom: 8 * SCALE, textAlign: 'center' },
-  emptyText: { fontSize: 15 * SCALE, color: 'rgba(255,255,255,0.92)', textAlign: 'center', marginBottom: 24 * SCALE, lineHeight: 20 * SCALE },
-  explorerButton: { width: '100%', borderRadius: 18 * SCALE, overflow: 'hidden' },
+  emptyTitle: {
+    fontSize: 22 * SCALE,
+    fontWeight: "800",
+    color: "#FFD700",
+    marginBottom: 8 * SCALE,
+    textAlign: "center",
+  },
+  emptyText: {
+    fontSize: 15 * SCALE,
+    color: "rgba(255,255,255,0.92)",
+    textAlign: "center",
+    marginBottom: 24 * SCALE,
+    lineHeight: 20 * SCALE,
+  },
+  explorerButton: {
+    width: "100%",
+    borderRadius: 18 * SCALE,
+    overflow: "hidden",
+  },
 });

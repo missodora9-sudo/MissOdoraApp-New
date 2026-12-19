@@ -1,5 +1,11 @@
 // context/AuthContext.js
-import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+} from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth, db } from "../src/firebaseConfig";
 import { API_BASE_URL } from "../src/runtimeConfig";
@@ -13,20 +19,30 @@ import {
   GoogleAuthProvider,
   signInWithCredential,
   deleteUser,
-    reauthenticateWithCredential,
+  reauthenticateWithCredential,
   EmailAuthProvider,
   updatePassword,
 } from "firebase/auth";
-import { doc, setDoc, getDoc, updateDoc, serverTimestamp, deleteDoc, runTransaction } from "firebase/firestore";
+import {
+  doc,
+  setDoc,
+  getDoc,
+  updateDoc,
+  serverTimestamp,
+  deleteDoc,
+  runTransaction,
+} from "firebase/firestore";
 
 const AuthContext = createContext();
 const SERVER_URL = API_BASE_URL;
 // Vérifie que l'adresse actuelle est bien celle qui a été validée
 const isContactEmailVerified = (profile) => {
-  const email = String(profile?.email || "").trim().toLowerCase();
-  const verifiedEmail = String(
-    profile?.verifiedContactEmail || ""
-  ).trim().toLowerCase();
+  const email = String(profile?.email || "")
+    .trim()
+    .toLowerCase();
+  const verifiedEmail = String(profile?.verifiedContactEmail || "")
+    .trim()
+    .toLowerCase();
 
   return (
     profile?.emailContactVerified === true &&
@@ -37,8 +53,7 @@ const isContactEmailVerified = (profile) => {
 
 // Un invité local n'est jamais un compte Firebase.
 const isValidGuestProfile = (profile) =>
-  profile?.isGuest === true &&
-  String(profile?.uid || "").startsWith("guest_");
+  profile?.isGuest === true && String(profile?.uid || "").startsWith("guest_");
 
 const PROFILE_MERGE_PATHS = [
   "prenom",
@@ -66,7 +81,8 @@ const readProfilePath = (profile, path) => {
   if (!path.includes(".")) return profile[path];
   const [head, tail] = path.split(".");
   const nested = profile[head];
-  if (!nested || typeof nested !== "object" || Array.isArray(nested)) return undefined;
+  if (!nested || typeof nested !== "object" || Array.isArray(nested))
+    return undefined;
   return nested[tail];
 };
 
@@ -76,7 +92,11 @@ const writeProfilePath = (profile, path, value) => {
     return;
   }
   const [head, tail] = path.split(".");
-  if (!profile[head] || typeof profile[head] !== "object" || Array.isArray(profile[head])) {
+  if (
+    !profile[head] ||
+    typeof profile[head] !== "object" ||
+    Array.isArray(profile[head])
+  ) {
     profile[head] = {};
   }
   profile[head] = { ...profile[head], [tail]: value };
@@ -86,14 +106,25 @@ const sameProfileValue = (left, right) => {
   if (Object.is(left, right)) return true;
   if (left == null || right == null) return left == null && right == null;
   if (typeof left === "object" && typeof right === "object") {
-    const leftTime = left.seconds ?? (typeof left.toMillis === "function" ? left.toMillis() : left.getTime?.());
-    const rightTime = right.seconds ?? (typeof right.toMillis === "function" ? right.toMillis() : right.getTime?.());
+    const leftTime =
+      left.seconds ??
+      (typeof left.toMillis === "function"
+        ? left.toMillis()
+        : left.getTime?.());
+    const rightTime =
+      right.seconds ??
+      (typeof right.toMillis === "function"
+        ? right.toMillis()
+        : right.getTime?.());
     if (leftTime != null && rightTime != null) return leftTime === rightTime;
   }
   return false;
 };
 
-const normalizeContactEmail = (value) => String(value || "").trim().toLowerCase();
+const normalizeContactEmail = (value) =>
+  String(value || "")
+    .trim()
+    .toLowerCase();
 
 const copyAdresse = (source) => {
   if (!source || typeof source !== "object" || Array.isArray(source)) {
@@ -101,7 +132,7 @@ const copyAdresse = (source) => {
   }
   return { ...source };
 };
-AuthContext.displayName = 'AuthContext';
+AuthContext.displayName = "AuthContext";
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
@@ -130,7 +161,10 @@ export function AuthProvider({ children }) {
   };
 
   const endSessionTransition = () => {
-    sessionTransitionDepthRef.current = Math.max(0, sessionTransitionDepthRef.current - 1);
+    sessionTransitionDepthRef.current = Math.max(
+      0,
+      sessionTransitionDepthRef.current - 1,
+    );
     loginInProgressRef.current = sessionTransitionDepthRef.current > 0;
   };
 
@@ -148,10 +182,7 @@ export function AuthProvider({ children }) {
   };
 
   const releaseEmailChangeRequest = (emailRequestId) => {
-    if (
-      emailRequestId != null &&
-      fieldInFlightRef.current === emailRequestId
-    ) {
+    if (emailRequestId != null && fieldInFlightRef.current === emailRequestId) {
       fieldInFlightRef.current = null;
     }
   };
@@ -177,7 +208,7 @@ export function AuthProvider({ children }) {
     }
 
     const predecessors = keys.map(
-      (key) => fieldWriteChainRef.current[key] || Promise.resolve()
+      (key) => fieldWriteChainRef.current[key] || Promise.resolve(),
     );
     let releaseBarrier;
     const barrier = new Promise((resolve) => {
@@ -197,8 +228,7 @@ export function AuthProvider({ children }) {
     })();
   };
 
-  const enqueueFieldWrite = (path, write) =>
-    enqueueFieldsWrite([path], write);
+  const enqueueFieldWrite = (path, write) => enqueueFieldsWrite([path], write);
 
   const enqueueUserDataWrite = (write) => {
     if (typeof write !== "function") {
@@ -207,11 +237,11 @@ export function AuthProvider({ children }) {
     const previous = userDataChainRef.current || Promise.resolve();
     const run = previous.then(
       () => write(),
-      () => write()
+      () => write(),
     );
     userDataChainRef.current = run.then(
       () => undefined,
-      () => undefined
+      () => undefined,
     );
     return run;
   };
@@ -318,7 +348,9 @@ export function AuthProvider({ children }) {
     enqueueUserDataWrite(async () => {
       if (sessionGenerationRef.current !== generation) {
         if (required) {
-          throw new Error("La session a changé pendant l'enregistrement local.");
+          throw new Error(
+            "La session a changé pendant l'enregistrement local.",
+          );
         }
         return;
       }
@@ -355,7 +387,10 @@ export function AuthProvider({ children }) {
         throw new Error("Restauration du profil impossible.");
       }
       guestSessionRef.current = profile;
-    } else if (auth.currentUser?.uid !== uid || !isRealAccountProfile(profile, uid)) {
+    } else if (
+      auth.currentUser?.uid !== uid ||
+      !isRealAccountProfile(profile, uid)
+    ) {
       throw new Error("Restauration du profil impossible.");
     } else {
       guestSessionRef.current = null;
@@ -378,7 +413,10 @@ export function AuthProvider({ children }) {
     let profile = isRealAccountProfile(snapshot, uid) ? snapshot : null;
     if (!profile) {
       const userDoc = await getDoc(doc(db, "users", uid));
-      if (sessionGenerationRef.current !== generation || auth.currentUser?.uid !== uid) {
+      if (
+        sessionGenerationRef.current !== generation ||
+        auth.currentUser?.uid !== uid
+      ) {
         return;
       }
       if (!userDoc.exists()) return;
@@ -438,16 +476,26 @@ export function AuthProvider({ children }) {
     return true;
   };
 
-  const applySameUidServerProfile = (serverProfile, snapshots, generation, uid) => {
+  const applySameUidServerProfile = (
+    serverProfile,
+    snapshots,
+    generation,
+    uid,
+  ) => {
     if (!sessionStillActive(generation, uid)) return null;
-    if (!serverProfile || serverProfile.uid !== uid || serverProfile.isGuest === true) return null;
+    if (
+      !serverProfile ||
+      serverProfile.uid !== uid ||
+      serverProfile.isGuest === true
+    )
+      return null;
 
-    const published = publishedProfileRef.current?.uid === uid
-      ? publishedProfileRef.current
-      : null;
-    const localProfile = !published && userRef.current?.uid === uid
-      ? userRef.current
-      : null;
+    const published =
+      publishedProfileRef.current?.uid === uid
+        ? publishedProfileRef.current
+        : null;
+    const localProfile =
+      !published && userRef.current?.uid === uid ? userRef.current : null;
     const baseProfile = published || localProfile || serverProfile;
     const merged = {
       ...baseProfile,
@@ -470,12 +518,19 @@ export function AuthProvider({ children }) {
         continue;
       }
       if (path !== "email" && EMAIL_RELATED_PATHS.has(path)) {
-        const serverEmail = normalizeContactEmail(readProfilePath(serverProfile, "email"));
-        const keptEmail = normalizeContactEmail(readProfilePath(merged, "email"));
-        const verifiedEmail = normalizeContactEmail(
-          readProfilePath(serverProfile, "verifiedContactEmail")
+        const serverEmail = normalizeContactEmail(
+          readProfilePath(serverProfile, "email"),
         );
-        if (serverEmail !== keptEmail || (verifiedEmail && verifiedEmail !== keptEmail)) {
+        const keptEmail = normalizeContactEmail(
+          readProfilePath(merged, "email"),
+        );
+        const verifiedEmail = normalizeContactEmail(
+          readProfilePath(serverProfile, "verifiedContactEmail"),
+        );
+        if (
+          serverEmail !== keptEmail ||
+          (verifiedEmail && verifiedEmail !== keptEmail)
+        ) {
           continue;
         }
       }
@@ -492,7 +547,8 @@ export function AuthProvider({ children }) {
     }
 
     const stored = syncPublishedProfile(merged, generation);
-    if (!stored || stored.uid !== uid || !sessionStillActive(generation, uid)) return null;
+    if (!stored || stored.uid !== uid || !sessionStillActive(generation, uid))
+      return null;
     userRef.current = stored;
     setUser(stored);
     setIsGuest(false);
@@ -502,8 +558,8 @@ export function AuthProvider({ children }) {
 
   // Un compte réel doit vérifier son adresse avant de poursuivre
   const emailVerificationRequired = Boolean(
-  user && !user.isGuest && !isContactEmailVerified(user)
-);
+    user && !user.isGuest && !isContactEmailVerified(user),
+  );
 
   // ✅ État pour gérer la redirection après inscription
   const [redirectAfterLogin, setRedirectAfterLogin] = useState(null); // null ou 'Paiement'
@@ -522,70 +578,68 @@ export function AuthProvider({ children }) {
     setShowLoginVideo(false);
   };
 
-// 🔄 Recharger le profil utilisateur depuis Firestore
-const refreshUserProfile = React.useCallback(async () => {
-  const generation = sessionGenerationRef.current;
-  const firebaseUser = auth.currentUser;
+  // 🔄 Recharger le profil utilisateur depuis Firestore
+  const refreshUserProfile = React.useCallback(async () => {
+    const generation = sessionGenerationRef.current;
+    const firebaseUser = auth.currentUser;
 
-  if (!firebaseUser) {
-    throw new Error("Aucun utilisateur connecté.");
-  }
-
-  const uid = firebaseUser.uid;
-  const snapshots = captureFieldSnapshots();
-
-  const userDoc = await getDoc(
-    doc(db, "users", uid)
-  );
-
-  if (!sessionStillActive(generation, uid)) {
-    throw new Error("La session a changé pendant l'actualisation.");
-  }
-
-  if (!userDoc.exists()) {
-    throw new Error("Profil utilisateur introuvable.");
-  }
-
-  const serverProfile = {
-    uid,
-    ...userDoc.data(),
-    isGuest: false,
-  };
-  const applied = applySameUidServerProfileRef.current?.(
-    serverProfile,
-    snapshots,
-    generation,
-    uid
-  );
-
-  if (!applied || !sessionStillActive(generation, uid)) {
-    throw new Error("La session a changé pendant l'actualisation.");
-  }
-
-  if (applied.wrote) {
-    try {
-      await persistSessionProfile(applied.profile, generation, true);
-    } catch (persistError) {
-      if (!sessionStillActive(generation, uid)) {
-        throw persistError;
-      }
-      if (__DEV__) console.warn("Erreur sauvegarde user AsyncStorage:", persistError);
+    if (!firebaseUser) {
+      throw new Error("Aucun utilisateur connecté.");
     }
-  }
 
-  if (!sessionStillActive(generation, uid)) {
-    throw new Error("La session a changé pendant l'actualisation.");
-  }
+    const uid = firebaseUser.uid;
+    const snapshots = captureFieldSnapshots();
 
-  if (__DEV__) console.log(
-    "🔄 Statut de vérification rechargé :",
-    isContactEmailVerified(applied.profile)
-  );
+    const userDoc = await getDoc(doc(db, "users", uid));
 
-  return applied.profile;
-}, []);
+    if (!sessionStillActive(generation, uid)) {
+      throw new Error("La session a changé pendant l'actualisation.");
+    }
 
+    if (!userDoc.exists()) {
+      throw new Error("Profil utilisateur introuvable.");
+    }
 
+    const serverProfile = {
+      uid,
+      ...userDoc.data(),
+      isGuest: false,
+    };
+    const applied = applySameUidServerProfileRef.current?.(
+      serverProfile,
+      snapshots,
+      generation,
+      uid,
+    );
+
+    if (!applied || !sessionStillActive(generation, uid)) {
+      throw new Error("La session a changé pendant l'actualisation.");
+    }
+
+    if (applied.wrote) {
+      try {
+        await persistSessionProfile(applied.profile, generation, true);
+      } catch (persistError) {
+        if (!sessionStillActive(generation, uid)) {
+          throw persistError;
+        }
+        if (__DEV__)
+          console.warn("Erreur sauvegarde user AsyncStorage:", persistError);
+      }
+    }
+
+    if (!sessionStillActive(generation, uid)) {
+      throw new Error("La session a changé pendant l'actualisation.");
+    }
+
+    if (__DEV__)
+      console.log(
+        "🔄 Statut de vérification rechargé :",
+        isContactEmailVerified(applied.profile),
+      );
+
+    return applied.profile;
+  }, []);
 
   // 🔹 Nettoyer toutes les commandes invité
   const clearGuestCommands = async () => {
@@ -604,18 +658,29 @@ const refreshUserProfile = React.useCallback(async () => {
     if (!isGuest) return { success: false, error: "Utilisateur non invité" };
     try {
       const storedCommands = await AsyncStorage.getItem("@app_commandes");
-      if (!storedCommands) return { success: true, message: "Aucune commande à nettoyer" };
+      if (!storedCommands)
+        return { success: true, message: "Aucune commande à nettoyer" };
       let commands = JSON.parse(storedCommands);
       const initialLength = commands.length;
-      commands = commands.filter(cmd => cmd.id !== orderId);
+      commands = commands.filter((cmd) => cmd.id !== orderId);
       if (commands.length < initialLength) {
         await AsyncStorage.setItem("@app_commandes", JSON.stringify(commands));
-        if (__DEV__) console.log(`✅ Commande ${orderId} retirée après paiement`);
-        return { success: true, message: `Commande ${orderId} retirée`, remainingOrders: commands.length };
+        if (__DEV__)
+          console.log(`✅ Commande ${orderId} retirée après paiement`);
+        return {
+          success: true,
+          message: `Commande ${orderId} retirée`,
+          remainingOrders: commands.length,
+        };
       }
-      return { success: true, message: "Commande non trouvée", remainingOrders: commands.length };
+      return {
+        success: true,
+        message: "Commande non trouvée",
+        remainingOrders: commands.length,
+      };
     } catch (error) {
-      if (__DEV__) console.log("Erreur lors du retrait de la commande payée:", error);
+      if (__DEV__)
+        console.log("Erreur lors du retrait de la commande payée:", error);
       return { success: false, error };
     }
   };
@@ -640,7 +705,8 @@ const refreshUserProfile = React.useCallback(async () => {
         setUser(parsedUser);
         setIsGuest(true);
       } catch (e) {
-        if (__DEV__) console.log("Erreur récupération user depuis AsyncStorage:", e);
+        if (__DEV__)
+          console.log("Erreur récupération user depuis AsyncStorage:", e);
       }
     };
     bootstrapAsync();
@@ -657,14 +723,18 @@ const refreshUserProfile = React.useCallback(async () => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       try {
         if (loginInProgressRef.current || guestLoginInProgressRef.current) {
-          if (__DEV__) console.log("⏳ onAuthStateChanged ignoré (transition de session en cours)");
+          if (__DEV__)
+            console.log(
+              "⏳ onAuthStateChanged ignoré (transition de session en cours)",
+            );
           return;
         }
 
         if (firebaseUser) {
           const nextUid = firebaseUser.uid;
           const previousUid = adoptedSessionUidRef.current;
-          const uidChanged = previousUid !== undefined && previousUid !== nextUid;
+          const uidChanged =
+            previousUid !== undefined && previousUid !== nextUid;
           let generation = sessionGenerationRef.current;
           if (uidChanged) {
             generation = invalidatePublishedProfile();
@@ -677,9 +747,15 @@ const refreshUserProfile = React.useCallback(async () => {
             const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
             let userData;
             if (userDoc.exists()) {
-              userData = { uid: firebaseUser.uid, ...userDoc.data(), isGuest: false };
+              userData = {
+                uid: firebaseUser.uid,
+                ...userDoc.data(),
+                isGuest: false,
+              };
             } else {
-              const names = firebaseUser.displayName ? firebaseUser.displayName.split(" ") : ["", ""];
+              const names = firebaseUser.displayName
+                ? firebaseUser.displayName.split(" ")
+                : ["", ""];
               const newUser = {
                 email: firebaseUser.email,
                 emailContactVerified: false,
@@ -710,8 +786,10 @@ const refreshUserProfile = React.useCallback(async () => {
                 await publishRealSession(userData, generation);
               } catch (publishError) {
                 if (
-                  publishError?.message !== "La session a changé pendant la connexion." &&
-                  publishError?.message !== "Publication de la session impossible."
+                  publishError?.message !==
+                    "La session a changé pendant la connexion." &&
+                  publishError?.message !==
+                    "Publication de la session impossible."
                 ) {
                   throw publishError;
                 }
@@ -722,7 +800,7 @@ const refreshUserProfile = React.useCallback(async () => {
                 userData,
                 snapshots,
                 generation,
-                nextUid
+                nextUid,
               );
               if (!applied || !sessionStillActive(generation, nextUid)) return;
               if (applied.wrote) {
@@ -730,7 +808,8 @@ const refreshUserProfile = React.useCallback(async () => {
               }
             }
           } catch (error) {
-            if (__DEV__) console.log("Erreur récupération utilisateur Firebase:", error);
+            if (__DEV__)
+              console.log("Erreur récupération utilisateur Firebase:", error);
             if (
               uidChanged &&
               !loginInProgressRef.current &&
@@ -816,266 +895,280 @@ const refreshUserProfile = React.useCallback(async () => {
     return () => {
       if (!unsubscribe) return;
       if (typeof unsubscribe === "function") unsubscribe();
-      else if (typeof unsubscribe.unsubscribe === "function") unsubscribe.unsubscribe();
+      else if (typeof unsubscribe.unsubscribe === "function")
+        unsubscribe.unsubscribe();
     };
   }, []);
 
+  // 🔹 Inscription
 
-// 🔹 Inscription
-
-// 🔹 Connexion avec e-mail et mot de passe
-const login = async (email, password) => {
-  if (!auth) {
-    throw new Error("Firebase Auth n'est pas initialisé !");
-  }
-
-  const previousUid = auth.currentUser?.uid ?? null;
-  const capturedProfile = captureProfileForUid(previousUid);
-  const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
-    ? capturedProfile
-    : null;
-
-  beginSessionTransition();
-  const generation = invalidatePublishedProfile();
-
-  try {
-    const credential = await signInWithEmailAndPassword(
-      auth,
-      String(email).trim(),
-      password
-    );
-
-    const firebaseUser = credential.user;
-
-    // Récupérer le profil Firestore
-    const userDoc = await getDoc(
-      doc(db, "users", firebaseUser.uid)
-    );
-
-    if (!userDoc.exists()) {
-      await signOut(auth);
-      adoptedSessionUidRef.current = null;
-      throw new Error("Profil utilisateur introuvable.");
+  // 🔹 Connexion avec e-mail et mot de passe
+  const login = async (email, password) => {
+    if (!auth) {
+      throw new Error("Firebase Auth n'est pas initialisé !");
     }
 
-    const userData = {
-      uid: firebaseUser.uid,
-      ...userDoc.data(),
-      email: userDoc.data().email || firebaseUser.email || "",
-      isGuest: false,
-    };
+    const previousUid = auth.currentUser?.uid ?? null;
+    const capturedProfile = captureProfileForUid(previousUid);
+    const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
+      ? capturedProfile
+      : null;
 
-    const published = await publishRealSession(userData, generation);
+    beginSessionTransition();
+    const generation = invalidatePublishedProfile();
 
-    triggerLoginVideo();
+    try {
+      const credential = await signInWithEmailAndPassword(
+        auth,
+        String(email).trim(),
+        password,
+      );
 
-    if (__DEV__) console.log("✅ Connexion réussie :", firebaseUser.uid);
+      const firebaseUser = credential.user;
 
-    return {
-      success: true,
-      user: published,
-      redirectTo: redirectAfterLogin,
-    };
+      // Récupérer le profil Firestore
+      const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
 
-  } catch (error) {
-    if (__DEV__) console.log("❌ Erreur connexion :", error);
-
-    let surfaced = error;
-    if (error?.code === "auth/invalid-credential") {
-      surfaced = new Error("Adresse e-mail ou mot de passe incorrect.");
-    }
-
-    const stillUid = auth.currentUser?.uid ?? null;
-    if (stillUid && stillUid === previousUid) {
-      try {
-        await restoreRealSession(stillUid, previousProfile, generation);
-      } catch (restoreError) {
-        if (__DEV__) console.log("Erreur restauration après connexion :", surfaced);
-        throw restoreError;
+      if (!userDoc.exists()) {
+        await signOut(auth);
+        adoptedSessionUidRef.current = null;
+        throw new Error("Profil utilisateur introuvable.");
       }
+
+      const userData = {
+        uid: firebaseUser.uid,
+        ...userDoc.data(),
+        email: userDoc.data().email || firebaseUser.email || "",
+        isGuest: false,
+      };
+
+      const published = await publishRealSession(userData, generation);
+
+      triggerLoginVideo();
+
+      if (__DEV__) console.log("✅ Connexion réussie :", firebaseUser.uid);
+
+      return {
+        success: true,
+        user: published,
+        redirectTo: redirectAfterLogin,
+      };
+    } catch (error) {
+      if (__DEV__) console.log("❌ Erreur connexion :", error);
+
+      let surfaced = error;
+      if (error?.code === "auth/invalid-credential") {
+        surfaced = new Error("Adresse e-mail ou mot de passe incorrect.");
+      }
+
+      const stillUid = auth.currentUser?.uid ?? null;
+      if (stillUid && stillUid === previousUid) {
+        try {
+          await restoreRealSession(stillUid, previousProfile, generation);
+        } catch (restoreError) {
+          if (__DEV__)
+            console.log("Erreur restauration après connexion :", surfaced);
+          throw restoreError;
+        }
+      }
+
+      if (error?.code === "auth/user-disabled") {
+        throw error;
+      }
+
+      throw surfaced;
+    } finally {
+      endSessionTransition();
     }
+  };
 
-    if (error?.code === "auth/user-disabled") {
-      throw error;
-    }
-
-    throw surfaced;
-
-  } finally {
-    endSessionTransition();
-  }
-};
-
-const register = async (email, password, prenom, nom, telephone, adresseObj) => {
-  if (!auth) {
-    throw new Error("Firebase Auth n'est pas initialisé !");
-  }
-
-  // Empêche le listener Firebase d'interférer
-  // pendant la création du compte.
-  const previousUid = auth.currentUser?.uid ?? null;
-  const capturedProfile = captureProfileForUid(previousUid);
-  const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
-    ? capturedProfile
-    : null;
-
-  beginSessionTransition();
-  const generation = invalidatePublishedProfile();
-  const formEmail = normalizeContactEmail(email);
-  let createdUid = null;
-  let createdProfile = null;
-  const buildRegisteredProfile = (profileEmail) => ({
-    email: profileEmail,
+  const register = async (
+    email,
+    password,
     prenom,
     nom,
-    emailContactVerified: false,
-    verifiedContactEmail: null,
-    emailContactVerifiedAt: null,
     telephone,
-    adresse: adresseObj || {
-      adresse: "",
-      ville: "",
-      codePostal: "",
-    },
-    avatar: null,
-    createdAt: serverTimestamp(),
-    isGuest: false,
-  });
-
-  try {
-    const cred = await createUserWithEmailAndPassword(
-      auth,
-      email,
-      password
-    );
-    createdUid = cred.user.uid;
-
-    await updateProfile(cred.user, {
-      displayName: `${prenom} ${nom}`,
-    });
-
-    createdProfile = buildRegisteredProfile(email);
-
-    await setDoc(doc(db, "users", cred.user.uid), createdProfile);
-
-    const userData = {
-      uid: cred.user.uid,
-      ...createdProfile,
-    };
-
-    const published = await publishRealSession(userData, generation);
-
-    triggerLoginVideo();
-
-    if (__DEV__) console.log("✅ Inscription terminée :", cred.user.uid);
-
-    return {
-      success: true,
-      user: published,
-      redirectTo: redirectAfterLogin,
-    };
-
-  } catch (error) {
-    if (__DEV__) console.log("❌ Erreur inscription :", error);
-
-    let surfaced = error;
-    if (error?.code === "auth/email-already-in-use") {
-      surfaced = new Error("Cette adresse email est déjà utilisée.");
-      surfaced.code = "auth/email-already-in-use";
+    adresseObj,
+  ) => {
+    if (!auth) {
+      throw new Error("Firebase Auth n'est pas initialisé !");
     }
 
-    const stillUid = auth.currentUser?.uid ?? null;
-    const stillEmail = normalizeContactEmail(auth.currentUser?.email);
-    const sameAccount = Boolean(stillUid && stillEmail && stillEmail === formEmail);
+    // Empêche le listener Firebase d'interférer
+    // pendant la création du compte.
+    const previousUid = auth.currentUser?.uid ?? null;
+    const capturedProfile = captureProfileForUid(previousUid);
+    const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
+      ? capturedProfile
+      : null;
 
-    if (sameAccount && sessionStillActive(generation, stillUid)) {
-      let serverProfile = null;
-      try {
-        const userDoc = await getDoc(doc(db, "users", stillUid));
-        if (!sessionStillActive(generation, stillUid)) {
-          throw new Error("La session a changé pendant l'inscription.");
-        }
-        if (userDoc.exists()) {
-          serverProfile = { uid: stillUid, ...userDoc.data(), isGuest: false };
-        }
-      } catch (readError) {
-        if (readError?.message === "La session a changé pendant l'inscription.") {
+    beginSessionTransition();
+    const generation = invalidatePublishedProfile();
+    const formEmail = normalizeContactEmail(email);
+    let createdUid = null;
+    let createdProfile = null;
+    const buildRegisteredProfile = (profileEmail) => ({
+      email: profileEmail,
+      prenom,
+      nom,
+      emailContactVerified: false,
+      verifiedContactEmail: null,
+      emailContactVerifiedAt: null,
+      telephone,
+      adresse: adresseObj || {
+        adresse: "",
+        ville: "",
+        codePostal: "",
+      },
+      avatar: null,
+      createdAt: serverTimestamp(),
+      isGuest: false,
+    });
+
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      createdUid = cred.user.uid;
+
+      await updateProfile(cred.user, {
+        displayName: `${prenom} ${nom}`,
+      });
+
+      createdProfile = buildRegisteredProfile(email);
+
+      await setDoc(doc(db, "users", cred.user.uid), createdProfile);
+
+      const userData = {
+        uid: cred.user.uid,
+        ...createdProfile,
+      };
+
+      const published = await publishRealSession(userData, generation);
+
+      triggerLoginVideo();
+
+      if (__DEV__) console.log("✅ Inscription terminée :", cred.user.uid);
+
+      return {
+        success: true,
+        user: published,
+        redirectTo: redirectAfterLogin,
+      };
+    } catch (error) {
+      if (__DEV__) console.log("❌ Erreur inscription :", error);
+
+      let surfaced = error;
+      if (error?.code === "auth/email-already-in-use") {
+        surfaced = new Error("Cette adresse email est déjà utilisée.");
+        surfaced.code = "auth/email-already-in-use";
+      }
+
+      const stillUid = auth.currentUser?.uid ?? null;
+      const stillEmail = normalizeContactEmail(auth.currentUser?.email);
+      const sameAccount = Boolean(
+        stillUid && stillEmail && stillEmail === formEmail,
+      );
+
+      if (sameAccount && sessionStillActive(generation, stillUid)) {
+        let serverProfile = null;
+        try {
+          const userDoc = await getDoc(doc(db, "users", stillUid));
+          if (!sessionStillActive(generation, stillUid)) {
+            throw new Error("La session a changé pendant l'inscription.");
+          }
+          if (userDoc.exists()) {
+            serverProfile = {
+              uid: stillUid,
+              ...userDoc.data(),
+              isGuest: false,
+            };
+          }
+        } catch (readError) {
+          if (
+            readError?.message === "La session a changé pendant l'inscription."
+          ) {
+            throw readError;
+          }
+          if (__DEV__)
+            console.log("Relecture du profil après inscription :", readError);
+          if (
+            createdUid === stillUid &&
+            sessionStillActive(generation, stillUid)
+          ) {
+            userRef.current = null;
+            setUser(null);
+            setIsGuest(false);
+            adoptedSessionUidRef.current = stillUid;
+          }
           throw readError;
         }
-        if (__DEV__) console.log("Relecture du profil après inscription :", readError);
-        if (createdUid === stillUid && sessionStillActive(generation, stillUid)) {
+
+        if (serverProfile && sessionStillActive(generation, stillUid)) {
+          const published = await publishRealSession(serverProfile, generation);
+          triggerLoginVideo();
+          return {
+            success: true,
+            user: published,
+            redirectTo: redirectAfterLogin,
+          };
+        }
+
+        if (
+          error?.code === "auth/email-already-in-use" &&
+          createdProfile == null &&
+          sessionStillActive(generation, stillUid)
+        ) {
+          const retryProfile = buildRegisteredProfile(formEmail);
+          await setDoc(doc(db, "users", stillUid), retryProfile);
+          if (!sessionStillActive(generation, stillUid)) {
+            throw new Error("La session a changé pendant l'inscription.");
+          }
+          const published = await publishRealSession(
+            { uid: stillUid, ...retryProfile },
+            generation,
+          );
+          triggerLoginVideo();
+          return {
+            success: true,
+            user: published,
+            redirectTo: redirectAfterLogin,
+          };
+        }
+
+        if (
+          createdUid === stillUid &&
+          sessionStillActive(generation, stillUid)
+        ) {
           userRef.current = null;
           setUser(null);
           setIsGuest(false);
           adoptedSessionUidRef.current = stillUid;
+          await enqueueUserDataWrite(async () => {
+            if (!sessionStillActive(generation, stillUid)) return;
+            await AsyncStorage.removeItem("@user_data");
+          });
+          const missing = new Error(
+            "Le compte a été créé, mais le profil n'a pas été enregistré. Réessayez.",
+          );
+          missing.code = "PROFILE_NOT_SAVED";
+          throw missing;
         }
-        throw readError;
       }
 
-      if (serverProfile && sessionStillActive(generation, stillUid)) {
-        const published = await publishRealSession(serverProfile, generation);
-        triggerLoginVideo();
-        return {
-          success: true,
-          user: published,
-          redirectTo: redirectAfterLogin,
-        };
-      }
-
-      if (
-        error?.code === "auth/email-already-in-use" &&
-        createdProfile == null &&
-        sessionStillActive(generation, stillUid)
-      ) {
-        const retryProfile = buildRegisteredProfile(formEmail);
-        await setDoc(doc(db, "users", stillUid), retryProfile);
-        if (!sessionStillActive(generation, stillUid)) {
-          throw new Error("La session a changé pendant l'inscription.");
+      if (stillUid && stillUid === previousUid && stillUid !== createdUid) {
+        try {
+          await restoreRealSession(stillUid, previousProfile, generation);
+        } catch (restoreError) {
+          if (__DEV__)
+            console.log("Erreur restauration après inscription :", surfaced);
+          throw restoreError;
         }
-        const published = await publishRealSession(
-          { uid: stillUid, ...retryProfile },
-          generation
-        );
-        triggerLoginVideo();
-        return {
-          success: true,
-          user: published,
-          redirectTo: redirectAfterLogin,
-        };
       }
 
-      if (createdUid === stillUid && sessionStillActive(generation, stillUid)) {
-        userRef.current = null;
-        setUser(null);
-        setIsGuest(false);
-        adoptedSessionUidRef.current = stillUid;
-        await enqueueUserDataWrite(async () => {
-          if (!sessionStillActive(generation, stillUid)) return;
-          await AsyncStorage.removeItem("@user_data");
-        });
-        const missing = new Error(
-          "Le compte a été créé, mais le profil n'a pas été enregistré. Réessayez."
-        );
-        missing.code = "PROFILE_NOT_SAVED";
-        throw missing;
-      }
+      throw surfaced;
+    } finally {
+      endSessionTransition();
     }
-
-    if (stillUid && stillUid === previousUid && stillUid !== createdUid) {
-      try {
-        await restoreRealSession(stillUid, previousProfile, generation);
-      } catch (restoreError) {
-        if (__DEV__) console.log("Erreur restauration après inscription :", surfaced);
-        throw restoreError;
-      }
-    }
-
-    throw surfaced;
-
-  } finally {
-    endSessionTransition();
-  }
-};
+  };
 
   // Envoyer un code de vérification à l'adresse de contact du profil
   const envoyerVerificationEmail = async () => {
@@ -1097,25 +1190,23 @@ const register = async (email, password, prenom, nom, telephone, adresseObj) => 
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({}),
-      }
+      },
     );
 
     const data = await response.json().catch(() => ({}));
 
-
     if (!response.ok) {
       throw new Error(
-        data.error || "Impossible d'envoyer le code de vérification."
+        data.error || "Impossible d'envoyer le code de vérification.",
       );
     }
 
     if (data.alreadyVerified) {
-  await refreshUserProfile();
-}
+      await refreshUserProfile();
+    }
 
-return data;
+    return data;
   };
-
 
   // Confirmer le code reçu par e-mail
   const confirmerVerificationEmail = async (code) => {
@@ -1136,9 +1227,12 @@ return data;
       throw new Error("Une modification de l'adresse e-mail est en cours.");
     }
 
-    const baseline = publishedProfileRef.current?.uid === uid
-      ? publishedProfileRef.current
-      : (user?.uid === uid ? user : null);
+    const baseline =
+      publishedProfileRef.current?.uid === uid
+        ? publishedProfileRef.current
+        : user?.uid === uid
+          ? user
+          : null;
     const capturedEmail = normalizeContactEmail(baseline?.email);
     if (!capturedEmail) {
       throw new Error("Aucune adresse de contact à confirmer.");
@@ -1168,14 +1262,14 @@ return data;
         body: JSON.stringify({
           code: String(code).trim(),
         }),
-      }
+      },
     );
 
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
       throw new Error(
-        data.error || "Le code de vérification est incorrect ou expiré."
+        data.error || "Le code de vérification est incorrect ou expiré.",
       );
     }
     if (!sessionStillActive(generation, uid)) {
@@ -1183,11 +1277,12 @@ return data;
     }
 
     const ownsReservation = Object.entries(reserved).every(
-      ([path, requestId]) => fieldRequestRef.current[path] === requestId
+      ([path, requestId]) => fieldRequestRef.current[path] === requestId,
     );
-    const current = publishedProfileRef.current?.uid === uid
-      ? publishedProfileRef.current
-      : null;
+    const current =
+      publishedProfileRef.current?.uid === uid
+        ? publishedProfileRef.current
+        : null;
     const emailNow = normalizeContactEmail((current || baseline)?.email);
     if (
       !ownsReservation ||
@@ -1231,14 +1326,14 @@ return data;
       if (!sessionStillActive(generation, uid)) {
         throw persistError;
       }
-      if (__DEV__) console.warn("Erreur sauvegarde user AsyncStorage:", persistError);
+      if (__DEV__)
+        console.warn("Erreur sauvegarde user AsyncStorage:", persistError);
     }
     if (!sessionStillActive(generation, uid)) {
       throw new Error("La session a changé pendant la vérification.");
     }
     return data;
   };
-
 
   const loginWithGoogleIdToken = async (idToken) => {
     if (!auth) throw new Error("Firebase Auth n'est pas initialisé !");
@@ -1303,26 +1398,243 @@ return data;
     }
   };
 
+  // 🔹 Déconnexion
+  const logout = async () => {
+    // 🧹 Effacer toute ancienne reprise de paiement
+    clearRedirect();
 
-// 🔹 Déconnexion
-const logout = async () => {
-  // 🧹 Effacer toute ancienne reprise de paiement
-  clearRedirect();
+    if (!isGuest && !auth) return;
 
-  if (!isGuest && !auth) return;
+    const previousUid = auth.currentUser?.uid ?? null;
+    const capturedProfile = captureProfileForUid(previousUid);
+    const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
+      ? capturedProfile
+      : null;
 
-  const previousUid = auth.currentUser?.uid ?? null;
-  const capturedProfile = captureProfileForUid(previousUid);
-  const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
-    ? capturedProfile
-    : null;
+    beginSessionTransition();
+    const generation = invalidatePublishedProfile();
 
-  beginSessionTransition();
-  const generation = invalidatePublishedProfile();
+    try {
+      if (isGuest) {
+        await clearGuestCommands();
+        guestSessionRef.current = null;
+        userRef.current = null;
+        setUser(null);
+        setIsGuest(false);
+        adoptedSessionUidRef.current = null;
+        await enqueueUserDataWrite(async () => {
+          if (sessionGenerationRef.current !== generation) return;
+          await AsyncStorage.removeItem("@user_data");
+        });
+        return;
+      }
 
-  try {
-    if (isGuest) {
-      await clearGuestCommands();
+      let signOutError = null;
+      try {
+        await signOut(auth);
+      } catch (error) {
+        signOutError = error;
+        if (__DEV__) console.log("Erreur déconnexion Firebase:", error);
+      }
+
+      if (signOutError && auth.currentUser?.uid === previousUid) {
+        let restoreError = null;
+        try {
+          await restoreRealSession(previousUid, previousProfile, generation);
+        } catch (error) {
+          restoreError = error;
+          if (__DEV__)
+            console.log("Erreur restauration après déconnexion :", error);
+        }
+
+        const liveUid = auth.currentUser?.uid ?? null;
+        if (sessionGenerationRef.current !== generation) {
+          if (restoreError) throw restoreError;
+          throw signOutError;
+        }
+
+        if (liveUid === previousUid) {
+          const publishedA = publishedProfileRef.current?.uid === previousUid;
+          if (!publishedA) {
+            if (userRef.current?.uid === previousUid) {
+              userRef.current = null;
+              setUser(null);
+            }
+            setIsGuest(false);
+            adoptedSessionUidRef.current = previousUid;
+          }
+          if (restoreError) throw restoreError;
+          throw signOutError;
+        }
+
+        if (userRef.current?.uid === previousUid) {
+          userRef.current = null;
+          setUser(null);
+        }
+        if (publishedProfileRef.current?.uid === previousUid) {
+          publishedProfileRef.current = null;
+        }
+        setIsGuest(false);
+      }
+
+      if (
+        signOutError &&
+        auth.currentUser?.uid &&
+        auth.currentUser.uid !== previousUid
+      ) {
+        const foreignUid = auth.currentUser.uid;
+        if (sessionGenerationRef.current !== generation) {
+          throw signOutError;
+        }
+
+        guestSessionRef.current = null;
+        if (previousUid && userRef.current?.uid === previousUid) {
+          userRef.current = null;
+          setUser(null);
+        }
+        setIsGuest(false);
+
+        try {
+          if (
+            sessionGenerationRef.current !== generation ||
+            auth.currentUser?.uid !== foreignUid
+          ) {
+            throw signOutError;
+          }
+
+          const userDoc = await getDoc(doc(db, "users", foreignUid));
+          if (
+            sessionGenerationRef.current !== generation ||
+            auth.currentUser?.uid !== foreignUid
+          ) {
+            throw signOutError;
+          }
+
+          let userData;
+          if (userDoc.exists()) {
+            userData = { ...userDoc.data(), uid: foreignUid, isGuest: false };
+          } else {
+            const firebaseUser = auth.currentUser;
+            if (
+              !firebaseUser ||
+              firebaseUser.uid !== foreignUid ||
+              sessionGenerationRef.current !== generation
+            ) {
+              throw signOutError;
+            }
+            const names = firebaseUser.displayName
+              ? firebaseUser.displayName.split(" ")
+              : ["", ""];
+            const minimalProfile = {
+              email: firebaseUser.email,
+              emailContactVerified: false,
+              verifiedContactEmail: null,
+              emailContactVerifiedAt: null,
+              prenom: names[0] || "",
+              nom: names[1] || "",
+              telephone: "",
+              adresse: { adresse: "", ville: "", codePostal: "" },
+              avatar: null,
+              createdAt: serverTimestamp(),
+              isGuest: false,
+            };
+            const profileRef = doc(db, "users", foreignUid);
+            if (
+              sessionGenerationRef.current !== generation ||
+              auth.currentUser?.uid !== foreignUid
+            ) {
+              throw signOutError;
+            }
+            userData = await runTransaction(db, async (transaction) => {
+              if (
+                sessionGenerationRef.current !== generation ||
+                auth.currentUser?.uid !== foreignUid
+              ) {
+                throw signOutError;
+              }
+              const snap = await transaction.get(profileRef);
+              if (
+                sessionGenerationRef.current !== generation ||
+                auth.currentUser?.uid !== foreignUid
+              ) {
+                throw signOutError;
+              }
+              if (snap.exists()) {
+                return { ...snap.data(), uid: foreignUid, isGuest: false };
+              }
+              transaction.set(profileRef, minimalProfile);
+              return { ...minimalProfile, uid: foreignUid, isGuest: false };
+            });
+            if (
+              sessionGenerationRef.current !== generation ||
+              auth.currentUser?.uid !== foreignUid
+            ) {
+              throw signOutError;
+            }
+          }
+
+          if (
+            sessionGenerationRef.current !== generation ||
+            auth.currentUser?.uid !== foreignUid ||
+            userData.uid !== foreignUid
+          ) {
+            throw signOutError;
+          }
+
+          await publishRealSession(userData, generation);
+          if (sessionGenerationRef.current !== generation) {
+            throw signOutError;
+          }
+          if (
+            auth.currentUser?.uid !== foreignUid ||
+            publishedProfileRef.current?.uid !== foreignUid
+          ) {
+            if (
+              sessionGenerationRef.current === generation &&
+              publishedProfileRef.current?.uid === foreignUid
+            ) {
+              publishedProfileRef.current = null;
+            }
+            if (
+              sessionGenerationRef.current === generation &&
+              userRef.current?.uid === foreignUid
+            ) {
+              userRef.current = null;
+              setUser(null);
+            }
+            if (sessionGenerationRef.current === generation) {
+              setIsGuest(false);
+              adoptedSessionUidRef.current = auth.currentUser?.uid ?? null;
+            }
+            throw signOutError;
+          }
+          throw signOutError;
+        } catch (error) {
+          if (
+            sessionGenerationRef.current === generation &&
+            previousUid &&
+            userRef.current?.uid === previousUid
+          ) {
+            userRef.current = null;
+            setUser(null);
+          }
+          if (
+            sessionGenerationRef.current === generation &&
+            auth.currentUser?.uid === foreignUid &&
+            publishedProfileRef.current?.uid !== foreignUid
+          ) {
+            guestSessionRef.current = null;
+            setIsGuest(false);
+            adoptedSessionUidRef.current = foreignUid;
+          }
+          if (error !== signOutError && __DEV__) {
+            console.log("Erreur réconciliation après déconnexion :", error);
+          }
+          throw error;
+        }
+        return;
+      }
+
       guestSessionRef.current = null;
       userRef.current = null;
       setUser(null);
@@ -1330,279 +1642,67 @@ const logout = async () => {
       adoptedSessionUidRef.current = null;
       await enqueueUserDataWrite(async () => {
         if (sessionGenerationRef.current !== generation) return;
+        if (auth.currentUser) return;
         await AsyncStorage.removeItem("@user_data");
       });
-      return;
+    } finally {
+      endSessionTransition();
     }
-
-    let signOutError = null;
-    try {
-      await signOut(auth);
-    } catch (error) {
-      signOutError = error;
-      if (__DEV__) console.log("Erreur déconnexion Firebase:", error);
-    }
-
-    if (signOutError && auth.currentUser?.uid === previousUid) {
-      let restoreError = null;
-      try {
-        await restoreRealSession(previousUid, previousProfile, generation);
-      } catch (error) {
-        restoreError = error;
-        if (__DEV__) console.log("Erreur restauration après déconnexion :", error);
-      }
-
-      const liveUid = auth.currentUser?.uid ?? null;
-      if (sessionGenerationRef.current !== generation) {
-        if (restoreError) throw restoreError;
-        throw signOutError;
-      }
-
-      if (liveUid === previousUid) {
-        const publishedA = publishedProfileRef.current?.uid === previousUid;
-        if (!publishedA) {
-          if (userRef.current?.uid === previousUid) {
-            userRef.current = null;
-            setUser(null);
-          }
-          setIsGuest(false);
-          adoptedSessionUidRef.current = previousUid;
-        }
-        if (restoreError) throw restoreError;
-        throw signOutError;
-      }
-
-      if (userRef.current?.uid === previousUid) {
-        userRef.current = null;
-        setUser(null);
-      }
-      if (publishedProfileRef.current?.uid === previousUid) {
-        publishedProfileRef.current = null;
-      }
-      setIsGuest(false);
-    }
-
-    if (signOutError && auth.currentUser?.uid && auth.currentUser.uid !== previousUid) {
-      const foreignUid = auth.currentUser.uid;
-      if (sessionGenerationRef.current !== generation) {
-        throw signOutError;
-      }
-
-      guestSessionRef.current = null;
-      if (previousUid && userRef.current?.uid === previousUid) {
-        userRef.current = null;
-        setUser(null);
-      }
-      setIsGuest(false);
-
-      try {
-        if (
-          sessionGenerationRef.current !== generation ||
-          auth.currentUser?.uid !== foreignUid
-        ) {
-          throw signOutError;
-        }
-
-        const userDoc = await getDoc(doc(db, "users", foreignUid));
-        if (
-          sessionGenerationRef.current !== generation ||
-          auth.currentUser?.uid !== foreignUid
-        ) {
-          throw signOutError;
-        }
-
-        let userData;
-        if (userDoc.exists()) {
-          userData = { ...userDoc.data(), uid: foreignUid, isGuest: false };
-        } else {
-          const firebaseUser = auth.currentUser;
-          if (
-            !firebaseUser ||
-            firebaseUser.uid !== foreignUid ||
-            sessionGenerationRef.current !== generation
-          ) {
-            throw signOutError;
-          }
-          const names = firebaseUser.displayName
-            ? firebaseUser.displayName.split(" ")
-            : ["", ""];
-          const minimalProfile = {
-            email: firebaseUser.email,
-            emailContactVerified: false,
-            verifiedContactEmail: null,
-            emailContactVerifiedAt: null,
-            prenom: names[0] || "",
-            nom: names[1] || "",
-            telephone: "",
-            adresse: { adresse: "", ville: "", codePostal: "" },
-            avatar: null,
-            createdAt: serverTimestamp(),
-            isGuest: false,
-          };
-          const profileRef = doc(db, "users", foreignUid);
-          if (
-            sessionGenerationRef.current !== generation ||
-            auth.currentUser?.uid !== foreignUid
-          ) {
-            throw signOutError;
-          }
-          userData = await runTransaction(db, async (transaction) => {
-            if (
-              sessionGenerationRef.current !== generation ||
-              auth.currentUser?.uid !== foreignUid
-            ) {
-              throw signOutError;
-            }
-            const snap = await transaction.get(profileRef);
-            if (
-              sessionGenerationRef.current !== generation ||
-              auth.currentUser?.uid !== foreignUid
-            ) {
-              throw signOutError;
-            }
-            if (snap.exists()) {
-              return { ...snap.data(), uid: foreignUid, isGuest: false };
-            }
-            transaction.set(profileRef, minimalProfile);
-            return { ...minimalProfile, uid: foreignUid, isGuest: false };
-          });
-          if (
-            sessionGenerationRef.current !== generation ||
-            auth.currentUser?.uid !== foreignUid
-          ) {
-            throw signOutError;
-          }
-        }
-
-        if (
-          sessionGenerationRef.current !== generation ||
-          auth.currentUser?.uid !== foreignUid ||
-          userData.uid !== foreignUid
-        ) {
-          throw signOutError;
-        }
-
-        await publishRealSession(userData, generation);
-        if (sessionGenerationRef.current !== generation) {
-          throw signOutError;
-        }
-        if (
-          auth.currentUser?.uid !== foreignUid ||
-          publishedProfileRef.current?.uid !== foreignUid
-        ) {
-          if (
-            sessionGenerationRef.current === generation &&
-            publishedProfileRef.current?.uid === foreignUid
-          ) {
-            publishedProfileRef.current = null;
-          }
-          if (
-            sessionGenerationRef.current === generation &&
-            userRef.current?.uid === foreignUid
-          ) {
-            userRef.current = null;
-            setUser(null);
-          }
-          if (sessionGenerationRef.current === generation) {
-            setIsGuest(false);
-            adoptedSessionUidRef.current = auth.currentUser?.uid ?? null;
-          }
-          throw signOutError;
-        }
-        throw signOutError;
-      } catch (error) {
-        if (
-          sessionGenerationRef.current === generation &&
-          previousUid &&
-          userRef.current?.uid === previousUid
-        ) {
-          userRef.current = null;
-          setUser(null);
-        }
-        if (
-          sessionGenerationRef.current === generation &&
-          auth.currentUser?.uid === foreignUid &&
-          publishedProfileRef.current?.uid !== foreignUid
-        ) {
-          guestSessionRef.current = null;
-          setIsGuest(false);
-          adoptedSessionUidRef.current = foreignUid;
-        }
-        if (error !== signOutError && __DEV__) {
-          console.log("Erreur réconciliation après déconnexion :", error);
-        }
-        throw error;
-      }
-      return;
-    }
-
-    guestSessionRef.current = null;
-    userRef.current = null;
-    setUser(null);
-    setIsGuest(false);
-    adoptedSessionUidRef.current = null;
-    await enqueueUserDataWrite(async () => {
-      if (sessionGenerationRef.current !== generation) return;
-      if (auth.currentUser) return;
-      await AsyncStorage.removeItem("@user_data");
-    });
-  } finally {
-    endSessionTransition();
-  }
-};
-
+  };
 
   // 🔹 Mot de passe oublié
-const sendPasswordResetEmail = async (email) => {
-  if (!auth) throw new Error("Firebase Auth n'est pas initialisé !");
+  const sendPasswordResetEmail = async (email) => {
+    if (!auth) throw new Error("Firebase Auth n'est pas initialisé !");
 
-  try {
-    await firebaseSendPasswordResetEmail(auth, email);
+    try {
+      await firebaseSendPasswordResetEmail(auth, email);
+      return { success: true };
+    } catch (error) {
+      if (__DEV__) console.log("Erreur reset password:", error);
+      throw new Error(
+        error.message || "Impossible d'envoyer le lien de réinitialisation.",
+      );
+    }
+  };
+
+  // 🔐 Changer le mot de passe après vérification de l'ancien
+  const changePassword = async ({ currentPassword, newPassword } = {}) => {
+    if (isGuest || String(user?.uid || "").startsWith("guest_")) {
+      throw new Error("GUEST_ACCOUNT");
+    }
+
+    const currentUser = auth?.currentUser;
+
+    if (!currentUser) {
+      throw new Error("NO_USER_CONNECTED");
+    }
+
+    const providers = currentUser.providerData.map(
+      (provider) => provider.providerId,
+    );
+
+    if (!providers.includes("password")) {
+      throw new Error("PASSWORD_NOT_AVAILABLE");
+    }
+
+    if (!currentPassword || !newPassword) {
+      throw new Error("MISSING_PASSWORD");
+    }
+
+    if (newPassword.length < 6) {
+      throw new Error("WEAK_PASSWORD");
+    }
+
+    const credential = EmailAuthProvider.credential(
+      currentUser.email,
+      currentPassword,
+    );
+
+    await reauthenticateWithCredential(currentUser, credential);
+    await updatePassword(currentUser, newPassword);
+
     return { success: true };
-  } catch (error) {
-    if (__DEV__) console.log("Erreur reset password:", error);
-    throw new Error(error.message || "Impossible d'envoyer le lien de réinitialisation.");
-  }
-};
-
-// 🔐 Changer le mot de passe après vérification de l'ancien
-const changePassword = async ({ currentPassword, newPassword } = {}) => {
-  if (isGuest || String(user?.uid || "").startsWith("guest_")) {
-    throw new Error("GUEST_ACCOUNT");
-  }
-
-  const currentUser = auth?.currentUser;
-
-  if (!currentUser) {
-    throw new Error("NO_USER_CONNECTED");
-  }
-
-  const providers = currentUser.providerData.map(
-    (provider) => provider.providerId
-  );
-
-  if (!providers.includes("password")) {
-    throw new Error("PASSWORD_NOT_AVAILABLE");
-  }
-
-  if (!currentPassword || !newPassword) {
-    throw new Error("MISSING_PASSWORD");
-  }
-
-  if (newPassword.length < 6) {
-    throw new Error("WEAK_PASSWORD");
-  }
-
-  const credential = EmailAuthProvider.credential(
-    currentUser.email,
-    currentPassword
-  );
-
-  await reauthenticateWithCredential(currentUser, credential);
-  await updatePassword(currentUser, newPassword);
-
-  return { success: true };
-};
+  };
 
   // 🔹 Entrer en invité volontaire
   const enterAppAsGuest = async () => {
@@ -1633,11 +1733,13 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
         }
 
         if (auth.currentUser?.uid === firebaseUid) {
-          const cause = signOutError || new Error("Déconnexion du compte impossible.");
+          const cause =
+            signOutError || new Error("Déconnexion du compte impossible.");
           try {
             await restoreRealSession(firebaseUid, realSnapshot, generation);
           } catch (restoreError) {
-            if (__DEV__) console.log("Erreur restauration après échec invité :", cause);
+            if (__DEV__)
+              console.log("Erreur restauration après échec invité :", cause);
             throw restoreError;
           }
           throw cause;
@@ -1648,19 +1750,26 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
         }
 
         if (signOutError) {
-          if (sessionGenerationRef.current === generation && !auth.currentUser) {
+          if (
+            sessionGenerationRef.current === generation &&
+            !auth.currentUser
+          ) {
             guestSessionRef.current = null;
             userRef.current = null;
             setUser(null);
             setIsGuest(false);
             adoptedSessionUidRef.current = null;
             await enqueueUserDataWrite(async () => {
-              if (sessionGenerationRef.current !== generation || auth.currentUser) return;
+              if (
+                sessionGenerationRef.current !== generation ||
+                auth.currentUser
+              )
+                return;
               await AsyncStorage.removeItem("@user_data");
             });
           }
           const uncertain = new Error(
-            "La déconnexion du compte a échoué. La session invitée n'a pas été ouverte."
+            "La déconnexion du compte a échoué. La session invitée n'a pas été ouverte.",
           );
           uncertain.code = "GUEST_TRANSITION_UNCERTAIN";
           throw uncertain;
@@ -1701,7 +1810,6 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
     }
   };
 
-
   // 🔹 Mise à jour profil utilisateur
   const updateUserProfile = async (userId, newData) => {
     if (!userId || String(userId).startsWith("guest_")) return;
@@ -1712,7 +1820,14 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
       throw new Error("La session ne correspond pas à ce profil.");
     }
 
-    const champsAutorises = ["email", "prenom", "nom", "telephone", "adresse", "avatar"];
+    const champsAutorises = [
+      "email",
+      "prenom",
+      "nom",
+      "telephone",
+      "adresse",
+      "avatar",
+    ];
     const cleanData = {};
     for (const key of champsAutorises) {
       if (newData?.[key] !== undefined) {
@@ -1723,9 +1838,14 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
       cleanData.email = normalizeContactEmail(cleanData.email);
     }
 
-    const baseline = publishedProfileRef.current?.uid === uid
-      ? publishedProfileRef.current
-      : (user?.uid === uid ? user : (userRef.current?.uid === uid ? userRef.current : null));
+    const baseline =
+      publishedProfileRef.current?.uid === uid
+        ? publishedProfileRef.current
+        : user?.uid === uid
+          ? user
+          : userRef.current?.uid === uid
+            ? userRef.current
+            : null;
 
     const reserved = {};
     const patch = {};
@@ -1737,7 +1857,11 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
 
     for (const key of ["prenom", "nom", "telephone", "avatar"]) {
       if (cleanData[key] === undefined) continue;
-      if (baseline && sameProfileValue(readProfilePath(baseline, key), cleanData[key])) continue;
+      if (
+        baseline &&
+        sameProfileValue(readProfilePath(baseline, key), cleanData[key])
+      )
+        continue;
       reserve(key);
       patch[key] = cleanData[key];
     }
@@ -1750,7 +1874,13 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
       for (const sub of ["adresse", "ville", "codePostal"]) {
         if (cleanData.adresse[sub] === undefined) continue;
         const path = `adresse.${sub}`;
-        if (baseline && sameProfileValue(readProfilePath(baseline, path), cleanData.adresse[sub])) {
+        if (
+          baseline &&
+          sameProfileValue(
+            readProfilePath(baseline, path),
+            cleanData.adresse[sub],
+          )
+        ) {
           continue;
         }
         reserve(path);
@@ -1760,7 +1890,9 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
 
     let emailRequestId = null;
     if (cleanData.email !== undefined) {
-      const currentEmail = baseline ? normalizeContactEmail(baseline.email) : null;
+      const currentEmail = baseline
+        ? normalizeContactEmail(baseline.email)
+        : null;
       const emailChanged = !baseline || currentEmail !== cleanData.email;
       if (emailChanged) {
         emailRequestId = reserveFieldRequest("email", { emailChange: true });
@@ -1772,9 +1904,10 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
         patch.emailContactVerified = false;
         patch.verifiedContactEmail = null;
         patch.emailContactVerifiedAt = null;
-        if (__DEV__) console.log(
-          "📧 Nouvelle adresse de contact : ancienne vérification annulée"
-        );
+        if (__DEV__)
+          console.log(
+            "📧 Nouvelle adresse de contact : ancienne vérification annulée",
+          );
       }
     }
 
@@ -1787,7 +1920,9 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
     try {
       const ownedPaths = await enqueueFieldsWrite(paths, async () => {
         if (!sessionStillActive(generation, uid)) return [];
-        const stillOwned = paths.filter((path) => fieldRequestRef.current[path] === reserved[path]);
+        const stillOwned = paths.filter(
+          (path) => fieldRequestRef.current[path] === reserved[path],
+        );
         if (stillOwned.length === 0) return [];
         const firestorePatch = {};
         for (const path of stillOwned) {
@@ -1795,7 +1930,9 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
         }
         await updateDoc(doc(db, "users", uid), firestorePatch);
         if (!sessionStillActive(generation, uid)) return [];
-        return stillOwned.filter((path) => fieldRequestRef.current[path] === reserved[path]);
+        return stillOwned.filter(
+          (path) => fieldRequestRef.current[path] === reserved[path],
+        );
       });
 
       if (!sessionStillActive(generation, uid)) {
@@ -1803,17 +1940,20 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
       }
 
       const owned = (ownedPaths || []).filter(
-        (path) => fieldRequestRef.current[path] === reserved[path]
+        (path) => fieldRequestRef.current[path] === reserved[path],
       );
       if (owned.length === 0) {
         return { success: true };
       }
 
-      const live = publishedProfileRef.current?.uid === uid
-        ? publishedProfileRef.current
-        : (userRef.current?.uid === uid
-          ? userRef.current
-          : (baseline?.uid === uid ? baseline : null));
+      const live =
+        publishedProfileRef.current?.uid === uid
+          ? publishedProfileRef.current
+          : userRef.current?.uid === uid
+            ? userRef.current
+            : baseline?.uid === uid
+              ? baseline
+              : null;
       if (!live || !sessionStillActive(generation, uid)) {
         throw new Error("La session a changé pendant l'enregistrement.");
       }
@@ -1828,7 +1968,11 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
         writeProfilePath(nextProfile, path, patch[path]);
       }
       const stored = syncPublishedProfile(nextProfile, generation);
-      if (!stored || stored.uid !== uid || !sessionStillActive(generation, uid)) {
+      if (
+        !stored ||
+        stored.uid !== uid ||
+        !sessionStillActive(generation, uid)
+      ) {
         throw new Error("La session a changé pendant l'enregistrement.");
       }
       userRef.current = stored;
@@ -1842,7 +1986,8 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
         if (!sessionStillActive(generation, uid)) {
           throw persistError;
         }
-        if (__DEV__) console.warn("Erreur sauvegarde user AsyncStorage:", persistError);
+        if (__DEV__)
+          console.warn("Erreur sauvegarde user AsyncStorage:", persistError);
       }
       return { success: true };
     } catch (error) {
@@ -1854,269 +1999,269 @@ const changePassword = async ({ currentPassword, newPassword } = {}) => {
     }
   };
 
-
-
   const updateUserAddress = async (userId, newAddress) =>
     updateUserProfile(userId, { adresse: newAddress });
-	  // 🔹 Suppression de compte
+  // 🔹 Suppression de compte
 
-
-
-const deleteGuestStorage = async (generation) => {
-  await enqueueUserDataWrite(async () => {
-    if (sessionGenerationRef.current !== generation) {
-      throw new Error("La session a changé pendant la suppression.");
-    }
-
-    const rawUser = await AsyncStorage.getItem("@user_data");
-    const rawOrders = await AsyncStorage.getItem("@app_commandes");
-    let userRemoved = false;
-    let ordersRemoved = false;
-
-    try {
-      await AsyncStorage.removeItem("@user_data");
-      userRemoved = true;
-      await AsyncStorage.removeItem("@app_commandes");
-      ordersRemoved = true;
-    } catch (removeError) {
-      try {
-        if (userRemoved && rawUser != null) {
-          await AsyncStorage.setItem("@user_data", rawUser);
-        }
-        if (ordersRemoved && rawOrders != null) {
-          await AsyncStorage.setItem("@app_commandes", rawOrders);
-        }
-      } catch (restoreError) {
-        if (__DEV__) console.log("Erreur suppression locale :", removeError);
-        restoreError.guestStorageRestoreFailed = true;
-        throw restoreError;
-      }
-      removeError.guestStorageRestored = true;
-      removeError.restoredRawUser = rawUser;
-      throw removeError;
-    }
-  });
-};
-
-const deleteAccount = async ({ password, googleIdToken } = {}) => {
-  // Suppression locale uniquement pour les invités.
-  if (isGuest || String(user?.uid || "").startsWith("guest_")) {
-    const guestSnapshot = isValidGuestProfile(user)
-      ? (captureProfileForUid(user.uid) || user)
-      : null;
-
-    guestLoginInProgressRef.current = true;
-    beginSessionTransition();
-    const generation = invalidatePublishedProfile();
-    if (isValidGuestProfile(guestSnapshot) && !auth.currentUser) {
-      guestSessionRef.current = guestSnapshot;
-    }
-
-    try {
-      await deleteGuestStorage(generation);
-      guestSessionRef.current = null;
-      userRef.current = null;
-      setUser(null);
-      setIsGuest(false);
-      adoptedSessionUidRef.current = null;
-      return { success: true, guest: true };
-    } catch (error) {
-      if (
-        sessionGenerationRef.current === generation &&
-        !auth.currentUser &&
-        isValidGuestProfile(guestSnapshot)
-      ) {
-        try {
-          if (error?.guestStorageRestoreFailed) {
-            await restoreLiveProfile(guestSnapshot, generation);
-          } else {
-            let memoryProfile = guestSnapshot;
-            if (typeof error?.restoredRawUser === "string") {
-              try {
-                const parsed = JSON.parse(error.restoredRawUser);
-                if (parsed?.uid === guestSnapshot.uid) {
-                  memoryProfile = parsed;
-                }
-              } catch (_) {}
-            }
-            guestSessionRef.current = memoryProfile;
-            const published = syncPublishedProfile(memoryProfile, generation);
-            if (!published || published.uid !== guestSnapshot.uid) {
-              throw new Error("Restauration du profil impossible.");
-            }
-            userRef.current = published;
-            setUser(published);
-            setIsGuest(true);
-            adoptedSessionUidRef.current = published.uid;
-          }
-        } catch (restoreError) {
-          if (__DEV__) console.log("Erreur suppression du compte invité :", error);
-          throw restoreError;
-        }
-      }
-      throw error;
-    } finally {
-      guestLoginInProgressRef.current = false;
-      endSessionTransition();
-    }
-  }
-
-  const currentUser = auth?.currentUser;
-
-  if (!currentUser) {
-    throw new Error("Aucun utilisateur connecté.");
-  }
-
-  beginSessionTransition();
-
-  try {
-    if (__DEV__) console.log("[DIAGNOSTIC SUPPRESSION]", {
-      firebaseUserConnected: Boolean(auth?.currentUser),
-      providerIds: currentUser.providerData.map(
-        (provider) => provider.providerId
-      ),
-      hasFirebaseEmail: Boolean(currentUser.email),
-      profileEmailMatchesFirebase: Boolean(
-        currentUser.email &&
-        user?.email &&
-        currentUser.email.trim().toLowerCase() ===
-          user.email.trim().toLowerCase()
-      ),
-      profileUidMatchesFirebase: Boolean(
-        user?.uid && user.uid === currentUser.uid
-      ),
-      passwordReceived: typeof password === "string" && password.length > 0,
-    });
-
-    const providers = currentUser.providerData.map(
-      (provider) => provider.providerId
-    );
-
-    let credential;
-
-    if (providers.includes("password")) {
-      if (!password) {
-        const error = new Error("PASSWORD_REQUIRED");
-        error.code = "PASSWORD_REQUIRED";
-        throw error;
-      }
-
-      credential = EmailAuthProvider.credential(
-        currentUser.email,
-        password
-      );
-    } else if (providers.includes("google.com")) {
-      if (!googleIdToken) {
-        const error = new Error("GOOGLE_REAUTH_REQUIRED");
-        error.code = "GOOGLE_REAUTH_REQUIRED";
-        throw error;
-      }
-
-      credential = GoogleAuthProvider.credential(googleIdToken);
-    } else {
-      throw new Error("Méthode de connexion non prise en charge.");
-    }
-
-    // Véritable reconnexion : actualise auth_time côté Firebase.
-	if (__DEV__) console.log("[SUPPRESSION] Étape 1 : début de la réauthentification");
-    await reauthenticateWithCredential(currentUser, credential);
-	if (__DEV__) console.log("[SUPPRESSION] Étape 1 : réauthentification réussie");
-
-    const uid = auth.currentUser?.uid ?? null;
-    if (!uid) {
-      throw new Error("Aucun utilisateur connecté.");
-    }
-    const snapshotCandidate = captureProfileForUid(uid);
-    const snapshot = isRealAccountProfile(snapshotCandidate, uid)
-      ? snapshotCandidate
-      : null;
-    const generation = invalidatePublishedProfile();
-    let serverDeleted = false;
-
-    try {
-      const liveUser = auth.currentUser;
-      const token = await liveUser.getIdToken(true);
-      if (sessionGenerationRef.current !== generation || auth.currentUser?.uid !== uid) {
+  const deleteGuestStorage = async (generation) => {
+    await enqueueUserDataWrite(async () => {
+      if (sessionGenerationRef.current !== generation) {
         throw new Error("La session a changé pendant la suppression.");
       }
 
-      const response = await fetch(`${SERVER_URL}/account/delete`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({}),
-      });
-
-      const data = await response.json().catch(() => ({}));
-      if (__DEV__) console.log("[SUPPRESSION] Réponse serveur :", {
-        status: response.status,
-        ok: response.ok,
-        code: data.code || null,
-        error: data.error || null,
-      });
-
-      if (!response.ok) {
-        const error = new Error(
-          data.error || "Impossible de supprimer le compte."
-        );
-        error.code = data.code || "ACCOUNT_DELETE_FAILED";
-        throw error;
-      }
-
-      serverDeleted = true;
-      let storageError = null;
-      try {
-        await enqueueUserDataWrite(async () => {
-          if (sessionGenerationRef.current !== generation) {
-            throw new Error("La session a changé pendant la suppression.");
-          }
-          await AsyncStorage.removeItem("@user_data");
-          await AsyncStorage.removeItem("@app_commandes");
-        });
-      } catch (cleanupError) {
-        storageError = cleanupError;
-      }
+      const rawUser = await AsyncStorage.getItem("@user_data");
+      const rawOrders = await AsyncStorage.getItem("@app_commandes");
+      let userRemoved = false;
+      let ordersRemoved = false;
 
       try {
-        await signOut(auth);
-      } catch (signOutError) {
-        if (!storageError) storageError = signOutError;
-        else if (__DEV__) console.log("Erreur déconnexion après suppression :", signOutError);
-      }
-
-      guestSessionRef.current = null;
-      userRef.current = null;
-      setUser(null);
-      setIsGuest(false);
-      adoptedSessionUidRef.current = null;
-      if (storageError) throw storageError;
-      return { success: true };
-    } catch (error) {
-      if (
-        !serverDeleted &&
-        sessionGenerationRef.current === generation &&
-        auth.currentUser?.uid === uid
-      ) {
+        await AsyncStorage.removeItem("@user_data");
+        userRemoved = true;
+        await AsyncStorage.removeItem("@app_commandes");
+        ordersRemoved = true;
+      } catch (removeError) {
         try {
-          await restoreRealSession(uid, snapshot, generation);
+          if (userRemoved && rawUser != null) {
+            await AsyncStorage.setItem("@user_data", rawUser);
+          }
+          if (ordersRemoved && rawOrders != null) {
+            await AsyncStorage.setItem("@app_commandes", rawOrders);
+          }
         } catch (restoreError) {
-          if (__DEV__) console.log("Erreur suppression compte :", error);
+          if (__DEV__) console.log("Erreur suppression locale :", removeError);
+          restoreError.guestStorageRestoreFailed = true;
           throw restoreError;
         }
+        removeError.guestStorageRestored = true;
+        removeError.restoredRawUser = rawUser;
+        throw removeError;
       }
-      throw error;
+    });
+  };
+
+  const deleteAccount = async ({ password, googleIdToken } = {}) => {
+    // Suppression locale uniquement pour les invités.
+    if (isGuest || String(user?.uid || "").startsWith("guest_")) {
+      const guestSnapshot = isValidGuestProfile(user)
+        ? captureProfileForUid(user.uid) || user
+        : null;
+
+      guestLoginInProgressRef.current = true;
+      beginSessionTransition();
+      const generation = invalidatePublishedProfile();
+      if (isValidGuestProfile(guestSnapshot) && !auth.currentUser) {
+        guestSessionRef.current = guestSnapshot;
+      }
+
+      try {
+        await deleteGuestStorage(generation);
+        guestSessionRef.current = null;
+        userRef.current = null;
+        setUser(null);
+        setIsGuest(false);
+        adoptedSessionUidRef.current = null;
+        return { success: true, guest: true };
+      } catch (error) {
+        if (
+          sessionGenerationRef.current === generation &&
+          !auth.currentUser &&
+          isValidGuestProfile(guestSnapshot)
+        ) {
+          try {
+            if (error?.guestStorageRestoreFailed) {
+              await restoreLiveProfile(guestSnapshot, generation);
+            } else {
+              let memoryProfile = guestSnapshot;
+              if (typeof error?.restoredRawUser === "string") {
+                try {
+                  const parsed = JSON.parse(error.restoredRawUser);
+                  if (parsed?.uid === guestSnapshot.uid) {
+                    memoryProfile = parsed;
+                  }
+                } catch (_) {}
+              }
+              guestSessionRef.current = memoryProfile;
+              const published = syncPublishedProfile(memoryProfile, generation);
+              if (!published || published.uid !== guestSnapshot.uid) {
+                throw new Error("Restauration du profil impossible.");
+              }
+              userRef.current = published;
+              setUser(published);
+              setIsGuest(true);
+              adoptedSessionUidRef.current = published.uid;
+            }
+          } catch (restoreError) {
+            if (__DEV__)
+              console.log("Erreur suppression du compte invité :", error);
+            throw restoreError;
+          }
+        }
+        throw error;
+      } finally {
+        guestLoginInProgressRef.current = false;
+        endSessionTransition();
+      }
     }
-  } catch (error) {
-    if (__DEV__) console.log("Erreur suppression compte :", error);
-    throw error;
-  } finally {
-    endSessionTransition();
-  }
-};
 
+    const currentUser = auth?.currentUser;
 
+    if (!currentUser) {
+      throw new Error("Aucun utilisateur connecté.");
+    }
+
+    beginSessionTransition();
+
+    try {
+      if (__DEV__)
+        console.log("[DIAGNOSTIC SUPPRESSION]", {
+          firebaseUserConnected: Boolean(auth?.currentUser),
+          providerIds: currentUser.providerData.map(
+            (provider) => provider.providerId,
+          ),
+          hasFirebaseEmail: Boolean(currentUser.email),
+          profileEmailMatchesFirebase: Boolean(
+            currentUser.email &&
+            user?.email &&
+            currentUser.email.trim().toLowerCase() ===
+              user.email.trim().toLowerCase(),
+          ),
+          profileUidMatchesFirebase: Boolean(
+            user?.uid && user.uid === currentUser.uid,
+          ),
+          passwordReceived: typeof password === "string" && password.length > 0,
+        });
+
+      const providers = currentUser.providerData.map(
+        (provider) => provider.providerId,
+      );
+
+      let credential;
+
+      if (providers.includes("password")) {
+        if (!password) {
+          const error = new Error("PASSWORD_REQUIRED");
+          error.code = "PASSWORD_REQUIRED";
+          throw error;
+        }
+
+        credential = EmailAuthProvider.credential(currentUser.email, password);
+      } else if (providers.includes("google.com")) {
+        if (!googleIdToken) {
+          const error = new Error("GOOGLE_REAUTH_REQUIRED");
+          error.code = "GOOGLE_REAUTH_REQUIRED";
+          throw error;
+        }
+
+        credential = GoogleAuthProvider.credential(googleIdToken);
+      } else {
+        throw new Error("Méthode de connexion non prise en charge.");
+      }
+
+      // Véritable reconnexion : actualise auth_time côté Firebase.
+      if (__DEV__)
+        console.log("[SUPPRESSION] Étape 1 : début de la réauthentification");
+      await reauthenticateWithCredential(currentUser, credential);
+      if (__DEV__)
+        console.log("[SUPPRESSION] Étape 1 : réauthentification réussie");
+
+      const uid = auth.currentUser?.uid ?? null;
+      if (!uid) {
+        throw new Error("Aucun utilisateur connecté.");
+      }
+      const snapshotCandidate = captureProfileForUid(uid);
+      const snapshot = isRealAccountProfile(snapshotCandidate, uid)
+        ? snapshotCandidate
+        : null;
+      const generation = invalidatePublishedProfile();
+      let serverDeleted = false;
+
+      try {
+        const liveUser = auth.currentUser;
+        const token = await liveUser.getIdToken(true);
+        if (
+          sessionGenerationRef.current !== generation ||
+          auth.currentUser?.uid !== uid
+        ) {
+          throw new Error("La session a changé pendant la suppression.");
+        }
+
+        const response = await fetch(`${SERVER_URL}/account/delete`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (__DEV__)
+          console.log("[SUPPRESSION] Réponse serveur :", {
+            status: response.status,
+            ok: response.ok,
+            code: data.code || null,
+            error: data.error || null,
+          });
+
+        if (!response.ok) {
+          const error = new Error(
+            data.error || "Impossible de supprimer le compte.",
+          );
+          error.code = data.code || "ACCOUNT_DELETE_FAILED";
+          throw error;
+        }
+
+        serverDeleted = true;
+        let storageError = null;
+        try {
+          await enqueueUserDataWrite(async () => {
+            if (sessionGenerationRef.current !== generation) {
+              throw new Error("La session a changé pendant la suppression.");
+            }
+            await AsyncStorage.removeItem("@user_data");
+            await AsyncStorage.removeItem("@app_commandes");
+          });
+        } catch (cleanupError) {
+          storageError = cleanupError;
+        }
+
+        try {
+          await signOut(auth);
+        } catch (signOutError) {
+          if (!storageError) storageError = signOutError;
+          else if (__DEV__)
+            console.log("Erreur déconnexion après suppression :", signOutError);
+        }
+
+        guestSessionRef.current = null;
+        userRef.current = null;
+        setUser(null);
+        setIsGuest(false);
+        adoptedSessionUidRef.current = null;
+        if (storageError) throw storageError;
+        return { success: true };
+      } catch (error) {
+        if (
+          !serverDeleted &&
+          sessionGenerationRef.current === generation &&
+          auth.currentUser?.uid === uid
+        ) {
+          try {
+            await restoreRealSession(uid, snapshot, generation);
+          } catch (restoreError) {
+            if (__DEV__) console.log("Erreur suppression compte :", error);
+            throw restoreError;
+          }
+        }
+        throw error;
+      }
+    } catch (error) {
+      if (__DEV__) console.log("Erreur suppression compte :", error);
+      throw error;
+    } finally {
+      endSessionTransition();
+    }
+  };
 
   // ✅ Redirection
   const setRedirectToPayment = (commande) => {
@@ -2125,7 +2270,7 @@ const deleteAccount = async ({ password, googleIdToken } = {}) => {
     setPendingCommande(commande || null);
   };
 
-    const clearRedirect = () => {
+  const clearRedirect = () => {
     setRedirectAfterLogin(null);
     setPendingCommande(null);
   };
@@ -2136,11 +2281,11 @@ const deleteAccount = async ({ password, googleIdToken } = {}) => {
         user,
         isGuest,
         loading,
-		emailVerificationRequired,
-		login,
+        emailVerificationRequired,
+        login,
         register,
-		envoyerVerificationEmail,
-		confirmerVerificationEmail,
+        envoyerVerificationEmail,
+        confirmerVerificationEmail,
         logout: () => {
           const result = logout();
           result.catch((error) => {
@@ -2151,10 +2296,10 @@ const deleteAccount = async ({ password, googleIdToken } = {}) => {
         loginWithGoogleIdToken,
         enterAppAsGuest,
         updateUserProfile,
-		refreshUserProfile,
+        refreshUserProfile,
         updateUserAddress,
         sendPasswordResetEmail,
-		changePassword,
+        changePassword,
         clearGuestCommands,
         removeGuestOrder,
         markGuestOrderAsPaid,
@@ -2165,7 +2310,7 @@ const deleteAccount = async ({ password, googleIdToken } = {}) => {
         // 🎬 Vidéo de bienvenue
         showLoginVideo,
         dismissLoginVideo,
-		deleteAccount,
+        deleteAccount,
       }}
     >
       {children}

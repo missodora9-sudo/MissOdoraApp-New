@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Dimensions
+  Dimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Icon from "react-native-vector-icons/MaterialIcons";
@@ -23,7 +23,8 @@ const { width, height } = Dimensions.get("window");
 const SCALE = Math.min(width / 430, height / 900, 0.75);
 const NUM_COLUMNS = 2;
 const ITEM_MARGIN = 4 * SCALE;
-const ITEM_WIDTH = (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 30 * SCALE) / NUM_COLUMNS;
+const ITEM_WIDTH =
+  (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 30 * SCALE) / NUM_COLUMNS;
 
 const BACKGROUND_URL =
   "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/MissOdora_3_Femme.png";
@@ -85,7 +86,12 @@ export default function FemmeScreen({ navigation }) {
         onPress={() => handleVoirProduit(item)}
         activeOpacity={0.9}
       >
-        <View style={[styles.originBadge, isDubai ? styles.dubaiBadge : styles.franceBadge]}>
+        <View
+          style={[
+            styles.originBadge,
+            isDubai ? styles.dubaiBadge : styles.franceBadge,
+          ]}
+        >
           <Text style={styles.originBadgeText}>
             {isDubai ? t("dubaiFlag") : t("franceFlag")}
           </Text>
@@ -112,7 +118,11 @@ export default function FemmeScreen({ navigation }) {
 
           {item.contenances && item.contenances.length > 0 && (
             <View style={styles.contenancesRow}>
-              <Icon name="straighten" size={10 * SCALE} color="rgba(85, 85, 85, 0.7)" />
+              <Icon
+                name="straighten"
+                size={10 * SCALE}
+                color="rgba(85, 85, 85, 0.7)"
+              />
               <Text style={styles.contenancesText}>
                 {item.contenances.join(" • ")}
               </Text>
@@ -121,10 +131,12 @@ export default function FemmeScreen({ navigation }) {
 
           {item.origine && (
             <View style={styles.origineRow}>
-              <Icon name="place" size={10 * SCALE} color="rgba(85, 85, 85, 0.7)" />
-              <Text style={styles.origineText}>
-                {item.origine}
-              </Text>
+              <Icon
+                name="place"
+                size={10 * SCALE}
+                color="rgba(85, 85, 85, 0.7)"
+              />
+              <Text style={styles.origineText}>{item.origine}</Text>
             </View>
           )}
 
@@ -158,8 +170,8 @@ export default function FemmeScreen({ navigation }) {
 
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <View style={styles.container}>
-         <TopToolbar navigation={navigation} theme="awan" />
-		 
+          <TopToolbar navigation={navigation} theme="awan" />
+
           <View style={styles.header}>
             <TouchableOpacity
               style={styles.backButton}
@@ -172,8 +184,12 @@ export default function FemmeScreen({ navigation }) {
             <View style={styles.headerContent}>
               <Icon name="woman" size={18 * SCALE} color="#FFD700" />
               <View style={styles.headerTexts}>
-                <Text style={styles.headerTitle}>{t("womenCatalog") || "Femme"}</Text>
-                <Text style={styles.headerSubtitle}>{t("womenCollection") || "Parfums & soins"}</Text>
+                <Text style={styles.headerTitle}>
+                  {t("womenCatalog") || "Femme"}
+                </Text>
+                <Text style={styles.headerSubtitle}>
+                  {t("womenCollection") || "Parfums & soins"}
+                </Text>
               </View>
             </View>
           </View>
@@ -183,7 +199,9 @@ export default function FemmeScreen({ navigation }) {
               <Icon name="search" size={16 * SCALE} color="#FFD700" />
               <TextInput
                 style={styles.searchInput}
-                placeholder={t("common.search_placeholder") || t("searchPerfume")}
+                placeholder={
+                  t("common.search_placeholder") || t("searchPerfume")
+                }
                 placeholderTextColor="#FFFFFF"
                 value={searchQuery}
                 onChangeText={handleSearch}
@@ -215,7 +233,11 @@ export default function FemmeScreen({ navigation }) {
             renderItem={renderProductItem}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Icon name="search-off" size={35 * SCALE} color="rgba(255, 215, 0, 0.5)" />
+                <Icon
+                  name="search-off"
+                  size={35 * SCALE}
+                  color="rgba(255, 215, 0, 0.5)"
+                />
                 <Text style={styles.emptyText}>{t("noProductsFound")}</Text>
               </View>
             }
@@ -225,7 +247,6 @@ export default function FemmeScreen({ navigation }) {
     </View>
   );
 }
-
 
 const styles = StyleSheet.create({
   mainContainer: {
@@ -260,22 +281,22 @@ const styles = StyleSheet.create({
     borderBottomColor: "#E8B9C5",
   },
   backButton: {
-  position: "absolute",
-  left: 12 * SCALE,
-  width: 38 * SCALE,
-  height: 38 * SCALE,
-  borderRadius: 19 * SCALE,
-  justifyContent: "center",
-  alignItems: "center",
-  backgroundColor: "#765334",
-  borderWidth: 1.5,
-  borderColor: "#E8CC96",
-  shadowColor: "#000000",
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.35,
-  shadowRadius: 4,
-  elevation: 5,
-},
+    position: "absolute",
+    left: 12 * SCALE,
+    width: 38 * SCALE,
+    height: 38 * SCALE,
+    borderRadius: 19 * SCALE,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#765334",
+    borderWidth: 1.5,
+    borderColor: "#E8CC96",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 5,
+  },
   headerContent: {
     flexDirection: "row",
     alignItems: "center",
@@ -301,24 +322,23 @@ const styles = StyleSheet.create({
     padding: 12 * SCALE,
     paddingBottom: 8 * SCALE,
   },
-  
- 
-searchWrapper: {
-  flexDirection: "row",
-  alignItems: "center",
-  backgroundColor: "#C6A16B",
-  borderRadius: 15 * SCALE,
-  paddingHorizontal: 14 * SCALE,
-  paddingVertical: 11 * SCALE,
-  marginBottom: 8 * SCALE,
-  borderWidth: 1,
-  borderColor: "#E5C995",
-  shadowColor: "#000000",
-  shadowOffset: { width: 0, height: 3 },
-  shadowOpacity: 0.20,
-  shadowRadius: 5,
-  elevation: 4,
-},
+
+  searchWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#C6A16B",
+    borderRadius: 15 * SCALE,
+    paddingHorizontal: 14 * SCALE,
+    paddingVertical: 11 * SCALE,
+    marginBottom: 8 * SCALE,
+    borderWidth: 1,
+    borderColor: "#E5C995",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    elevation: 4,
+  },
 
   searchInput: {
     flex: 1,

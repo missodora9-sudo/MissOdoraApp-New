@@ -9,7 +9,7 @@ import {
   TextInput,
   Animated,
   Dimensions,
-  ImageBackground
+  ImageBackground,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Icon from "react-native-vector-icons/MaterialIcons";
@@ -47,8 +47,8 @@ const COLLECTION_IMAGES = {
   "CRÈME & SOINS": `${IMAGE_BASE_URL}dubai-soins.png`,
   "COLLECTION DIVERS": `${IMAGE_BASE_URL}dubai-divers.png`,
   "EAU DE MILKY": `${IMAGE_BASE_URL}dubai-milky.png`,
-  "COFFRETS": `${IMAGE_BASE_URL}dubai-coffrets.png`,
-  "BRUMES": `${IMAGE_BASE_URL}dubai-brumes.png`,
+  COFFRETS: `${IMAGE_BASE_URL}dubai-coffrets.png`,
+  BRUMES: `${IMAGE_BASE_URL}dubai-brumes.png`,
   "AIR FRESHENERS": `${IMAGE_BASE_URL}dubai-air-fresh.png`,
 };
 
@@ -70,8 +70,8 @@ const COLLECTION_THEMES = {
   "CRÈME & SOINS": { couleur1: "#FFE4E1", couleur2: "#FFB6C1" },
   "COLLECTION DIVERS": { couleur1: "#2F4F4F", couleur2: "#696969" },
   "EAU DE MILKY": { couleur1: "#F0E68C", couleur2: "#FFFACD" },
-  "COFFRETS": { couleur1: "#DAA520", couleur2: "#FFD700" },
-  "BRUMES": { couleur1: "#87CEEB", couleur2: "#ADD8E6" },
+  COFFRETS: { couleur1: "#DAA520", couleur2: "#FFD700" },
+  BRUMES: { couleur1: "#87CEEB", couleur2: "#ADD8E6" },
   "AIR FRESHENERS": { couleur1: "#20B2AA", couleur2: "#40E0D0" },
 };
 
@@ -91,29 +91,68 @@ export default function MarquesScreen({ navigation }) {
 
   const getCollectionDescription = (marque) => {
     const translations = {
-      "OUD DE DUBAI": t("collections.oud_de_dubai") || t("collection_descriptions.OUD DE DUBAI"),
-      "GOLD DE DUBAI": t("collections.gold_de_dubai") || t("collection_descriptions.GOLD DE DUBAI"),
-      "DESERT DE DUBAI": t("collections.desert_de_dubai") || t("collection_descriptions.DESERT DE DUBAI"),
-      "ROYAL DE DUBAI": t("collections.royal_de_dubai") || t("collection_descriptions.ROYAL DE DUBAI"),
-      "LATTAFA PRIDE": t("collections.lattafa_pride") || t("collection_descriptions.LATTAFA PRIDE"),
-      "MUSK COLLECTION": t("collections.musk_collection") || t("collection_descriptions.MUSK COLLECTION"),
-      "KHAIR COLLECTION": t("collections.khair_collection") || t("collection_descriptions.KHAIR COLLECTION"),
-      "GULF ORCHID": t("collections.gulf_orchid") || t("collection_descriptions.GULF ORCHID"),
-      "YARA COLLECTION": t("collections.yara_collection") || t("collection_descriptions.YARA COLLECTION"),
-      "AMEERAT COLLECTION": t("collections.ameerat_collection") || t("collection_descriptions.AMEERAT COLLECTION"),
-      "OUD & ORIENTAL": t("collections.oud_oriental") || t("collection_descriptions.OUD & ORIENTAL"),
-      "FAKHAR COLLECTION": t("collections.fakhar_collection") || t("collection_descriptions.FAKHAR COLLECTION"),
-      "PHILOS COLLECTION": t("collections.philos_collection") || t("collection_descriptions.PHILOS COLLECTION"),
-      "ITHRA COLLECTION": t("collections.ithra_collection") || t("collection_descriptions.ITHRA COLLECTION"),
-      "CRÈME & SOINS": t("collections.creme_soins") || t("collection_descriptions.CRÈME & SOINS"),
-      "COLLECTION DIVERS": t("collections.collection_divers") || t("collection_descriptions.COLLECTION DIVERS"),
-      "EAU DE MILKY": t("collections.eau_de_milky") || t("collection_descriptions.EAU DE MILKY"),
-      "COFFRETS": t("collections.coffrets") || t("collection_descriptions.COFFRETS"),
-      "BRUMES": t("collections.brumes") || t("collection_descriptions.BRUMES"),
-      "AIR FRESHENERS": t("collections.air_fresheners") || t("collection_descriptions.AIR FRESHENERS"),
+      "OUD DE DUBAI":
+        t("collections.oud_de_dubai") ||
+        t("collection_descriptions.OUD DE DUBAI"),
+      "GOLD DE DUBAI":
+        t("collections.gold_de_dubai") ||
+        t("collection_descriptions.GOLD DE DUBAI"),
+      "DESERT DE DUBAI":
+        t("collections.desert_de_dubai") ||
+        t("collection_descriptions.DESERT DE DUBAI"),
+      "ROYAL DE DUBAI":
+        t("collections.royal_de_dubai") ||
+        t("collection_descriptions.ROYAL DE DUBAI"),
+      "LATTAFA PRIDE":
+        t("collections.lattafa_pride") ||
+        t("collection_descriptions.LATTAFA PRIDE"),
+      "MUSK COLLECTION":
+        t("collections.musk_collection") ||
+        t("collection_descriptions.MUSK COLLECTION"),
+      "KHAIR COLLECTION":
+        t("collections.khair_collection") ||
+        t("collection_descriptions.KHAIR COLLECTION"),
+      "GULF ORCHID":
+        t("collections.gulf_orchid") ||
+        t("collection_descriptions.GULF ORCHID"),
+      "YARA COLLECTION":
+        t("collections.yara_collection") ||
+        t("collection_descriptions.YARA COLLECTION"),
+      "AMEERAT COLLECTION":
+        t("collections.ameerat_collection") ||
+        t("collection_descriptions.AMEERAT COLLECTION"),
+      "OUD & ORIENTAL":
+        t("collections.oud_oriental") ||
+        t("collection_descriptions.OUD & ORIENTAL"),
+      "FAKHAR COLLECTION":
+        t("collections.fakhar_collection") ||
+        t("collection_descriptions.FAKHAR COLLECTION"),
+      "PHILOS COLLECTION":
+        t("collections.philos_collection") ||
+        t("collection_descriptions.PHILOS COLLECTION"),
+      "ITHRA COLLECTION":
+        t("collections.ithra_collection") ||
+        t("collection_descriptions.ITHRA COLLECTION"),
+      "CRÈME & SOINS":
+        t("collections.creme_soins") ||
+        t("collection_descriptions.CRÈME & SOINS"),
+      "COLLECTION DIVERS":
+        t("collections.collection_divers") ||
+        t("collection_descriptions.COLLECTION DIVERS"),
+      "EAU DE MILKY":
+        t("collections.eau_de_milky") ||
+        t("collection_descriptions.EAU DE MILKY"),
+      COFFRETS:
+        t("collections.coffrets") || t("collection_descriptions.COFFRETS"),
+      BRUMES: t("collections.brumes") || t("collection_descriptions.BRUMES"),
+      "AIR FRESHENERS":
+        t("collections.air_fresheners") ||
+        t("collection_descriptions.AIR FRESHENERS"),
     };
 
-    return translations[marque] || t("collections.default_description", { marque });
+    return (
+      translations[marque] || t("collections.default_description", { marque })
+    );
   };
 
   const COLLECTION_KEY_MAP = {
@@ -134,13 +173,15 @@ export default function MarquesScreen({ navigation }) {
     "CRÈME & SOINS": "collections.creme_soins",
     "COLLECTION DIVERS": "collections.collection_divers",
     "EAU DE MILKY": "collections.eau_de_milky",
-    "COFFRETS": "collections.coffrets",
-    "BRUMES": "collections.brumes",
+    COFFRETS: "collections.coffrets",
+    BRUMES: "collections.brumes",
     "AIR FRESHENERS": "collections.air_fresheners",
   };
 
   const allCollections = toutesLesMarques.map((marque) => {
-    const nomTraduit = COLLECTION_KEY_MAP[marque] ? t(COLLECTION_KEY_MAP[marque]) : marque;
+    const nomTraduit = COLLECTION_KEY_MAP[marque]
+      ? t(COLLECTION_KEY_MAP[marque])
+      : marque;
     return {
       id: marque,
       nom: nomTraduit,
@@ -151,7 +192,8 @@ export default function MarquesScreen({ navigation }) {
         t("collections.product_count", {
           count: produitsParMarque[marque]?.length || 0,
         }) || `${produitsParMarque[marque]?.length || 0} ${t("products")}`,
-      imageUrl: COLLECTION_IMAGES[marque] || `${IMAGE_BASE_URL}dubai-collection.png`,
+      imageUrl:
+        COLLECTION_IMAGES[marque] || `${IMAGE_BASE_URL}dubai-collection.png`,
       produitsCount: produitsParMarque[marque]?.length || 0,
     };
   });
@@ -159,7 +201,9 @@ export default function MarquesScreen({ navigation }) {
   const collectionsFiltrees = allCollections.filter((collection) => {
     if (
       collection.nom.toLowerCase().includes(debouncedRecherche.toLowerCase()) ||
-      collection.description.toLowerCase().includes(debouncedRecherche.toLowerCase())
+      collection.description
+        .toLowerCase()
+        .includes(debouncedRecherche.toLowerCase())
     ) {
       return true;
     }
@@ -167,7 +211,7 @@ export default function MarquesScreen({ navigation }) {
     if (debouncedRecherche.trim() !== "") {
       const produitsCollection = produitsParMarque[collection.id] || [];
       return produitsCollection.some((produit) =>
-        produit.nom?.toLowerCase().includes(debouncedRecherche.toLowerCase())
+        produit.nom?.toLowerCase().includes(debouncedRecherche.toLowerCase()),
       );
     }
 
@@ -203,7 +247,9 @@ export default function MarquesScreen({ navigation }) {
           const searchLower = text.toLowerCase();
 
           for (const produits of Object.values(produitsParMarque)) {
-            if (produits.some((p) => p.nom?.toLowerCase().includes(searchLower))) {
+            if (
+              produits.some((p) => p.nom?.toLowerCase().includes(searchLower))
+            ) {
               trouve = true;
               break;
             }
@@ -264,7 +310,8 @@ export default function MarquesScreen({ navigation }) {
   };
 
   const renderCollectionCard = (collection) => {
-    if (!collection) return <View style={[styles.collectionCard, styles.emptyCard]} />;
+    if (!collection)
+      return <View style={[styles.collectionCard, styles.emptyCard]} />;
 
     return (
       <TouchableOpacity
@@ -330,7 +377,9 @@ export default function MarquesScreen({ navigation }) {
             <View style={styles.headerContent}>
               <Icon name="spa" size={18 * SCALE} color="#FFD700" />
               <View style={styles.headerTexts}>
-                <Text style={styles.headerTitle}>{t("app.name") || "MISS ODORA"}</Text>
+                <Text style={styles.headerTitle}>
+                  {t("app.name") || "MISS ODORA"}
+                </Text>
                 <Text style={styles.headerSubtitle}>
                   {t("app.subtitle") || "LUXE PARFUMÉ DE DUBAÏ"}
                 </Text>
@@ -343,7 +392,9 @@ export default function MarquesScreen({ navigation }) {
               <Icon name="search" size={16 * SCALE} color="#FFD700" />
               <TextInput
                 style={styles.searchInput}
-                placeholder={t("common.search_placeholder") || t("searchCollection")}
+                placeholder={
+                  t("common.search_placeholder") || t("searchCollection")
+                }
                 placeholderTextColor="rgba(255, 255, 255, 0.7)"
                 value={recherche}
                 onChangeText={handleSearchChange}
@@ -361,8 +412,9 @@ export default function MarquesScreen({ navigation }) {
               )}
             </View>
             <Text style={styles.collectionCount}>
-              {t("collections.available", { count: collectionsFiltrees.length }) ||
-                `${collectionsFiltrees.length} ${t("collections")}`}
+              {t("collections.available", {
+                count: collectionsFiltrees.length,
+              }) || `${collectionsFiltrees.length} ${t("collections")}`}
             </Text>
           </View>
 
@@ -400,9 +452,13 @@ export default function MarquesScreen({ navigation }) {
                   },
                 ]}
               >
-                <View style={styles.column}>{renderCollectionCard(item.left)}</View>
+                <View style={styles.column}>
+                  {renderCollectionCard(item.left)}
+                </View>
                 <View style={styles.columnSpacing} />
-                <View style={styles.column}>{renderCollectionCard(item.right)}</View>
+                <View style={styles.column}>
+                  {renderCollectionCard(item.right)}
+                </View>
               </Animated.View>
             )}
             ListEmptyComponent={
@@ -427,7 +483,8 @@ export default function MarquesScreen({ navigation }) {
                   }}
                 >
                   <Text style={styles.resetButtonText}>
-                    {t("common.view_all_collections") || t("viewAllCollections")}
+                    {t("common.view_all_collections") ||
+                      t("viewAllCollections")}
                   </Text>
                 </TouchableOpacity>
               </View>

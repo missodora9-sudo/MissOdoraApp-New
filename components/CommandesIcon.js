@@ -7,21 +7,19 @@ export default function CommandesIcon({ navigation }) {
   const totalCommandes = commandes.length;
 
   return (
-    <TouchableOpacity 
-      onPress={() => navigation.navigate("MesCommandes")} 
+    <TouchableOpacity
+      onPress={() => navigation.navigate("MesCommandes")}
       style={styles.container}
     >
       <Text style={styles.icon}>📦</Text>
-      {totalCommandes > 0 && (
-        <Text style={styles.badge}>{totalCommandes}</Text>
-      )}
+      {totalCommandes > 0 && <Text style={styles.badge}>{totalCommandes}</Text>}
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    position: 'relative',
+    position: "relative",
     padding: 8,
     marginRight: 8,
   },
@@ -29,17 +27,17 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   badge: {
-    position: 'absolute',
+    position: "absolute",
     right: 0,
     top: 0,
-    backgroundColor: '#ff3b30',
-    color: 'white',
+    backgroundColor: "#ff3b30",
+    color: "white",
     borderRadius: 10,
     minWidth: 18,
     height: 18,
-    textAlign: 'center',
+    textAlign: "center",
     fontSize: 12,
-    fontWeight: 'bold',
+    fontWeight: "bold",
     lineHeight: 18,
   },
 });

@@ -1,22 +1,22 @@
-import React from 'react';
-import { TouchableOpacity, View, Text, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { palette, gradient, radius, spacing, shadow } from './theme';
+import React from "react";
+import { TouchableOpacity, View, Text, StyleSheet } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { palette, gradient, radius, spacing, shadow } from "./theme";
 
 export default function BrandButton({
   title,
   onPress,
-  variant = 'gold',
+  variant = "gold",
   disabled = false,
   left,
   right,
   style,
   textStyle,
-  size = 'md',
+  size = "md",
   noShadow = false,
 }) {
-  const isSmall = size === 'sm';
-  const isLarge = size === 'lg';
+  const isSmall = size === "sm";
+  const isLarge = size === "lg";
 
   const gradientStyle = [
     styles.gradient,
@@ -28,7 +28,7 @@ export default function BrandButton({
     styles.text,
     isSmall && styles.textSm,
     isLarge && styles.textLg,
-    variant === 'blue' && styles.textGold,
+    variant === "blue" && styles.textGold,
     disabled && styles.textDisabled,
     textStyle,
   ];
@@ -47,7 +47,7 @@ export default function BrandButton({
     </View>
   );
 
-  if (variant === 'gold') {
+  if (variant === "gold") {
     return (
       <TouchableOpacity
         style={[
@@ -61,7 +61,7 @@ export default function BrandButton({
         activeOpacity={0.9}
       >
         <LinearGradient
-          colors={disabled ? ['#d6d6d6', '#bdbdbd'] : gradient.primaryGold}
+          colors={disabled ? ["#d6d6d6", "#bdbdbd"] : gradient.primaryGold}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={gradientStyle}
@@ -72,7 +72,7 @@ export default function BrandButton({
     );
   }
 
-  if (variant === 'blue') {
+  if (variant === "blue") {
     return (
       <TouchableOpacity
         style={[
@@ -86,7 +86,7 @@ export default function BrandButton({
         activeOpacity={0.9}
       >
         <LinearGradient
-          colors={disabled ? ['#d6d6d6', '#bdbdbd'] : gradient.primaryBlue}
+          colors={disabled ? ["#d6d6d6", "#bdbdbd"] : gradient.primaryBlue}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={gradientStyle}
@@ -110,7 +110,13 @@ export default function BrandButton({
       disabled={disabled}
       activeOpacity={0.9}
     >
-      <View style={[styles.gradient, isSmall && styles.gradientSm, isLarge && styles.gradientLg]}>
+      <View
+        style={[
+          styles.gradient,
+          isSmall && styles.gradientSm,
+          isLarge && styles.gradientLg,
+        ]}
+      >
         {content}
       </View>
     </TouchableOpacity>
@@ -120,20 +126,20 @@ export default function BrandButton({
 const styles = StyleSheet.create({
   wrapper: {
     borderRadius: radius.xl,
-    overflow: 'hidden',
-    alignSelf: 'center',
-    maxWidth: '100%',
+    overflow: "hidden",
+    alignSelf: "center",
+    maxWidth: "100%",
   },
 
   gradient: {
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
     borderRadius: radius.xl,
     minHeight: 44,
-    maxWidth: '100%',
+    maxWidth: "100%",
   },
 
   gradientSm: {
@@ -149,20 +155,20 @@ const styles = StyleSheet.create({
   },
 
   content: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    maxWidth: '100%',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+    maxWidth: "100%",
     flexShrink: 1,
   },
 
   text: {
     color: palette.white,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: "700",
     letterSpacing: 0.3,
-    textAlign: 'center',
+    textAlign: "center",
     flexShrink: 1,
   },
 
@@ -179,25 +185,25 @@ const styles = StyleSheet.create({
   },
 
   textDisabled: {
-    color: '#666',
+    color: "#666",
   },
 
   iconLeft: {
     marginRight: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
 
   iconRight: {
     marginLeft: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
 
   defaultButton: {
-    backgroundColor: 'rgba(255,255,255,0.95)',
+    backgroundColor: "rgba(255,255,255,0.95)",
     borderWidth: 1,
-    borderColor: 'rgba(201,168,106,0.3)',
+    borderColor: "rgba(201,168,106,0.3)",
   },
 
   disabledWrapper: {

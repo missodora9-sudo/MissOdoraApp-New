@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Dimensions
+  Dimensions,
 } from "react-native";
 import { usePanier } from "../context/PanierContext";
 import { LinearGradient } from "expo-linear-gradient";
@@ -24,14 +24,13 @@ const { width, height } = Dimensions.get("window");
 const SCALE = Math.min(width / 430, height / 900, 0.75);
 const NUM_COLUMNS = 2;
 const ITEM_MARGIN = 4 * SCALE;
-const ITEM_WIDTH = (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 30 * SCALE) / NUM_COLUMNS;
+const ITEM_WIDTH =
+  (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 30 * SCALE) / NUM_COLUMNS;
 
 const BACKGROUND_URL =
   "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond8.png";
 const BACKGROUND_SRC =
-  brandConfig &&
-  brandConfig.backgrounds &&
-  brandConfig.backgrounds.diversScreen
+  brandConfig && brandConfig.backgrounds && brandConfig.backgrounds.diversScreen
     ? brandConfig.backgrounds.diversScreen
     : BACKGROUND_URL;
 
@@ -58,7 +57,7 @@ export default function DiversScreen({ navigation }) {
       nomComplet: `${produit.nom} - 100ml`,
       contenance: "100ml",
       disponible: true,
-      estVenteFlash: false
+      estVenteFlash: false,
     });
   };
 
@@ -69,10 +68,10 @@ export default function DiversScreen({ navigation }) {
         contenances: ["50ml", "100ml"],
         prixParContenance: {
           "50ml": produit.prix,
-          "100ml": produit.prix * 1.8
+          "100ml": produit.prix * 1.8,
         },
-        disponible: true
-      }
+        disponible: true,
+      },
     });
   };
 
@@ -129,7 +128,12 @@ export default function DiversScreen({ navigation }) {
         onPress={() => handleVoirProduit(item)}
         activeOpacity={0.9}
       >
-        <View style={[styles.originBadge, isDubai ? styles.dubaiBadge : styles.franceBadge]}>
+        <View
+          style={[
+            styles.originBadge,
+            isDubai ? styles.dubaiBadge : styles.franceBadge,
+          ]}
+        >
           <Text style={styles.originBadgeText}>
             {isDubai ? t("dubaiFlag") : t("franceFlag")}
           </Text>
@@ -156,7 +160,11 @@ export default function DiversScreen({ navigation }) {
 
           {item.contenances && item.contenances.length > 0 && (
             <View style={styles.contenancesRow}>
-              <Icon name="straighten" size={10 * SCALE} color="rgba(85, 85, 85, 0.7)" />
+              <Icon
+                name="straighten"
+                size={10 * SCALE}
+                color="rgba(85, 85, 85, 0.7)"
+              />
               <Text style={styles.contenancesText}>
                 {item.contenances.join(" • ")}
               </Text>
@@ -165,10 +173,12 @@ export default function DiversScreen({ navigation }) {
 
           {item.origine && (
             <View style={styles.origineRow}>
-              <Icon name="place" size={10 * SCALE} color="rgba(85, 85, 85, 0.7)" />
-              <Text style={styles.origineText}>
-                {item.origine}
-              </Text>
+              <Icon
+                name="place"
+                size={10 * SCALE}
+                color="rgba(85, 85, 85, 0.7)"
+              />
+              <Text style={styles.origineText}>{item.origine}</Text>
             </View>
           )}
 
@@ -192,9 +202,7 @@ export default function DiversScreen({ navigation }) {
                 color="#fff"
                 style={styles.addButtonIcon}
               />
-              <Text style={styles.addButtonText}>
-                {t("addToCart")}
-              </Text>
+              <Text style={styles.addButtonText}>{t("addToCart")}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -212,17 +220,17 @@ export default function DiversScreen({ navigation }) {
         blurRadius={backgroundError ? 0 : 6}
         pointerEvents="none"
       >
-<LinearGradient
-  colors={[
-    "rgba(16,19,29,0.95)",
-    "rgba(16,19,29,0.78)",
-    "rgba(32,38,56,0.72)"
-  ]}
-  start={{ x: 0.5, y: 0 }}
-  end={{ x: 0.5, y: 1 }}
-  style={styles.overlayScrim}
-  pointerEvents="none"
-/>
+        <LinearGradient
+          colors={[
+            "rgba(16,19,29,0.95)",
+            "rgba(16,19,29,0.78)",
+            "rgba(32,38,56,0.72)",
+          ]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={styles.overlayScrim}
+          pointerEvents="none"
+        />
       </ImageBackground>
 
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
@@ -242,7 +250,9 @@ export default function DiversScreen({ navigation }) {
               <Icon name="category" size={18 * SCALE} color="#FFD700" />
               <View style={styles.headerTexts}>
                 <Text style={styles.headerTitle}>{t("diversCollection")}</Text>
-                <Text style={styles.headerSubtitle}>{t("exceptionalPerfumes")}</Text>
+                <Text style={styles.headerSubtitle}>
+                  {t("exceptionalPerfumes")}
+                </Text>
               </View>
             </View>
           </View>
@@ -252,7 +262,9 @@ export default function DiversScreen({ navigation }) {
               <Icon name="search" size={16 * SCALE} color="#FFD700" />
               <TextInput
                 style={styles.searchInput}
-                placeholder={t("common.search_placeholder") || t("searchPerfume")}
+                placeholder={
+                  t("common.search_placeholder") || t("searchPerfume")
+                }
                 placeholderTextColor="rgba(255, 255, 255, 0.7)"
                 value={searchQuery}
                 onChangeText={handleSearch}
@@ -277,21 +289,30 @@ export default function DiversScreen({ navigation }) {
 
           <View style={styles.filtersContainer}>
             <TouchableOpacity
-              style={[styles.filterButton, activeFilter === "all" && styles.filterButtonActive]}
+              style={[
+                styles.filterButton,
+                activeFilter === "all" && styles.filterButtonActive,
+              ]}
               onPress={() => handleFilterByOrigin("all")}
             >
               <Text style={styles.filterButtonText}>{t("all")}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.filterButton, activeFilter === "dubai" && styles.filterButtonActive]}
+              style={[
+                styles.filterButton,
+                activeFilter === "dubai" && styles.filterButtonActive,
+              ]}
               onPress={() => handleFilterByOrigin("dubai")}
             >
               <Text style={styles.filterButtonText}>{t("dubaiFlag")}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.filterButton, activeFilter === "france" && styles.filterButtonActive]}
+              style={[
+                styles.filterButton,
+                activeFilter === "france" && styles.filterButtonActive,
+              ]}
               onPress={() => handleFilterByOrigin("france")}
             >
               <Text style={styles.filterButtonText}>{t("franceFlag")}</Text>
@@ -308,7 +329,11 @@ export default function DiversScreen({ navigation }) {
             renderItem={renderProductItem}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Icon name="search-off" size={35 * SCALE} color="rgba(255, 215, 0, 0.5)" />
+                <Icon
+                  name="search-off"
+                  size={35 * SCALE}
+                  color="rgba(255, 215, 0, 0.5)"
+                />
                 <Text style={styles.emptyText}>{t("noProductsFound")}</Text>
               </View>
             }
@@ -318,7 +343,6 @@ export default function DiversScreen({ navigation }) {
     </View>
   );
 }
-
 
 const styles = StyleSheet.create({
   mainContainer: {

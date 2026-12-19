@@ -7,7 +7,7 @@ import {
   connectAuthEmulator,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  signOut
+  signOut,
 } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { USE_FIREBASE_EMULATORS } from "./runtimeConfig";
@@ -22,7 +22,7 @@ import {
   getDoc,
   updateDoc,
   setDoc,
-  serverTimestamp
+  serverTimestamp,
 } from "firebase/firestore";
 
 // --- Configuration Firebase ---
@@ -36,7 +36,6 @@ const firebaseConfig = {
   measurementId: "G-M8G5DYBCL2",
 };
 
-
 // --- Initialisation isolée de Firebase ---
 const TEST_APP_NAME = "MissOdora-Isolated-Test";
 
@@ -47,14 +46,10 @@ const testFirebaseConfig = {
 };
 
 const app = USE_FIREBASE_EMULATORS
-  ? (
-      getApps().find((item) => item.name === TEST_APP_NAME) ||
-      initializeApp(testFirebaseConfig, TEST_APP_NAME)
-    )
-  : (
-      getApps().find((item) => item.name === "[DEFAULT]") ||
-      initializeApp(firebaseConfig)
-    );
+  ? getApps().find((item) => item.name === TEST_APP_NAME) ||
+    initializeApp(testFirebaseConfig, TEST_APP_NAME)
+  : getApps().find((item) => item.name === "[DEFAULT]") ||
+    initializeApp(firebaseConfig);
 
 // --- Initialisation Auth avec persistance ---
 let auth;
@@ -73,11 +68,9 @@ const db = getFirestore(app);
 // --- Connexion aux émulateurs uniquement en mode test ---
 if (USE_FIREBASE_EMULATORS) {
   if (!globalThis.__MISSODORA_AUTH_EMULATOR_CONNECTED__) {
-    connectAuthEmulator(
-      auth,
-      "http://192.168.1.81:9099",
-      { disableWarnings: true }
-    );
+    connectAuthEmulator(auth, "http://192.168.1.81:9099", {
+      disableWarnings: true,
+    });
 
     globalThis.__MISSODORA_AUTH_EMULATOR_CONNECTED__ = true;
   }
@@ -93,11 +86,14 @@ if (USE_FIREBASE_EMULATORS) {
   console.log("🔒 MISSODORA : Firebase de production");
 }
 
-
 // --- Fonctions d'authentification ---
 const registerWithEmail = async (email, password) => {
   try {
-    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+    const userCredential = await createUserWithEmailAndPassword(
+      auth,
+      email,
+      password,
+    );
     return userCredential.user;
   } catch (error) {
     console.error("Erreur inscription :", error);
@@ -107,7 +103,11 @@ const registerWithEmail = async (email, password) => {
 
 const loginWithEmail = async (email, password) => {
   try {
-    const userCredential = await signInWithEmailAndPassword(auth, email, password);
+    const userCredential = await signInWithEmailAndPassword(
+      auth,
+      email,
+      password,
+    );
     return userCredential.user;
   } catch (error) {
     console.error("Erreur connexion :", error);
@@ -129,10 +129,10 @@ const logout = async () => {
 const voirStockComplet = async () => {
   try {
     const snapshot = await getDocs(collection(db, "produits"));
-    return snapshot.docs.map(doc => ({ 
-      id: doc.id, 
+    return snapshot.docs.map((doc) => ({
+      id: doc.id,
       ...doc.data(),
-      enStock: (doc.data().stock || 0) > 0
+      enStock: (doc.data().stock || 0) > 0,
     }));
   } catch (error) {
     console.error("❌ Erreur lecture stock:", error);
@@ -145,10 +145,10 @@ const voirStockParMarque = async (marque) => {
   try {
     const q = query(collection(db, "produits"), where("marque", "==", marque));
     const snapshot = await getDocs(q);
-    return snapshot.docs.map(doc => ({ 
-      id: doc.id, 
+    return snapshot.docs.map((doc) => ({
+      id: doc.id,
       ...doc.data(),
-      enStock: (doc.data().stock || 0) > 0
+      enStock: (doc.data().stock || 0) > 0,
     }));
   } catch (error) {
     console.error(`❌ Erreur lecture stock ${marque}:`, error);
@@ -161,9 +161,9 @@ const voirRuptureStock = async () => {
   try {
     const q = query(collection(db, "produits"), where("stock", "<=", 0));
     const snapshot = await getDocs(q);
-    return snapshot.docs.map(doc => ({ 
-      id: doc.id, 
-      ...doc.data() 
+    return snapshot.docs.map((doc) => ({
+      id: doc.id,
+      ...doc.data(),
     }));
   } catch (error) {
     console.error("❌ Erreur lecture ruptures:", error);
@@ -176,7 +176,7 @@ const voirProduit = async (produitId) => {
   try {
     const docRef = doc(db, "produits", produitId);
     const docSnap = await getDoc(docRef);
-    
+
     if (docSnap.exists()) {
       const data = docSnap.data();
 
@@ -190,7 +190,7 @@ const voirProduit = async (produitId) => {
         stockInfini: data.stockInfini ?? true,
 
         // 🔥 NE JAMAIS TRANSFORMER CONTENANCES
-        contenances: data.contenances
+        contenances: data.contenances,
       };
     } else {
       if (__DEV__) console.log("❌ Produit non trouvé");
@@ -206,9 +206,9 @@ const voirProduit = async (produitId) => {
 const mettreAJourStock = async (produitId, nouveauStock) => {
   try {
     const produitRef = doc(db, "produits", produitId);
-    await updateDoc(produitRef, { 
+    await updateDoc(produitRef, {
       stock: nouveauStock,
-      updatedAt: serverTimestamp() 
+      updatedAt: serverTimestamp(),
     });
     return { success: true, nouveauStock };
   } catch (error) {
@@ -225,7 +225,7 @@ const ajouterProduit = async (produitData) => {
       ...produitData,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      stock: produitData.stock || 0
+      stock: produitData.stock || 0,
     };
     await setDoc(docRef, nouveauProduit);
     return { id: docRef.id, ...nouveauProduit };
@@ -242,17 +242,10 @@ export const gestionStock = {
   voirRuptureStock,
   voirProduit,
   mettreAJourStock,
-  ajouterProduit
+  ajouterProduit,
 };
 
 // Export principal
-export { 
-  app, 
-  auth, 
-  db, 
-  registerWithEmail, 
-  loginWithEmail, 
-  logout 
-};
+export { app, auth, db, registerWithEmail, loginWithEmail, logout };
 
 export default app;

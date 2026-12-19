@@ -9,7 +9,7 @@ import {
   ScrollView,
   Dimensions,
   ActivityIndicator,
-  Modal
+  Modal,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePanier } from "../context/PanierContext";
@@ -48,20 +48,38 @@ const getTranslatedDescription = (produitData, t, i18n) => {
   const normalizedUpper = normalizeKey(upperCaseKey);
 
   const currentLang = i18n.language || "fr";
-  const supportedLangs = ["fr", "en", "ar", "de", "ru", "it", "es", "pt", "tr", "fa", "zh"];
+  const supportedLangs = [
+    "fr",
+    "en",
+    "ar",
+    "de",
+    "ru",
+    "it",
+    "es",
+    "pt",
+    "tr",
+    "fa",
+    "zh",
+  ];
 
   if (i18n.store?.data) {
-    for (const lang of [currentLang, ...supportedLangs.filter((l) => l !== currentLang)]) {
+    for (const lang of [
+      currentLang,
+      ...supportedLangs.filter((l) => l !== currentLang),
+    ]) {
       const langData = i18n.store.data[lang]?.translation;
       if (!langData) continue;
 
-      if (langData.productDescriptions && langData.productDescriptions[upperCaseKey]) {
+      if (
+        langData.productDescriptions &&
+        langData.productDescriptions[upperCaseKey]
+      ) {
         return langData.productDescriptions[upperCaseKey];
       }
 
       if (langData.productDescriptions) {
         const matchKey = Object.keys(langData.productDescriptions).find(
-          (k) => normalizeKey(k) === normalizedUpper
+          (k) => normalizeKey(k) === normalizedUpper,
         );
         if (matchKey) {
           return langData.productDescriptions[matchKey];
@@ -83,12 +101,16 @@ const getTranslatedDescription = (produitData, t, i18n) => {
     `${nomKey}Notes`,
     `${nomKey}_description`,
     `${nomKey}_notes`,
-    nomKey
+    nomKey,
   ];
 
   for (const key of variations) {
     const translation = t(key, { defaultValue: null });
-    if (translation && translation !== key && !translation.includes("missing")) {
+    if (
+      translation &&
+      translation !== key &&
+      !translation.includes("missing")
+    ) {
       return translation;
     }
   }
@@ -112,7 +134,7 @@ const getTranslatedDescription = (produitData, t, i18n) => {
       pt: "Um oud real excepcional, envelhecido em barris de carvalho por 7 anos. Notas de açafrão, sândalo e couro envelhecido. Fixação excepcional de 12+ horas.",
       tr: "7 yıl meşe fıçılarda olgunlaştırılmış istisnai bir kraliyet oudu. Safran, sandal ağacı ve eskitilmiş deri notaları. 12+ saat olağanüstü kalıcılık.",
       fa: "یک عود سلطنتی استثنایی، که به مدت ۷ سال در بشکه‌های بلوط کهنه شده است. نت‌های زعفران، چوب صندل و چرم کهنه شده. ماندگاری استثنایی بیش از ۱۲ ساعت.",
-      zh: "卓越的皇家沉香，在橡木桶中陈化7年。藏红花、檀香和陈年皮革的香调。卓越的留香时间超过12小时。"
+      zh: "卓越的皇家沉香，在橡木桶中陈化7年。藏红花、檀香和陈年皮革的香调。卓越的留香时间超过12小时。",
     },
     sultanGold: {
       fr: "Un parfum majestueux aux notes d'or, d'ambre et de musc. Inspiré par la richesse des sultans.",
@@ -125,7 +147,7 @@ const getTranslatedDescription = (produitData, t, i18n) => {
       pt: "Uma fragrância majestosa com notas de ouro, âmbar e almíscar. Inspirada na riqueza dos sultões.",
       tr: "Altın, amber ve misk notalarına sahip görkemli bir parfüm. Sultanların zenginliğinden ilham almıştır.",
       fa: "عطری با شکوه با نت‌های طلا، عنبر و مشک. برگرفته از ثروت سلاطین.",
-      zh: "带有金色、琥珀和麝香香调的宏伟香水。灵感来自苏丹的财富。"
+      zh: "带有金色、琥珀和麝香香调的宏伟香水。灵感来自苏丹的财富。",
     },
     arabianNights: {
       fr: "Un voyage olfactif à travers les nuits arabes. Notes d'encens, de rose et d'oud.",
@@ -138,7 +160,7 @@ const getTranslatedDescription = (produitData, t, i18n) => {
       pt: "Uma viagem olfativa pelas noites árabes. Notas de incenso, rosa e oud.",
       tr: "Arap gecelerinde koku yolculuğu. Tütsü, gül ve oud notaları.",
       fa: "سفری بویایی در شب‌های عربی. نت‌های کندر، گل سرخ و عود.",
-      zh: "穿越阿拉伯夜晚的嗅觉之旅。香、玫瑰和沉香的香调。"
+      zh: "穿越阿拉伯夜晚的嗅觉之旅。香、玫瑰和沉香的香调。",
     },
     desertRose: {
       fr: "La rose du désert capturée dans un flacon. Notes de rose, de safran et de bois de cèdre.",
@@ -151,13 +173,16 @@ const getTranslatedDescription = (produitData, t, i18n) => {
       pt: "Rosa do deserto capturada em uma garrafa. Notas de rosa, açafrão e madeira de cedro.",
       tr: "Çölde gül bir şişede yakalandı. Gül, safran ve sedir ağacı notaları.",
       fa: "گل بیابانی در بطری اسیر شد. نت‌های گل سرخ، زعفران و چوب سدر.",
-      zh: "沙漠玫瑰装瓶。玫瑰、藏红花和雪松的香调。"
-    }
+      zh: "沙漠玫瑰装瓶。玫瑰、藏红花和雪松的香调。",
+    },
   };
 
   const searchStr = nomKey.toLowerCase().replace(/\s+/g, "");
   for (const [key, value] of Object.entries(fallbackDescriptions)) {
-    if (searchStr.includes(key.toLowerCase()) || key.toLowerCase().includes(searchStr)) {
+    if (
+      searchStr.includes(key.toLowerCase()) ||
+      key.toLowerCase().includes(searchStr)
+    ) {
       const translation = value[currentLang] || value.en || value.fr;
       if (translation) {
         return translation;
@@ -207,63 +232,68 @@ export default function ProduitScreen({ route, navigation }) {
       description: getTranslatedDescription(produitBrut, t, i18n),
       nomKey: produitBrut.nomKey,
       typeKey: produitBrut.typeKey,
-      notesKey: produitBrut.notesKey
+      notesKey: produitBrut.notesKey,
     };
   }, [produitBrut, t, i18n.language]);
 
+  const contenances = useMemo(() => {
+    // Vente Flash : seule la contenance configurée est autorisée.
+    if (produitBrut.estVenteFlash === true) {
+      const contenanceFlash = produitBrut.contenance;
+      const prixFlash = Number(produitBrut.prixFlash);
+      const prixNormal = Number(
+        produitBrut.prixNormal ?? produitBrut.ancienPrix,
+      );
 
-const contenances = useMemo(() => {
-  // Vente Flash : seule la contenance configurée est autorisée.
-  if (produitBrut.estVenteFlash === true) {
-    const contenanceFlash = produitBrut.contenance;
-    const prixFlash = Number(produitBrut.prixFlash);
-    const prixNormal = Number(produitBrut.prixNormal ?? produitBrut.ancienPrix);
+      if (
+        !contenanceFlash ||
+        !Number.isFinite(prixFlash) ||
+        prixFlash <= 0 ||
+        !Number.isFinite(prixNormal) ||
+        prixNormal <= prixFlash
+      ) {
+        return [];
+      }
 
-    if (
-      !contenanceFlash ||
-      !Number.isFinite(prixFlash) ||
-      prixFlash <= 0 ||
-      !Number.isFinite(prixNormal) ||
-      prixNormal <= prixFlash
-    ) {
-      return [];
+      return [
+        {
+          contenance: contenanceFlash,
+          prix: prixFlash,
+          ancienPrix: prixNormal,
+        },
+      ];
     }
 
-    return [{
-      contenance: contenanceFlash,
-      prix: prixFlash,
-      ancienPrix: prixNormal
-    }];
-  }
+    // Produits classiques : fonctionnement actuel inchangé.
+    const prixOfficiels = getPrixParContenance(produitBrut.nom);
 
-  // Produits classiques : fonctionnement actuel inchangé.
-  const prixOfficiels = getPrixParContenance(produitBrut.nom);
+    const contenancesProduit =
+      Array.isArray(produitBrut.contenances) &&
+      produitBrut.contenances.length > 0
+        ? produitBrut.contenances
+        : Object.keys(prixOfficiels);
 
-  const contenancesProduit =
-    Array.isArray(produitBrut.contenances) &&
-    produitBrut.contenances.length > 0
-      ? produitBrut.contenances
-      : Object.keys(prixOfficiels);
-
-  return contenancesProduit
-    .map((contenance) => ({
-      contenance,
-      prix: prixOfficiels[contenance] ?? 0
-    }))
-    .filter((item) => item.prix > 0);
-}, [produitBrut]);
+    return contenancesProduit
+      .map((contenance) => ({
+        contenance,
+        prix: prixOfficiels[contenance] ?? 0,
+      }))
+      .filter((item) => item.prix > 0);
+  }, [produitBrut]);
 
   const [contenanceSelectionnee, setContenanceSelectionnee] = useState(
-    contenances[0]?.contenance ?? "50ml"
+    contenances[0]?.contenance ?? "50ml",
   );
 
   useEffect(() => {
-  setContenanceSelectionnee(contenances[0]?.contenance ?? "");
-}, [produitBrut.id]);
+    setContenanceSelectionnee(contenances[0]?.contenance ?? "");
+  }, [produitBrut.id]);
 
   const contenanceActuelle = useMemo(
-    () => contenances.find((c) => c.contenance === contenanceSelectionnee) ?? contenances[0],
-    [contenances, contenanceSelectionnee]
+    () =>
+      contenances.find((c) => c.contenance === contenanceSelectionnee) ??
+      contenances[0],
+    [contenances, contenanceSelectionnee],
   );
 
   const [quantite, setQuantite] = useState(1);
@@ -291,9 +321,9 @@ const contenances = useMemo(() => {
       "CRÈME & SOINS": ["#FFE4E1", "#FFB6C1"],
       "COLLECTION DIVERS": ["#2F4F4F", "#696969"],
       "EAU DE MILKY": ["#F0E68C", "#FFFACD"],
-      "COFFRETS": ["#DAA520", "#FFD700"],
-      "BRUMES": ["#87CEEB", "#ADD8E6"],
-      "AIR FRESHENERS": ["#20B2AA", "#40E0D0"]
+      COFFRETS: ["#DAA520", "#FFD700"],
+      BRUMES: ["#87CEEB", "#ADD8E6"],
+      "AIR FRESHENERS": ["#20B2AA", "#40E0D0"],
     };
 
     return colorMap[collection] || ["#0c2461", "#FFD700"];
@@ -303,28 +333,34 @@ const contenances = useMemo(() => {
   const headerColor = colors[0];
 
   const handleAddToCart = () => {
-   if (!contenanceActuelle || !contenanceActuelle.prix || contenanceActuelle.prix <= 0) {
-  Alert.alert(
-    t("error"),
-    "Le tarif de ce parfum n'est pas disponible."
-  );
-  return;
-}
+    if (
+      !contenanceActuelle ||
+      !contenanceActuelle.prix ||
+      contenanceActuelle.prix <= 0
+    ) {
+      Alert.alert(t("error"), "Le tarif de ce parfum n'est pas disponible.");
+      return;
+    }
 
     const venteFlash = produitBrut.estVenteFlash === true;
-    const campaignId = venteFlash && typeof produitBrut.campaignId === "string"
-      ? produitBrut.campaignId.trim()
-      : "";
+    const campaignId =
+      venteFlash && typeof produitBrut.campaignId === "string"
+        ? produitBrut.campaignId.trim()
+        : "";
     if (venteFlash && !campaignId) {
       Alert.alert(
         t("error"),
-        "Cette vente flash n'a pas d'identifiant de campagne."
+        "Cette vente flash n'a pas d'identifiant de campagne.",
       );
       return;
     }
     if (venteFlash) {
       const fin = produitBrut.endTimestamp;
-      if (typeof fin !== "number" || !Number.isFinite(fin) || fin <= Date.now()) {
+      if (
+        typeof fin !== "number" ||
+        !Number.isFinite(fin) ||
+        fin <= Date.now()
+      ) {
         Alert.alert(t("error"), t("flashSaleExpired"));
         return;
       }
@@ -332,7 +368,7 @@ const contenances = useMemo(() => {
 
     const articlePanier = {
       id: `${produit.id || Date.now().toString()}-${contenanceActuelle.contenance}`,
-	  productId: String(produitBrut.id || produit.id),
+      productId: String(produitBrut.id || produit.id),
       nomKey: produit.nomKey,
       nom: produit.nom,
       nomComplet: `${produit.nom} - ${contenanceActuelle.contenance}`,
@@ -354,10 +390,14 @@ const contenances = useMemo(() => {
       notes: produit.notes || t("perfumeDubai"),
       prixParContenance: {},
       estVenteFlash: produitBrut.estVenteFlash === true,
-flashId: produitBrut.flashId || null,
-prixFlash: produitBrut.prixFlash ?? null,
-prixNormal: produitBrut.prixNormal ?? produitBrut.ancienPrix ?? null,
-ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBrut.ancienPrix ?? null
+      flashId: produitBrut.flashId || null,
+      prixFlash: produitBrut.prixFlash ?? null,
+      prixNormal: produitBrut.prixNormal ?? produitBrut.ancienPrix ?? null,
+      ancienPrix:
+        contenanceActuelle.ancienPrix ??
+        produitBrut.prixNormal ??
+        produitBrut.ancienPrix ??
+        null,
     };
     if (venteFlash) articlePanier.campaignId = campaignId;
 
@@ -371,13 +411,13 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
       [
         {
           text: t("continueShopping"),
-          style: "cancel"
+          style: "cancel",
         },
         {
           text: t("viewCart"),
-          onPress: () => navigation.navigate("Panier")
-        }
-      ]
+          onPress: () => navigation.navigate("Panier"),
+        },
+      ],
     );
   };
 
@@ -388,10 +428,15 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
   if (!produit || !produit.nom) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-        <LinearGradient colors={["#f8f9fa", "#ffffff"]} style={styles.container}>
+        <LinearGradient
+          colors={["#f8f9fa", "#ffffff"]}
+          style={styles.container}
+        >
           <View style={styles.emptyContainer}>
             <Icon name="error-outline" size={50} color="#6c757d" />
-            <Text style={[styles.emptyText, { color: "#495057" }]}>{t("productNotFound")}</Text>
+            <Text style={[styles.emptyText, { color: "#495057" }]}>
+              {t("productNotFound")}
+            </Text>
             <TouchableOpacity
               style={[styles.retourButton, { borderColor: headerColor }]}
               onPress={() => navigation.goBack()}
@@ -411,7 +456,7 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
       ? "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png"
       : produit.image ||
         produit.imageUrl ||
-        "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png"
+        "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png",
   };
 
   return (
@@ -439,13 +484,21 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
             {produit.collection || t("collection")}
           </Text>
           {produit.type && (
-            <Text style={[styles.bannerSubtitle, { color: "rgba(255, 255, 255, 0.9)" }]}>
+            <Text
+              style={[
+                styles.bannerSubtitle,
+                { color: "rgba(255, 255, 255, 0.9)" },
+              ]}
+            >
               {produit.type}
             </Text>
           )}
         </LinearGradient>
 
-        <ScrollView contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.contentContainer}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.imageContainer}>
             {imageLoading && !imageError && (
               <ActivityIndicator size="large" color={headerColor} />
@@ -473,72 +526,91 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
             )}
 
             {produit.status && (
-              <View style={[styles.statusBadge, { backgroundColor: headerColor }]}>
-                <Text style={[styles.statusText, { color: "#fff" }]}>{produit.status}</Text>
+              <View
+                style={[styles.statusBadge, { backgroundColor: headerColor }]}
+              >
+                <Text style={[styles.statusText, { color: "#fff" }]}>
+                  {produit.status}
+                </Text>
               </View>
             )}
           </View>
 
           <View style={styles.productInfo}>
-            <Text style={[styles.nom, { color: "#212529" }]}>{produit.nom}</Text>
+            <Text style={[styles.nom, { color: "#212529" }]}>
+              {produit.nom}
+            </Text>
 
-		 {/* --- DÉBUT DU BLOC GENRE --- */}
-{produit.type && (
-  <View style={styles.genreContainer}>
-    {/* On garde le type complet en petit */}
-    <Text style={styles.typeComplet}>{produit.type}</Text>
+            {/* --- DÉBUT DU BLOC GENRE --- */}
+            {produit.type && (
+              <View style={styles.genreContainer}>
+                {/* On garde le type complet en petit */}
+                <Text style={styles.typeComplet}>{produit.type}</Text>
 
-    {/* On isole le genre pour faire une pastille */}
-    {(produit.type.toLowerCase().includes("homme") ||
-      produit.type.toLowerCase().includes("femme") ||
-      produit.type.toLowerCase().includes("unisexe")) && (
-      <View style={[
-        styles.genreBadge,
-        {
-          backgroundColor: produit.type.toLowerCase().includes("homme") ? "#2C5282" :
-                           produit.type.toLowerCase().includes("femme") ? "#B5739C" :
-                           "#4A5568"
-        }
-      ]}>
-        <Icon
-          name={
-            produit.type.toLowerCase().includes("homme") ? "man" :
-            produit.type.toLowerCase().includes("femme") ? "woman" :
-            "people"
-          }
-          size={14}
-          color="#fff"
-        />
-        <Text style={styles.genreBadgeText}>
-          {produit.type.toLowerCase().includes("homme") ? "Homme" :
-           produit.type.toLowerCase().includes("femme") ? "Femme" :
-           "Unisexe"}
-        </Text>
-      </View>
-    )}
-  </View>
-)}
-{/* --- FIN DU BLOC GENRE --- */}
+                {/* On isole le genre pour faire une pastille */}
+                {(produit.type.toLowerCase().includes("homme") ||
+                  produit.type.toLowerCase().includes("femme") ||
+                  produit.type.toLowerCase().includes("unisexe")) && (
+                  <View
+                    style={[
+                      styles.genreBadge,
+                      {
+                        backgroundColor: produit.type
+                          .toLowerCase()
+                          .includes("homme")
+                          ? "#2C5282"
+                          : produit.type.toLowerCase().includes("femme")
+                            ? "#B5739C"
+                            : "#4A5568",
+                      },
+                    ]}
+                  >
+                    <Icon
+                      name={
+                        produit.type.toLowerCase().includes("homme")
+                          ? "man"
+                          : produit.type.toLowerCase().includes("femme")
+                            ? "woman"
+                            : "people"
+                      }
+                      size={14}
+                      color="#fff"
+                    />
+                    <Text style={styles.genreBadgeText}>
+                      {produit.type.toLowerCase().includes("homme")
+                        ? "Homme"
+                        : produit.type.toLowerCase().includes("femme")
+                          ? "Femme"
+                          : "Unisexe"}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+            {/* --- FIN DU BLOC GENRE --- */}
 
             <View style={styles.productMeta}>
-              
-
               {produit.origine && (
                 <View
                   style={[
                     styles.origineBadge,
-                    { backgroundColor: "rgba(40, 167, 69, 0.1)" }
+                    { backgroundColor: "rgba(40, 167, 69, 0.1)" },
                   ]}
                 >
                   <Icon name="place" size={12} color="#28a745" />
-                  <Text style={[styles.origine, { color: "#28a745" }]}>{produit.origine}</Text>
+                  <Text style={[styles.origine, { color: "#28a745" }]}>
+                    {produit.origine}
+                  </Text>
                 </View>
               )}
             </View>
 
             <TouchableOpacity
               activeOpacity={0.85}
-              style={[styles.descriptionContainer, { backgroundColor: "#f1f3f5" }]}
+              style={[
+                styles.descriptionContainer,
+                { backgroundColor: "#f1f3f5" },
+              ]}
               onPress={() => setDescriptionModalVisible(true)}
             >
               <Icon
@@ -548,7 +620,10 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
                 style={styles.descriptionIcon}
               />
               <View style={styles.descriptionTextBlock}>
-                <Text style={[styles.description, { color: "#495057" }]} numberOfLines={4}>
+                <Text
+                  style={[styles.description, { color: "#495057" }]}
+                  numberOfLines={4}
+                >
                   {produit.description}
                 </Text>
                 <Text style={[styles.readMoreText, { color: headerColor }]}>
@@ -558,48 +633,59 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
             </TouchableOpacity>
 
             {produit.notes && produit.notes !== t("perfumeDubai") && (
-              <View style={[styles.notesContainer, { backgroundColor: "#f1f3f5" }]}>
+              <View
+                style={[styles.notesContainer, { backgroundColor: "#f1f3f5" }]}
+              >
                 <Icon name="spa" size={14} color={headerColor} />
-                <Text style={[styles.notes, { color: "#495057" }]}>{produit.notes}</Text>
+                <Text style={[styles.notes, { color: "#495057" }]}>
+                  {produit.notes}
+                </Text>
               </View>
             )}
           </View>
 
           {contenanceActuelle?.prix > 0 && (
-  <View style={styles.priceContainer}>
-    {contenanceActuelle.ancienPrix > contenanceActuelle.prix && (
-      <Text
-        style={{
-          fontSize: 16,
-          color: "#888888",
-          textDecorationLine: "line-through",
-          marginBottom: 3
-        }}
-      >
-        {contenanceActuelle.ancienPrix.toFixed(2)} €
-      </Text>
-    )}
+            <View style={styles.priceContainer}>
+              {contenanceActuelle.ancienPrix > contenanceActuelle.prix && (
+                <Text
+                  style={{
+                    fontSize: 16,
+                    color: "#888888",
+                    textDecorationLine: "line-through",
+                    marginBottom: 3,
+                  }}
+                >
+                  {contenanceActuelle.ancienPrix.toFixed(2)} €
+                </Text>
+              )}
 
-    <Text style={[styles.price, { color: headerColor }]}>
-      {contenanceActuelle.prix.toFixed(2)} €
-    </Text>
+              <Text style={[styles.price, { color: headerColor }]}>
+                {contenanceActuelle.prix.toFixed(2)} €
+              </Text>
 
-    <View style={[styles.priceGradient, { backgroundColor: colors[0] }]} />
+              <View
+                style={[styles.priceGradient, { backgroundColor: colors[0] }]}
+              />
 
-    <Text style={[styles.priceLabel, { color: "#6c757d" }]}>
-      {t("unitPrice")} - {contenanceActuelle.contenance}
-    </Text>
-  </View>
-)}
+              <Text style={[styles.priceLabel, { color: "#6c757d" }]}>
+                {t("unitPrice")} - {contenanceActuelle.contenance}
+              </Text>
+            </View>
+          )}
 
           {contenanceActuelle?.prix > 0 && (
             <View
               style={[
                 styles.totalPriceContainer,
-                { backgroundColor: `${headerColor}10`, borderColor: `${headerColor}20` }
+                {
+                  backgroundColor: `${headerColor}10`,
+                  borderColor: `${headerColor}20`,
+                },
               ]}
             >
-              <Text style={[styles.totalPriceLabel, { color: "#495057" }]}>{t("total")}:</Text>
+              <Text style={[styles.totalPriceLabel, { color: "#495057" }]}>
+                {t("total")}:
+              </Text>
               <Text style={[styles.totalPrice, { color: headerColor }]}>
                 {(contenanceActuelle.prix * quantite).toFixed(2)} €
               </Text>
@@ -609,7 +695,8 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
           {contenances.length > 0 && (
             <View style={styles.contenancesContainer}>
               <Text style={[styles.contenancesTitle, { color: "#212529" }]}>
-                <Icon name="straighten" size={16} color={headerColor} /> {t("availableSizes")}
+                <Icon name="straighten" size={16} color={headerColor} />{" "}
+                {t("availableSizes")}
               </Text>
               <View style={styles.contenancesGrid}>
                 {contenances.map((item) => {
@@ -620,13 +707,18 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
                       onPress={() => setContenanceSelectionnee(item.contenance)}
                       style={[
                         styles.contenanceButton,
-                        selected && { backgroundColor: headerColor, borderColor: headerColor }
+                        selected && {
+                          backgroundColor: headerColor,
+                          borderColor: headerColor,
+                        },
                       ]}
                     >
                       <Text
                         style={[
                           styles.contenanceText,
-                          selected ? styles.contenanceTextSelected : { color: headerColor }
+                          selected
+                            ? styles.contenanceTextSelected
+                            : { color: headerColor },
                         ]}
                       >
                         {item.contenance}
@@ -634,7 +726,9 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
                       <Text
                         style={[
                           styles.contenancePrice,
-                          selected ? styles.contenancePriceSelected : { color: "#6c757d" }
+                          selected
+                            ? styles.contenancePriceSelected
+                            : { color: "#6c757d" },
                         ]}
                       >
                         {item.prix.toFixed(2)} €
@@ -648,26 +742,41 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
 
           <View style={styles.quantityContainer}>
             <Text style={[styles.quantityTitle, { color: "#212529" }]}>
-              <Icon name="shopping-bag" size={16} color={headerColor} /> {t("quantity")}
+              <Icon name="shopping-bag" size={16} color={headerColor} />{" "}
+              {t("quantity")}
             </Text>
             <View style={styles.quantityControls}>
               <TouchableOpacity
-                style={[styles.quantityButton, { backgroundColor: headerColor }]}
+                style={[
+                  styles.quantityButton,
+                  { backgroundColor: headerColor },
+                ]}
                 onPress={() => setQuantite((prev) => Math.max(1, prev - 1))}
               >
-                <Text style={[styles.quantityButtonText, { color: "#fff" }]}>-</Text>
+                <Text style={[styles.quantityButtonText, { color: "#fff" }]}>
+                  -
+                </Text>
               </TouchableOpacity>
 
               <View style={styles.quantityValueContainer}>
-                <Text style={[styles.quantityValue, { color: "#212529" }]}>{quantite}</Text>
-                <Text style={[styles.quantityUnit, { color: "#6c757d" }]}>{t("units")}</Text>
+                <Text style={[styles.quantityValue, { color: "#212529" }]}>
+                  {quantite}
+                </Text>
+                <Text style={[styles.quantityUnit, { color: "#6c757d" }]}>
+                  {t("units")}
+                </Text>
               </View>
 
               <TouchableOpacity
-                style={[styles.quantityButton, { backgroundColor: headerColor }]}
+                style={[
+                  styles.quantityButton,
+                  { backgroundColor: headerColor },
+                ]}
                 onPress={() => setQuantite((prev) => prev + 1)}
               >
-                <Text style={[styles.quantityButtonText, { color: "#fff" }]}>+</Text>
+                <Text style={[styles.quantityButtonText, { color: "#fff" }]}>
+                  +
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -701,7 +810,9 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
                   color="#fff"
                   style={styles.buyButtonIcon}
                 />
-                <Text style={[styles.buyText, { color: "#fff" }]}>{t("addToCart")}</Text>
+                <Text style={[styles.buyText, { color: "#fff" }]}>
+                  {t("addToCart")}
+                </Text>
               </LinearGradient>
             </TouchableOpacity>
           )}
@@ -709,7 +820,7 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
           <View
             style={[
               styles.detailsContainer,
-              { backgroundColor: "#f8f9fa", borderColor: "#dee2e6" }
+              { backgroundColor: "#f8f9fa", borderColor: "#dee2e6" },
             ]}
           >
             <View style={styles.detailRow}>
@@ -756,7 +867,9 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
         >
           <View style={styles.modalOverlay}>
             <View style={styles.modalCard}>
-              <View style={[styles.modalHeader, { backgroundColor: headerColor }]}>
+              <View
+                style={[styles.modalHeader, { backgroundColor: headerColor }]}
+              >
                 <View style={styles.modalTitleRow}>
                   <Icon name="description" size={18} color="#fff" />
                   <Text style={styles.modalTitle} numberOfLines={2}>
@@ -783,12 +896,13 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
               </ScrollView>
 
               <TouchableOpacity
-                style={[styles.modalActionButton, { backgroundColor: headerColor }]}
+                style={[
+                  styles.modalActionButton,
+                  { backgroundColor: headerColor },
+                ]}
                 onPress={() => setDescriptionModalVisible(false)}
               >
-                <Text style={styles.modalActionButtonText}>
-                  {t("close")}
-                </Text>
+                <Text style={styles.modalActionButtonText}>{t("close")}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -802,43 +916,43 @@ ancienPrix: contenanceActuelle.ancienPrix ?? produitBrut.prixNormal ?? produitBr
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f8f9fa"
+    backgroundColor: "#f8f9fa",
   },
   container: {
-    flex: 1
+    flex: 1,
   },
   genreContainer: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 8,
-  marginBottom: 8,
-  flexWrap: "wrap",
-},
-typeComplet: {
-  fontSize: 12,
-  color: "#6c757d",
-  fontStyle: "italic",
-},
-genreBadge: {
-  flexDirection: "row",
-  alignItems: "center",
-  paddingHorizontal: 10,
-  paddingVertical: 4,
-  borderRadius: 12,
-  gap: 4,
-},
-genreBadgeText: {
-  fontSize: 11,
-  fontWeight: "800",
-  color: "#fff",
-  letterSpacing: 0.5,
-},
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginBottom: 8,
+    flexWrap: "wrap",
+  },
+  typeComplet: {
+    fontSize: 12,
+    color: "#6c757d",
+    fontStyle: "italic",
+  },
+  genreBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 4,
+  },
+  genreBadgeText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#fff",
+    letterSpacing: 0.5,
+  },
 
   headerButton: {
     marginLeft: 8,
     padding: 4,
-    marginTop: 6
+    marginTop: 6,
   },
   inlineHeader: {
     paddingHorizontal: 12,
@@ -846,16 +960,16 @@ genreBadgeText: {
     paddingBottom: 6,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between"
+    justifyContent: "space-between",
   },
   inlineBack: {
-    padding: 6
+    padding: 6,
   },
   inlineTitle: {
     fontSize: 16,
     fontWeight: "700",
     color: "#212529",
-    textAlign: "center"
+    textAlign: "center",
   },
 
   collectionBanner: {
@@ -869,24 +983,24 @@ genreBadgeText: {
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
-    shadowRadius: 3
+    shadowRadius: 3,
   },
   bannerTitle: {
     fontSize: 17,
     fontWeight: "800",
     marginBottom: 3,
-    textAlign: "center"
+    textAlign: "center",
   },
   bannerSubtitle: {
     fontSize: 12,
     fontWeight: "600",
-    textAlign: "center"
+    textAlign: "center",
   },
 
   contentContainer: {
     flexGrow: 1,
     paddingHorizontal: 12,
-    paddingBottom: 20
+    paddingBottom: 20,
   },
 
   imageContainer: {
@@ -894,7 +1008,7 @@ genreBadgeText: {
     alignItems: "center",
     marginBottom: 14,
     minHeight: 190,
-    justifyContent: "center"
+    justifyContent: "center",
   },
   imageWrapper: {
     backgroundColor: "#ffffff",
@@ -910,11 +1024,11 @@ genreBadgeText: {
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#e9ecef"
+    borderColor: "#e9ecef",
   },
   image: {
     width: "100%",
-    height: "100%"
+    height: "100%",
   },
   imagePlaceholder: {
     position: "absolute",
@@ -928,13 +1042,13 @@ genreBadgeText: {
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#dee2e6",
-    borderStyle: "dashed"
+    borderStyle: "dashed",
   },
   imagePlaceholderText: {
     color: "#adb5bd",
     fontSize: 12,
     marginTop: 8,
-    textAlign: "center"
+    textAlign: "center",
   },
   statusBadge: {
     position: "absolute",
@@ -947,23 +1061,23 @@ genreBadgeText: {
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 2,
-    elevation: 2
+    elevation: 2,
   },
   statusText: {
     fontSize: 10,
-    fontWeight: "700"
+    fontWeight: "700",
   },
 
   productInfo: {
     alignItems: "center",
-    marginBottom: 14
+    marginBottom: 14,
   },
   nom: {
     fontSize: 20,
     fontWeight: "800",
     textAlign: "center",
     marginBottom: 8,
-    lineHeight: 24
+    lineHeight: 24,
   },
   productMeta: {
     flexDirection: "row",
@@ -971,16 +1085,16 @@ genreBadgeText: {
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 10,
-    gap: 6
+    gap: 6,
   },
   typeBadge: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 12
+    borderRadius: 12,
   },
   type: {
     fontSize: 11,
-    fontWeight: "600"
+    fontWeight: "600",
   },
   origineBadge: {
     flexDirection: "row",
@@ -988,11 +1102,11 @@ genreBadgeText: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
-    gap: 3
+    gap: 3,
   },
   origine: {
     fontSize: 11,
-    fontWeight: "600"
+    fontWeight: "600",
   },
 
   descriptionContainer: {
@@ -1006,26 +1120,26 @@ genreBadgeText: {
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 2,
-    elevation: 1
+    elevation: 1,
   },
   descriptionIcon: {
     marginTop: 1,
-    marginRight: 6
+    marginRight: 6,
   },
   descriptionTextBlock: {
-    flex: 1
+    flex: 1,
   },
   description: {
     fontSize: 12.5,
     flex: 1,
     lineHeight: 18,
-    textAlign: "center"
+    textAlign: "center",
   },
   readMoreText: {
     marginTop: 6,
     fontSize: 11,
     fontWeight: "700",
-    textAlign: "center"
+    textAlign: "center",
   },
 
   notesContainer: {
@@ -1039,18 +1153,18 @@ genreBadgeText: {
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 2,
-    elevation: 1
+    elevation: 1,
   },
   notes: {
     fontSize: 12,
     fontStyle: "italic",
-    flex: 1
+    flex: 1,
   },
 
   priceContainer: {
     alignItems: "center",
     marginBottom: 14,
-    position: "relative"
+    position: "relative",
   },
   priceGradient: {
     position: "absolute",
@@ -1059,17 +1173,17 @@ genreBadgeText: {
     right: "28%",
     height: 2,
     borderRadius: 1,
-    opacity: 0.3
+    opacity: 0.3,
   },
   price: {
     fontSize: 28,
     fontWeight: "800",
-    marginBottom: 4
+    marginBottom: 4,
   },
   priceLabel: {
     fontSize: 10,
     textTransform: "uppercase",
-    letterSpacing: 0.8
+    letterSpacing: 0.8,
   },
 
   totalPriceContainer: {
@@ -1079,32 +1193,32 @@ genreBadgeText: {
     marginBottom: 18,
     padding: 12,
     borderRadius: 10,
-    borderWidth: 1
+    borderWidth: 1,
   },
   totalPriceLabel: {
     fontSize: 14,
     fontWeight: "600",
-    marginRight: 6
+    marginRight: 6,
   },
   totalPrice: {
     fontSize: 18,
-    fontWeight: "800"
+    fontWeight: "800",
   },
 
   contenancesContainer: {
-    marginBottom: 18
+    marginBottom: 18,
   },
   contenancesTitle: {
     fontSize: 14,
     fontWeight: "700",
     marginBottom: 10,
-    textAlign: "center"
+    textAlign: "center",
   },
   contenancesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "center",
-    gap: 8
+    gap: 8,
   },
   contenanceButton: {
     borderWidth: 1.2,
@@ -1119,37 +1233,37 @@ genreBadgeText: {
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 2,
-    elevation: 1
+    elevation: 1,
   },
   contenanceText: {
     fontWeight: "700",
     fontSize: 12,
-    marginBottom: 3
+    marginBottom: 3,
   },
   contenanceTextSelected: {
-    color: "#ffffff"
+    color: "#ffffff",
   },
   contenancePrice: {
     fontWeight: "600",
-    fontSize: 11
+    fontSize: 11,
   },
   contenancePriceSelected: {
-    color: "#ffffff"
+    color: "#ffffff",
   },
 
   quantityContainer: {
     marginBottom: 18,
-    alignItems: "center"
+    alignItems: "center",
   },
   quantityTitle: {
     fontSize: 14,
     fontWeight: "700",
-    marginBottom: 10
+    marginBottom: 10,
   },
   quantityControls: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14
+    gap: 14,
   },
   quantityButton: {
     width: 38,
@@ -1161,25 +1275,25 @@ genreBadgeText: {
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 2,
-    elevation: 2
+    elevation: 2,
   },
   quantityButtonText: {
     fontSize: 18,
-    fontWeight: "700"
+    fontWeight: "700",
   },
   quantityValueContainer: {
     alignItems: "center",
-    minWidth: 44
+    minWidth: 44,
   },
   quantityValue: {
     fontSize: 18,
     fontWeight: "800",
-    marginBottom: 1
+    marginBottom: 1,
   },
   quantityUnit: {
     fontSize: 10,
     textTransform: "uppercase",
-    letterSpacing: 0.4
+    letterSpacing: 0.4,
   },
 
   buyButton: {
@@ -1192,26 +1306,26 @@ genreBadgeText: {
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0,
     shadowRadius: 0,
-    elevation: 0
+    elevation: 0,
   },
   buyButtonGradient: {
     paddingVertical: 10,
     paddingHorizontal: 16,
     alignItems: "center",
     justifyContent: "center",
-    flexDirection: "row"
+    flexDirection: "row",
   },
   buyButtonIcon: {
-    marginRight: 6
+    marginRight: 6,
   },
   buyText: {
     fontSize: 13,
     fontWeight: "800",
-    textAlign: "center"
+    textAlign: "center",
   },
   buyButtonBrandText: {
     fontSize: 13,
-    fontWeight: "800"
+    fontWeight: "800",
   },
 
   detailsContainer: {
@@ -1222,36 +1336,36 @@ genreBadgeText: {
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 2,
-    elevation: 1
+    elevation: 1,
   },
   detailRow: {
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 8,
-    gap: 6
+    gap: 6,
   },
   detailLabel: {
     fontSize: 12,
-    fontWeight: "500"
+    fontWeight: "500",
   },
   detailValue: {
     fontSize: 12,
     fontWeight: "600",
-    flexShrink: 1
+    flexShrink: 1,
   },
 
   emptyContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 25
+    paddingHorizontal: 25,
   },
   emptyText: {
     fontSize: 16,
     fontWeight: "600",
     marginTop: 12,
     marginBottom: 8,
-    textAlign: "center"
+    textAlign: "center",
   },
   retourButton: {
     paddingHorizontal: 18,
@@ -1259,11 +1373,11 @@ genreBadgeText: {
     borderRadius: 12,
     borderWidth: 1,
     marginTop: 18,
-    backgroundColor: "#ffffff"
+    backgroundColor: "#ffffff",
   },
   retourButtonText: {
     fontWeight: "600",
-    fontSize: 13
+    fontSize: 13,
   },
 
   modalOverlay: {
@@ -1271,7 +1385,7 @@ genreBadgeText: {
     backgroundColor: "rgba(0,0,0,0.55)",
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 18
+    paddingHorizontal: 18,
   },
   modalCard: {
     width: "100%",
@@ -1283,27 +1397,27 @@ genreBadgeText: {
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.22,
     shadowRadius: 8,
-    elevation: 5
+    elevation: 5,
   },
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 12,
-    paddingVertical: 10
+    paddingVertical: 10,
   },
   modalTitleRow: {
     flexDirection: "row",
     alignItems: "center",
     flex: 1,
     gap: 6,
-    paddingRight: 8
+    paddingRight: 8,
   },
   modalTitle: {
     color: "#fff",
     fontSize: 14,
     fontWeight: "700",
-    flexShrink: 1
+    flexShrink: 1,
   },
   modalCloseButton: {
     width: 30,
@@ -1311,19 +1425,19 @@ genreBadgeText: {
     borderRadius: 15,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.12)"
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
   modalScroll: {
-    maxHeight: 280
+    maxHeight: 280,
   },
   modalScrollContent: {
-    padding: 14
+    padding: 14,
   },
   modalDescription: {
     fontSize: 13,
     color: "#212529",
     lineHeight: 20,
-    textAlign: "left"
+    textAlign: "left",
   },
   modalActionButton: {
     margin: 12,
@@ -1331,11 +1445,11 @@ genreBadgeText: {
     borderRadius: 9,
     paddingVertical: 10,
     alignItems: "center",
-    justifyContent: "center"
+    justifyContent: "center",
   },
   modalActionButtonText: {
     color: "#fff",
     fontSize: 13,
-    fontWeight: "700"
-  }
+    fontWeight: "700",
+  },
 });

@@ -5,7 +5,7 @@ import React, {
   useMemo,
   useCallback,
   useEffect,
-  useRef
+  useRef,
 } from "react";
 import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -19,7 +19,11 @@ function campaignIdFlash(valeur) {
 
 function productIdCatalogue(article) {
   const renseigne = article?.productId;
-  if (renseigne !== undefined && renseigne !== null && String(renseigne).trim() !== "") {
+  if (
+    renseigne !== undefined &&
+    renseigne !== null &&
+    String(renseigne).trim() !== ""
+  ) {
     return String(renseigne).trim();
   }
   return String(article?.id ?? "").replace(/-\d+ml$/i, "");
@@ -44,7 +48,7 @@ function memeLignePanier(article, cible) {
     article.contenance === cible.contenance &&
     (article.collection || "") === (cible.collection || "") &&
     (article.estVenteFlash === true) === flash &&
-    (article.flashId || null) === (flash ? (cible.flashId || null) : null);
+    (article.flashId || null) === (flash ? cible.flashId || null : null);
   if (!flash) return meme;
   return meme && (article.campaignId || null) === cible.campaignId;
 }
@@ -64,7 +68,7 @@ function memeLigneFlashSansCampagne(article, cible) {
 
 function ajouterArticlePanier(prev, produit) {
   const estVenteFlash = produit.estVenteFlash === true;
-  const flashId = estVenteFlash ? (produit.flashId || null) : null;
+  const flashId = estVenteFlash ? produit.flashId || null : null;
   const campaignId = estVenteFlash ? campaignIdFlash(produit.campaignId) : null;
   if (estVenteFlash && !campaignId) {
     return { refuse: true, panier: prev };
@@ -98,8 +102,11 @@ function ajouterArticlePanier(prev, produit) {
         refuse: false,
         panier: prev.map((article) =>
           memeLignePanier(article, cible)
-            ? { ...article, quantite: (article.quantite || 1) + (produit.quantite || 1) }
-            : article
+            ? {
+                ...article,
+                quantite: (article.quantite || 1) + (produit.quantite || 1),
+              }
+            : article,
         ),
       };
     }
@@ -153,7 +160,7 @@ function modifierQuantitePanier(prev, cibleBrute, mode, nouvelleQuantite) {
     contenance: cibleBrute.contenance,
     collection: cibleBrute.collection,
     estVenteFlash: flash,
-    flashId: flash ? (cibleBrute.flashId || null) : null,
+    flashId: flash ? cibleBrute.flashId || null : null,
     campaignId,
   };
 
@@ -171,7 +178,7 @@ function modifierQuantitePanier(prev, cibleBrute, mode, nouvelleQuantite) {
         .map((article) =>
           memeLignePanier(article, cible)
             ? { ...article, quantite: (article.quantite || 1) - 1 }
-            : article
+            : article,
         )
         .filter((article) => (article.quantite || 0) > 0),
     };
@@ -183,7 +190,7 @@ function modifierQuantitePanier(prev, cibleBrute, mode, nouvelleQuantite) {
       panier: prev.map((article) =>
         memeLignePanier(article, cible)
           ? { ...article, quantite: nouvelleQuantite }
-          : article
+          : article,
       ),
     };
   }
@@ -193,7 +200,7 @@ function modifierQuantitePanier(prev, cibleBrute, mode, nouvelleQuantite) {
     panier: prev.map((article) =>
       memeLignePanier(article, cible)
         ? { ...article, quantite: (article.quantite || 1) + 1 }
-        : article
+        : article,
     ),
   };
 }
@@ -205,20 +212,20 @@ const PanierContext = createContext();
 export const usePanier = () => useContext(PanierContext);
 
 export const PanierProvider = ({ children }) => {
-	const { user, isGuest } = useAuth();
+  const { user, isGuest } = useAuth();
   const [panier, setPanier] = useState([]);
   const [hydratedUid, setHydratedUid] = useState(null);
 
-const realUid =
-  user?.uid && !isGuest && !String(user.uid).startsWith("guest_")
-    ? user.uid
-    : null;
+  const realUid =
+    user?.uid && !isGuest && !String(user.uid).startsWith("guest_")
+      ? user.uid
+      : null;
   const realUidRef = useRef(realUid);
   const hydratedUidRef = useRef(hydratedUid);
   const ajoutsHydratationRef = useRef([]);
   realUidRef.current = realUid;
   hydratedUidRef.current = hydratedUid;
-	  // 🔄 À chaque changement d'utilisateur : panier vide, puis rechargement
+  // 🔄 À chaque changement d'utilisateur : panier vide, puis rechargement
   // du panier sauvegardé de CE compte (jamais pour un invité)
   useEffect(() => {
     let cancelled = false;
@@ -268,33 +275,38 @@ const realUid =
   // 💾 Sauvegarde du panier (vrai compte uniquement, une fois rechargé)
   useEffect(() => {
     if (!realUid || hydratedUid !== realUid) return;
-        AsyncStorage.setItem(`@panier_${realUid}`, JSON.stringify(panier)).catch((e) => {
-      if (__DEV__) console.log("Erreur sauvegarde panier:", e);
-    });
+    AsyncStorage.setItem(`@panier_${realUid}`, JSON.stringify(panier)).catch(
+      (e) => {
+        if (__DEV__) console.log("Erreur sauvegarde panier:", e);
+      },
+    );
   }, [panier, realUid, hydratedUid]);
 
-    /* ===================== AJOUT AU PANIER ===================== */
-    const ajouterAuPanier = useCallback((produit) => {
+  /* ===================== AJOUT AU PANIER ===================== */
+  const ajouterAuPanier = useCallback((produit) => {
     if (!produit) return;
     const estVenteFlash = produit.estVenteFlash === true;
-    const flashId = estVenteFlash ? (produit.flashId || null) : null;
-    const campaignId = estVenteFlash ? campaignIdFlash(produit.campaignId) : null;
+    const flashId = estVenteFlash ? produit.flashId || null : null;
+    const campaignId = estVenteFlash
+      ? campaignIdFlash(produit.campaignId)
+      : null;
 
     if (estVenteFlash && !campaignId) {
       Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
       return;
     }
 
-    if (__DEV__) console.log('🛒 Ajout au panier:', {
-      id: produit.id,
-      productId: produit.productId || produit.id,
-      nom: produit.nom,
-      contenance: produit.contenance,
-      estVenteFlash,
-      flashId,
-      campaignId,
-      prix: produit.prix
-    });
+    if (__DEV__)
+      console.log("🛒 Ajout au panier:", {
+        id: produit.id,
+        productId: produit.productId || produit.id,
+        nom: produit.nom,
+        contenance: produit.contenance,
+        estVenteFlash,
+        flashId,
+        campaignId,
+        prix: produit.prix,
+      });
 
     setPanier((prev) => ajouterArticlePanier(prev, produit).panier);
     if (realUidRef.current && hydratedUidRef.current !== realUidRef.current) {
@@ -303,7 +315,14 @@ const realUid =
   }, []);
 
   /* ===================== QUANTITÉS ===================== */
-  const cibleQuantite = (id, contenance, collection, estVenteFlash, flashId, campaignId) => ({
+  const cibleQuantite = (
+    id,
+    contenance,
+    collection,
+    estVenteFlash,
+    flashId,
+    campaignId,
+  ) => ({
     id,
     contenance,
     collection,
@@ -312,109 +331,156 @@ const realUid =
     campaignId,
   });
 
-  const incrementQuantity = useCallback((
-  id,
-  contenance,
-  collection,
-  estVenteFlash,
-  flashId,
-  campaignId
-) => {
-  const resultat = modifierQuantitePanier(
+  const incrementQuantity = useCallback(
+    (id, contenance, collection, estVenteFlash, flashId, campaignId) => {
+      const resultat = modifierQuantitePanier(
+        [],
+        cibleQuantite(
+          id,
+          contenance,
+          collection,
+          estVenteFlash,
+          flashId,
+          campaignId,
+        ),
+        "increment",
+      );
+      if (resultat.refuse) {
+        Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
+        return;
+      }
+      setPanier(
+        (prev) =>
+          modifierQuantitePanier(
+            prev,
+            cibleQuantite(
+              id,
+              contenance,
+              collection,
+              estVenteFlash,
+              flashId,
+              campaignId,
+            ),
+            "increment",
+          ).panier,
+      );
+    },
     [],
-    cibleQuantite(id, contenance, collection, estVenteFlash, flashId, campaignId),
-    "increment"
   );
-  if (resultat.refuse) {
-    Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
-    return;
-  }
-  setPanier((prev) =>
-    modifierQuantitePanier(
-      prev,
-      cibleQuantite(id, contenance, collection, estVenteFlash, flashId, campaignId),
-      "increment"
-    ).panier
-  );
-}, []);
 
-  const decrementQuantity = useCallback((
-  id,
-  contenance,
-  collection,
-  estVenteFlash,
-  flashId,
-  campaignId
-) => {
-  const resultat = modifierQuantitePanier(
+  const decrementQuantity = useCallback(
+    (id, contenance, collection, estVenteFlash, flashId, campaignId) => {
+      const resultat = modifierQuantitePanier(
+        [],
+        cibleQuantite(
+          id,
+          contenance,
+          collection,
+          estVenteFlash,
+          flashId,
+          campaignId,
+        ),
+        "decrement",
+      );
+      if (resultat.refuse) {
+        Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
+        return;
+      }
+      setPanier(
+        (prev) =>
+          modifierQuantitePanier(
+            prev,
+            cibleQuantite(
+              id,
+              contenance,
+              collection,
+              estVenteFlash,
+              flashId,
+              campaignId,
+            ),
+            "decrement",
+          ).panier,
+      );
+    },
     [],
-    cibleQuantite(id, contenance, collection, estVenteFlash, flashId, campaignId),
-    "decrement"
   );
-  if (resultat.refuse) {
-    Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
-    return;
-  }
-  setPanier((prev) =>
-    modifierQuantitePanier(
-      prev,
-      cibleQuantite(id, contenance, collection, estVenteFlash, flashId, campaignId),
-      "decrement"
-    ).panier
-  );
-}, []);
 
-  const setQuantity = useCallback((
-  id,
-  contenance,
-  nouvelleQuantite,
-  collection,
-  estVenteFlash,
-  flashId,
-  campaignId
-) => {
-  const mode = nouvelleQuantite < 1 ? "supprimer" : "fixer";
-  const resultat = modifierQuantitePanier(
+  const setQuantity = useCallback(
+    (
+      id,
+      contenance,
+      nouvelleQuantite,
+      collection,
+      estVenteFlash,
+      flashId,
+      campaignId,
+    ) => {
+      const mode = nouvelleQuantite < 1 ? "supprimer" : "fixer";
+      const resultat = modifierQuantitePanier(
+        [],
+        cibleQuantite(
+          id,
+          contenance,
+          collection,
+          estVenteFlash,
+          flashId,
+          campaignId,
+        ),
+        mode,
+        nouvelleQuantite,
+      );
+      if (resultat.refuse) {
+        Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
+        return;
+      }
+      setPanier(
+        (prev) =>
+          modifierQuantitePanier(
+            prev,
+            cibleQuantite(
+              id,
+              contenance,
+              collection,
+              estVenteFlash,
+              flashId,
+              campaignId,
+            ),
+            mode,
+            nouvelleQuantite,
+          ).panier,
+      );
+    },
     [],
-    cibleQuantite(id, contenance, collection, estVenteFlash, flashId, campaignId),
-    mode,
-    nouvelleQuantite
   );
-  if (resultat.refuse) {
-    Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
-    return;
-  }
-  setPanier((prev) =>
-    modifierQuantitePanier(
-      prev,
-      cibleQuantite(id, contenance, collection, estVenteFlash, flashId, campaignId),
-      mode,
-      nouvelleQuantite
-    ).panier
-  );
-}, []);
 
   /* ===================== SUPPRESSION ===================== */
-  const supprimerDuPanier = useCallback((
-  id,
-  contenance,
-  collection,
-  estVenteFlash,
-  flashId,
-  campaignId
-) => {
-  const cible = cibleQuantite(id, contenance, collection, estVenteFlash, flashId, campaignId);
-  if (cible.estVenteFlash === true && !campaignIdFlash(cible.campaignId)) {
-    setPanier((prev) => prev.filter((article) => !memeLigneFlashSansCampagne(article, cible)));
-    return;
-  }
-  const resultat = modifierQuantitePanier([], cible, "supprimer");
-  if (resultat.refuse) {
-    Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
-    return;
-  }
-  setPanier((prev) => modifierQuantitePanier(prev, cible, "supprimer").panier);
-}, []);
+  const supprimerDuPanier = useCallback(
+    (id, contenance, collection, estVenteFlash, flashId, campaignId) => {
+      const cible = cibleQuantite(
+        id,
+        contenance,
+        collection,
+        estVenteFlash,
+        flashId,
+        campaignId,
+      );
+      if (cible.estVenteFlash === true && !campaignIdFlash(cible.campaignId)) {
+        setPanier((prev) =>
+          prev.filter((article) => !memeLigneFlashSansCampagne(article, cible)),
+        );
+        return;
+      }
+      const resultat = modifierQuantitePanier([], cible, "supprimer");
+      if (resultat.refuse) {
+        Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
+        return;
+      }
+      setPanier(
+        (prev) => modifierQuantitePanier(prev, cible, "supprimer").panier,
+      );
+    },
+    [],
+  );
 
   const viderPanier = useCallback(() => {
     setPanier([]);
@@ -422,17 +488,11 @@ const realUid =
 
   /* ===================== TOTAUX ===================== */
   const total = useMemo(() => {
-    return panier.reduce(
-      (sum, p) => sum + (p.prix * p.quantite),
-      0
-    );
+    return panier.reduce((sum, p) => sum + p.prix * p.quantite, 0);
   }, [panier]);
 
   const totalItems = useMemo(() => {
-    const t = panier.reduce(
-      (sum, p) => sum + p.quantite,
-      0
-    );
+    const t = panier.reduce((sum, p) => sum + p.quantite, 0);
     return t;
   }, [panier]);
 
@@ -452,7 +512,7 @@ const realUid =
       viderPanier,
       total,
       totalItems,
-      nombreArticles
+      nombreArticles,
     }),
     [
       panier,
@@ -464,13 +524,11 @@ const realUid =
       decrementQuantity,
       setQuantity,
       supprimerDuPanier,
-      viderPanier
-    ]
+      viderPanier,
+    ],
   );
 
   return (
-    <PanierContext.Provider value={value}>
-      {children}
-    </PanierContext.Provider>
+    <PanierContext.Provider value={value}>{children}</PanierContext.Provider>
   );
 };

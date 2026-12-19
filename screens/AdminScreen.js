@@ -34,9 +34,11 @@ function contenancesTarifees(produit) {
 }
 
 function fusionnerCommandesClient(precedentes, suivantes) {
-  const connus = new Set(precedentes.map((commande) => commande && commande.id));
+  const connus = new Set(
+    precedentes.map((commande) => commande && commande.id),
+  );
   return precedentes.concat(
-    suivantes.filter((commande) => commande && !connus.has(commande.id))
+    suivantes.filter((commande) => commande && !connus.has(commande.id)),
   );
 }
 
@@ -58,7 +60,9 @@ function instantCampagne(valeur) {
     const secondes = valeur.seconds ?? valeur._seconds;
     const nanos = valeur.nanoseconds ?? valeur._nanoseconds ?? 0;
     if (typeof secondes === "number" && Number.isFinite(secondes)) {
-      return secondes * 1000 + (Number.isFinite(nanos) ? Math.floor(nanos / 1e6) : 0);
+      return (
+        secondes * 1000 + (Number.isFinite(nanos) ? Math.floor(nanos / 1e6) : 0)
+      );
     }
   }
   return null;
@@ -80,9 +84,13 @@ function formaterDateCampagne(valeur) {
 
 function trierCampagnesHistorique(liste) {
   return [...liste].sort((a, b) => {
-    const recente = (instantCampagne(b?.createdAt) ?? 0) - (instantCampagne(a?.createdAt) ?? 0);
+    const recente =
+      (instantCampagne(b?.createdAt) ?? 0) -
+      (instantCampagne(a?.createdAt) ?? 0);
     if (recente !== 0) return recente;
-    return String(a?.campaignId || "").localeCompare(String(b?.campaignId || ""));
+    return String(a?.campaignId || "").localeCompare(
+      String(b?.campaignId || ""),
+    );
   });
 }
 
@@ -99,18 +107,22 @@ function brouillonFerme(campagne) {
 function avertissementReconciliationPartielle(data) {
   const erreurs = Array.isArray(data?.erreurs) ? data.erreurs : [];
   const lignes = erreurs.map((erreur) => {
-    const identifiant = typeof erreur?.campaignId === "string" && erreur.campaignId.trim()
-      ? erreur.campaignId.trim()
-      : "campagne inconnue";
-    const code = typeof erreur?.code === "string" && erreur.code.trim()
-      ? erreur.code.trim()
-      : "sans code";
-    const message = typeof erreur?.message === "string" && erreur.message.trim()
-      ? erreur.message.trim()
-      : "erreur non détaillée";
+    const identifiant =
+      typeof erreur?.campaignId === "string" && erreur.campaignId.trim()
+        ? erreur.campaignId.trim()
+        : "campagne inconnue";
+    const code =
+      typeof erreur?.code === "string" && erreur.code.trim()
+        ? erreur.code.trim()
+        : "sans code";
+    const message =
+      typeof erreur?.message === "string" && erreur.message.trim()
+        ? erreur.message.trim()
+        : "erreur non détaillée";
     return `${identifiant} : ${code} : ${message}`;
   });
-  const entete = "Réconciliation partielle : certaines campagnes expirées n'ont pas été traitées.";
+  const entete =
+    "Réconciliation partielle : certaines campagnes expirées n'ont pas été traitées.";
   return lignes.length > 0 ? `${entete}\n${lignes.join("\n")}` : entete;
 }
 
@@ -141,11 +153,14 @@ function appliquerPageCommandesClient({
       commandes: precedentes,
       curseur: curseurActuel,
       erreurListe: "",
-      erreurPage: "Impossible de charger les commandes plus anciennes. " + message,
+      erreurPage:
+        "Impossible de charger les commandes plus anciennes. " + message,
     };
   }
   return {
-    commandes: suite ? fusionnerCommandesClient(precedentes, commandes) : commandes,
+    commandes: suite
+      ? fusionnerCommandesClient(precedentes, commandes)
+      : commandes,
     curseur: typeof nextCursor === "string" && nextCursor ? nextCursor : null,
     erreurListe: "",
     erreurPage: "",
@@ -165,7 +180,8 @@ function libererChargementPage(verrou) {
 function prixOfficielContenance(produit, contenance) {
   if (!produit || !contenance) return null;
   const prix = getPrixParContenance(produit.nom)[contenance];
-  if (typeof prix !== "number" || !Number.isFinite(prix) || prix <= 0) return null;
+  if (typeof prix !== "number" || !Number.isFinite(prix) || prix <= 0)
+    return null;
   return prix;
 }
 
@@ -184,19 +200,28 @@ function nombrePrix(valeur) {
 }
 
 function prixFlashAcceptable(prixFlash, prixNormal) {
-  if (typeof prixFlash !== "number" || !Number.isFinite(prixFlash)) return false;
-  if (typeof prixNormal !== "number" || !Number.isFinite(prixNormal) || prixNormal <= 0) return false;
+  if (typeof prixFlash !== "number" || !Number.isFinite(prixFlash))
+    return false;
+  if (
+    typeof prixNormal !== "number" ||
+    !Number.isFinite(prixNormal) ||
+    prixNormal <= 0
+  )
+    return false;
   const produit = prixFlash * 100;
   const centimes = Math.round(produit);
   const centimesNormal = Math.round(prixNormal * 100);
-  if (!Number.isSafeInteger(centimes) || Math.abs(produit - centimes) > 1e-6) return false;
+  if (!Number.isSafeInteger(centimes) || Math.abs(produit - centimes) > 1e-6)
+    return false;
   return centimes > 0 && centimes < centimesNormal;
 }
 
 function messageReponseApi(response, data, secours) {
   const code = typeof data?.error === "string" ? data.error : "";
   const message =
-    typeof data?.message === "string" && data.message.trim() ? data.message.trim() : "";
+    typeof data?.message === "string" && data.message.trim()
+      ? data.message.trim()
+      : "";
   const texte = message || code || secours;
   if (code && message && code !== message) {
     return `${texte} (${response.status} ${code})`;
@@ -273,9 +298,14 @@ export default function AdminScreen({ navigation }) {
   const [flashPublicationPhase, setFlashPublicationPhase] = useState("");
   const verrouPublicationFlash = useRef("");
   const verrouFermetureFlash = useRef("");
-  const chargementFlashRef = useRef({ enCours: false, relancer: false, promesse: null });
+  const chargementFlashRef = useRef({
+    enCours: false,
+    relancer: false,
+    promesse: null,
+  });
   const ongletFlashPrecedentRef = useRef("");
-  const [avertissementReconciliation, setAvertissementReconciliation] = useState("");
+  const [avertissementReconciliation, setAvertissementReconciliation] =
+    useState("");
   const [flashCreationEnCours, setFlashCreationEnCours] = useState(false);
   const [flashDuree, setFlashDuree] = useState("24");
   const [flashProductId, setFlashProductId] = useState("");
@@ -288,18 +318,18 @@ export default function AdminScreen({ navigation }) {
   const [orderToChange, setOrderToChange] = useState(null);
   const [changingStatus, setChangingStatus] = useState(false);
 
-useEffect(() => {
-  try {
-    const produits = getAllProduits();
-    setCatalogueProduits(produits);
-  } catch (e) {
-    console.log("Erreur chargement catalogue:", e);
-  }
-}, []);
+  useEffect(() => {
+    try {
+      const produits = getAllProduits();
+      setCatalogueProduits(produits);
+    } catch (e) {
+      console.log("Erreur chargement catalogue:", e);
+    }
+  }, []);
 
   useEffect(() => {
     const produit = catalogueProduits.find(
-      (item) => String(item.id) === flashProductId.trim()
+      (item) => String(item.id) === flashProductId.trim(),
     );
     const options = contenancesTarifees(produit);
     if (options.includes(flashContenance)) return;
@@ -326,7 +356,8 @@ useEffect(() => {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Impossible de charger les clients.");
+      if (!response.ok)
+        throw new Error(data.error || "Impossible de charger les clients.");
       setUsers(data.users || []);
     } catch (err) {
       setError(err.message || "Une erreur est survenue.");
@@ -349,10 +380,11 @@ useEffect(() => {
 
       const response = await fetch(
         `${API_URL}/admin/orders?${params.toString()}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: { Authorization: `Bearer ${token}` } },
       );
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Impossible de charger les commandes.");
+      if (!response.ok)
+        throw new Error(data.error || "Impossible de charger les commandes.");
       setOrders(data.orders || []);
     } catch (err) {
       setError(err.message || "Une erreur est survenue.");
@@ -371,7 +403,10 @@ useEffect(() => {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Impossible de charger les statistiques.");
+      if (!response.ok)
+        throw new Error(
+          data.error || "Impossible de charger les statistiques.",
+        );
       setStats(data.stats || null);
     } catch (err) {
       setError(err.message || "Une erreur est survenue.");
@@ -390,7 +425,8 @@ useEffect(() => {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Impossible de charger les codes promo.");
+      if (!response.ok)
+        throw new Error(data.error || "Impossible de charger les codes promo.");
       setPromos(data.promos || []);
     } catch (err) {
       setError(err.message || "Une erreur est survenue.");
@@ -419,10 +455,13 @@ useEffect(() => {
       let avertissement = "";
 
       try {
-        const reconciliation = await fetch(`${API_URL}/admin/flash-campaigns/reconcile-expired`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const reconciliation = await fetch(
+          `${API_URL}/admin/flash-campaigns/reconcile-expired`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        );
         const corps = await reconciliation.json().catch(() => ({}));
         if (reconciliation.status === 200) {
           avertissement = "";
@@ -432,11 +471,12 @@ useEffect(() => {
           avertissement = messageReponseApi(
             reconciliation,
             corps,
-            "La réconciliation des campagnes expirées a échoué."
+            "La réconciliation des campagnes expirées a échoué.",
           );
         }
       } catch (err) {
-        avertissement = err?.message || "La réconciliation des campagnes expirées a échoué.";
+        avertissement =
+          err?.message || "La réconciliation des campagnes expirées a échoué.";
       }
 
       setAvertissementReconciliation(avertissement);
@@ -447,7 +487,11 @@ useEffect(() => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(
-          messageReponseApi(response, data, "Impossible de charger les campagnes flash.")
+          messageReponseApi(
+            response,
+            data,
+            "Impossible de charger les campagnes flash.",
+          ),
         );
       }
       setFlashCampagnes(Array.isArray(data.campagnes) ? data.campagnes : []);
@@ -537,7 +581,10 @@ useEffect(() => {
 
   const changeUserStatus = async (item) => {
     if (item.isAdmin) {
-      Alert.alert("Protection", "Un compte administrateur ne peut pas être bloqué ici.");
+      Alert.alert(
+        "Protection",
+        "Un compte administrateur ne peut pas être bloqué ici.",
+      );
       return;
     }
     const action = item.disabled ? "unblock" : "block";
@@ -555,13 +602,16 @@ useEffect(() => {
             const token = await getAdminToken();
             const response = await fetch(
               `${API_URL}/admin/users/${encodeURIComponent(item.uid)}/${action}`,
-              { method: "POST", headers: { Authorization: `Bearer ${token}` } }
+              { method: "POST", headers: { Authorization: `Bearer ${token}` } },
             );
             const data = await response.json();
-            if (!response.ok) throw new Error(data.error || "Opération impossible.");
+            if (!response.ok)
+              throw new Error(data.error || "Opération impossible.");
             Alert.alert("MissOdora", data.message || "Modification effectuée.");
             setClientSelectionne((prev) =>
-              prev && prev.uid === item.uid ? { ...prev, disabled: !item.disabled } : prev
+              prev && prev.uid === item.uid
+                ? { ...prev, disabled: !item.disabled }
+                : prev,
             );
             await loadUsers();
           } catch (err) {
@@ -572,7 +622,7 @@ useEffect(() => {
     ]);
   };
 
-    const changeOrderStatus = (item) => {
+  const changeOrderStatus = (item) => {
     // Ouvre le modal avec la commande sélectionnée
     setOrderToChange(item);
   };
@@ -591,7 +641,7 @@ useEffect(() => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ statut: newStatut.key }),
-        }
+        },
       );
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Opération impossible.");
@@ -639,32 +689,29 @@ useEffect(() => {
   };
 
   const disablePromo = (promo) => {
-    Alert.alert(
-      "Désactiver",
-      `Désactiver le code ${promo.code} ?`,
-      [
-        { text: "Annuler", style: "cancel" },
-        {
-          text: "Désactiver",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const token = await getAdminToken();
-              const response = await fetch(
-                `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}/disable`,
-                { method: "POST", headers: { Authorization: `Bearer ${token}` } }
-              );
-              const data = await response.json();
-              if (!response.ok) throw new Error(data.error || "Opération impossible.");
-              Alert.alert("MissOdora", `Code ${promo.code} désactivé`);
-              await loadPromos();
-            } catch (err) {
-              Alert.alert("Erreur", err.message);
-            }
-          },
+    Alert.alert("Désactiver", `Désactiver le code ${promo.code} ?`, [
+      { text: "Annuler", style: "cancel" },
+      {
+        text: "Désactiver",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            const token = await getAdminToken();
+            const response = await fetch(
+              `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}/disable`,
+              { method: "POST", headers: { Authorization: `Bearer ${token}` } },
+            );
+            const data = await response.json();
+            if (!response.ok)
+              throw new Error(data.error || "Opération impossible.");
+            Alert.alert("MissOdora", `Code ${promo.code} désactivé`);
+            await loadPromos();
+          } catch (err) {
+            Alert.alert("Erreur", err.message);
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const deletePromo = (promo) => {
@@ -680,27 +727,33 @@ useEffect(() => {
             try {
               const token = await getAdminToken();
               const response = await fetch(
-  `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}`,
-  {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
-  }
-);
+                `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}`,
+                {
+                  method: "DELETE",
+                  headers: { Authorization: `Bearer ${token}` },
+                },
+              );
               const data = await response.json();
-              if (!response.ok) throw new Error(data.error || "Opération impossible.");
-              Alert.alert("MissOdora", `Code ${promo.code} supprimé définitivement`);
+              if (!response.ok)
+                throw new Error(data.error || "Opération impossible.");
+              Alert.alert(
+                "MissOdora",
+                `Code ${promo.code} supprimé définitivement`,
+              );
               await loadPromos();
             } catch (err) {
               Alert.alert("Erreur", err.message);
             }
           },
         },
-      ]
+      ],
     );
   };
   const addFlashProduct = () => {
     const productId = flashProductId.trim();
-    const produit = catalogueProduits.find((item) => String(item.id) === productId);
+    const produit = catalogueProduits.find(
+      (item) => String(item.id) === productId,
+    );
     const contenance = flashContenance.trim();
     const prixNormal = prixOfficielContenance(produit, contenance);
     const prixFlash = nombrePrix(flashPrixFlash);
@@ -711,26 +764,36 @@ useEffect(() => {
       return;
     }
     if (!contenance || prixNormal === null) {
-      Alert.alert("Erreur", "Choisissez une contenance qui possède un prix officiel.");
+      Alert.alert(
+        "Erreur",
+        "Choisissez une contenance qui possède un prix officiel.",
+      );
       return;
     }
     if (!prixFlashAcceptable(prixFlash, prixNormal)) {
       Alert.alert(
         "Erreur",
-        "Le prix flash doit être un montant positif, au centime près, strictement inférieur au prix officiel."
+        "Le prix flash doit être un montant positif, au centime près, strictement inférieur au prix officiel.",
       );
       return;
     }
     if (quota === null || quota < 0) {
-      Alert.alert("Erreur", "Le quota doit être un nombre entier supérieur ou égal à zéro.");
+      Alert.alert(
+        "Erreur",
+        "Le quota doit être un nombre entier supérieur ou égal à zéro.",
+      );
       return;
     }
     if (
       flashProduits.some(
-        (ligne) => ligne.productId === productId && ligne.contenance === contenance
+        (ligne) =>
+          ligne.productId === productId && ligne.contenance === contenance,
       )
     ) {
-      Alert.alert("Erreur", `Le produit ${productId} (${contenance}) est déjà dans la campagne.`);
+      Alert.alert(
+        "Erreur",
+        `Le produit ${productId} (${contenance}) est déjà dans la campagne.`,
+      );
       return;
     }
 
@@ -759,7 +822,10 @@ useEffect(() => {
       return;
     }
     if (dureeHeures === null || dureeHeures < 1 || dureeHeures > 168) {
-      Alert.alert("Erreur", "La durée doit être un nombre entier d'heures, entre 1 et 168.");
+      Alert.alert(
+        "Erreur",
+        "La durée doit être un nombre entier d'heures, entre 1 et 168.",
+      );
       return;
     }
 
@@ -785,17 +851,19 @@ useEffect(() => {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(messageReponseApi(response, data, "Opération impossible."));
+        throw new Error(
+          messageReponseApi(response, data, "Opération impossible."),
+        );
       }
       if (!campagneBrouillonNonPubliee(data)) {
         throw new Error(
-          "Le serveur n'a pas confirmé une campagne en brouillon non publiée."
+          "Le serveur n'a pas confirmé une campagne en brouillon non publiée.",
         );
       }
 
       Alert.alert(
         "MissOdora",
-        `Campagne brouillon créée (${data.campagne.campaignId}). Elle n'est pas publiée.`
+        `Campagne brouillon créée (${data.campagne.campaignId}). Elle n'est pas publiée.`,
       );
       setFlashProduits([]);
       await loadFlashCampaigns();
@@ -808,8 +876,15 @@ useEffect(() => {
 
   const closeFlashCampaign = (campagne) => {
     const campaignId = String(campagne?.campaignId || "").trim();
-    if (!campaignId || campagne?.status !== "draft" || campagne?.published !== false) {
-      Alert.alert("Erreur", "Seule une campagne en brouillon peut être fermée.");
+    if (
+      !campaignId ||
+      campagne?.status !== "draft" ||
+      campagne?.published !== false
+    ) {
+      Alert.alert(
+        "Erreur",
+        "Seule une campagne en brouillon peut être fermée.",
+      );
       return;
     }
     if (verrouPublicationFlash.current || verrouFermetureFlash.current) {
@@ -846,20 +921,28 @@ useEffect(() => {
                 {
                   method: "POST",
                   headers: { Authorization: `Bearer ${token}` },
-                }
+                },
               );
               const data = await response.json().catch(() => ({}));
               if (!response.ok) {
-                throw new Error(messageReponseApi(response, data, "Opération impossible."));
+                throw new Error(
+                  messageReponseApi(response, data, "Opération impossible."),
+                );
               }
-              if (data.published !== false || data.campagne?.status !== "closed" || data.campagne?.published !== false) {
-                throw new Error("Le serveur n'a pas confirmé la fermeture sans publication.");
+              if (
+                data.published !== false ||
+                data.campagne?.status !== "closed" ||
+                data.campagne?.published !== false
+              ) {
+                throw new Error(
+                  "Le serveur n'a pas confirmé la fermeture sans publication.",
+                );
               }
               Alert.alert(
                 "MissOdora",
                 data.dejaFermee === true
                   ? "Cette campagne était déjà fermée."
-                  : "Campagne fermée. Elle n'est pas publiée."
+                  : "Campagne fermée. Elle n'est pas publiée.",
               );
               await loadFlashCampaigns();
             } catch (err) {
@@ -871,14 +954,26 @@ useEffect(() => {
           },
         },
       ],
-      { cancelable: true, onDismiss: () => { if (!demandeLancee) libererVerrou(); } }
+      {
+        cancelable: true,
+        onDismiss: () => {
+          if (!demandeLancee) libererVerrou();
+        },
+      },
     );
   };
 
   const publishFlashCampaign = (campagne) => {
     const campaignId = String(campagne?.campaignId || "").trim();
-    if (!campaignId || campagne?.status !== "draft" || campagne?.published !== false) {
-      Alert.alert("Erreur", "Seule une campagne en brouillon peut être publiée.");
+    if (
+      !campaignId ||
+      campagne?.status !== "draft" ||
+      campagne?.published !== false
+    ) {
+      Alert.alert(
+        "Erreur",
+        "Seule une campagne en brouillon peut être publiée.",
+      );
       return;
     }
     if (verrouPublicationFlash.current || verrouFermetureFlash.current) {
@@ -888,18 +983,24 @@ useEffect(() => {
     setFlashPublicationId(campaignId);
     setFlashPublicationPhase("confirmation");
 
-    const lignes = Array.isArray(campagne.produitsDetail) ? campagne.produitsDetail : [];
-    const detailProduits = lignes.length > 0
-      ? lignes.map((ligne) => (
-        `${ligne.nom || ligne.productId || "Produit"} — ${ligne.contenance || "—"}\n`
-        + `Prix normal : ${ligne.prixNormal ?? "—"} €\n`
-        + `Prix flash : ${ligne.prixFlash ?? "—"} €\n`
-        + `Quota initial : ${ligne.quotaInitial ?? "—"}\n`
-        + `Réservées : ${ligne.quantiteReservee ?? 0}\n`
-        + `Consommées : ${ligne.quantiteConsommee ?? 0}\n`
-        + `Disponibles : ${quantiteDisponibleFlash(ligne)}`
-      )).join("\n\n")
-      : "Aucun produit indiqué.";
+    const lignes = Array.isArray(campagne.produitsDetail)
+      ? campagne.produitsDetail
+      : [];
+    const detailProduits =
+      lignes.length > 0
+        ? lignes
+            .map(
+              (ligne) =>
+                `${ligne.nom || ligne.productId || "Produit"} — ${ligne.contenance || "—"}\n` +
+                `Prix normal : ${ligne.prixNormal ?? "—"} €\n` +
+                `Prix flash : ${ligne.prixFlash ?? "—"} €\n` +
+                `Quota initial : ${ligne.quotaInitial ?? "—"}\n` +
+                `Réservées : ${ligne.quantiteReservee ?? 0}\n` +
+                `Consommées : ${ligne.quantiteConsommee ?? 0}\n` +
+                `Disponibles : ${quantiteDisponibleFlash(ligne)}`,
+            )
+            .join("\n\n")
+        : "Aucun produit indiqué.";
     const duree = campagne.dureeHeures ?? "—";
 
     const libererVerrou = () => {
@@ -932,18 +1033,22 @@ useEffect(() => {
                 {
                   method: "POST",
                   headers: { Authorization: `Bearer ${token}` },
-                }
+                },
               );
               const data = await response.json().catch(() => ({}));
               if (!response.ok) {
-                throw new Error(messageReponseApi(response, data, "Publication impossible."));
+                throw new Error(
+                  messageReponseApi(response, data, "Publication impossible."),
+                );
               }
               if (data.published !== true || data.status !== "active") {
-                throw new Error("Le serveur n'a pas confirmé la publication de la campagne.");
+                throw new Error(
+                  "Le serveur n'a pas confirmé la publication de la campagne.",
+                );
               }
               Alert.alert(
                 "MissOdora",
-                "Campagne publiée. La vente flash est accessible aux clients."
+                "Campagne publiée. La vente flash est accessible aux clients.",
               );
               await loadFlashCampaigns();
             } catch (err) {
@@ -956,7 +1061,12 @@ useEffect(() => {
           },
         },
       ],
-      { cancelable: true, onDismiss: () => { if (!demandeLancee) libererVerrou(); } }
+      {
+        cancelable: true,
+        onDismiss: () => {
+          if (!demandeLancee) libererVerrou();
+        },
+      },
     );
   };
 
@@ -970,7 +1080,12 @@ useEffect(() => {
 
   const chargerCommandesClient = async (item, cursor) => {
     const uid = String(item?.uid || "").trim();
-    if (!uid || uid.includes("@") || /\s/.test(uid) || uid.startsWith("guest_")) {
+    if (
+      !uid ||
+      uid.includes("@") ||
+      /\s/.test(uid) ||
+      uid.startsWith("guest_")
+    ) {
       Alert.alert("Client", "Identifiant client invalide.");
       return;
     }
@@ -995,34 +1110,39 @@ useEffect(() => {
       const chemin = `${API_URL}/admin/users/${encodeURIComponent(uid)}/orders`;
       const response = await fetch(
         cursor ? `${chemin}?cursor=${encodeURIComponent(cursor)}` : chemin,
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: { Authorization: `Bearer ${token}` } },
       );
       const data = await response.json().catch(() => ({}));
       if (generationCommandesRef.current !== generation) return;
-      if (!response.ok) throw new Error(data.error || "Impossible de charger les commandes.");
+      if (!response.ok)
+        throw new Error(data.error || "Impossible de charger les commandes.");
       const commandes = Array.isArray(data.orders)
         ? data.orders.filter((commande) => commande?.userId === uid)
         : [];
-      appliquerEtatCommandesClient(appliquerPageCommandesClient({
-        suite,
-        precedentes: commandesClientRef.current,
-        curseurActuel: cursor,
-        ok: true,
-        commandes,
-        nextCursor: data.nextCursor,
-        message: "",
-      }));
+      appliquerEtatCommandesClient(
+        appliquerPageCommandesClient({
+          suite,
+          precedentes: commandesClientRef.current,
+          curseurActuel: cursor,
+          ok: true,
+          commandes,
+          nextCursor: data.nextCursor,
+          message: "",
+        }),
+      );
     } catch (err) {
       if (generationCommandesRef.current !== generation) return;
-      appliquerEtatCommandesClient(appliquerPageCommandesClient({
-        suite,
-        precedentes: commandesClientRef.current,
-        curseurActuel: cursor,
-        ok: false,
-        commandes: [],
-        nextCursor: null,
-        message: err.message || "Impossible de charger les commandes.",
-      }));
+      appliquerEtatCommandesClient(
+        appliquerPageCommandesClient({
+          suite,
+          precedentes: commandesClientRef.current,
+          curseurActuel: cursor,
+          ok: false,
+          commandes: [],
+          nextCursor: null,
+          message: err.message || "Impossible de charger les commandes.",
+        }),
+      );
     } finally {
       if (generationCommandesRef.current === generation) {
         if (suite) libererChargementPage(verrouPageCommandes.current);
@@ -1040,22 +1160,41 @@ useEffect(() => {
         activeOpacity={0.8}
         onPress={() => ouvrirFicheClient(item)}
       >
-      <View style={styles.userInfo}>
-        <Text style={styles.userName}>{item.displayName || "Client MissOdora"}</Text>
-        <Text style={styles.email}>{item.email || "E-mail non renseigné"}</Text>
-        <Text style={styles.detail}>Compte : {item.disabled ? "Bloqué" : "Actif"}</Text>
-        <Text style={styles.detail}>E-mail Firebase : {item.emailVerified ? "Oui" : "Non"}</Text>
-        <Text style={styles.detail}>E-mail contact : {item.emailContactVerified ? "Oui" : "Non"}</Text>
-        {item.contactEmail ? <Text style={styles.detail}>Adresse : {item.contactEmail}</Text> : null}
-        {item.isAdmin && <Text style={styles.adminLabel}>ADMINISTRATEUR</Text>}
-      </View>
+        <View style={styles.userInfo}>
+          <Text style={styles.userName}>
+            {item.displayName || "Client MissOdora"}
+          </Text>
+          <Text style={styles.email}>
+            {item.email || "E-mail non renseigné"}
+          </Text>
+          <Text style={styles.detail}>
+            Compte : {item.disabled ? "Bloqué" : "Actif"}
+          </Text>
+          <Text style={styles.detail}>
+            E-mail Firebase : {item.emailVerified ? "Oui" : "Non"}
+          </Text>
+          <Text style={styles.detail}>
+            E-mail contact : {item.emailContactVerified ? "Oui" : "Non"}
+          </Text>
+          {item.contactEmail ? (
+            <Text style={styles.detail}>Adresse : {item.contactEmail}</Text>
+          ) : null}
+          {item.isAdmin && (
+            <Text style={styles.adminLabel}>ADMINISTRATEUR</Text>
+          )}
+        </View>
       </TouchableOpacity>
       {!item.isAdmin && (
         <TouchableOpacity
-          style={[styles.actionButton, item.disabled ? styles.unblockButton : styles.blockButton]}
+          style={[
+            styles.actionButton,
+            item.disabled ? styles.unblockButton : styles.blockButton,
+          ]}
           onPress={() => changeUserStatus(item)}
         >
-          <Text style={styles.actionText}>{item.disabled ? "Débloquer" : "Bloquer"}</Text>
+          <Text style={styles.actionText}>
+            {item.disabled ? "Débloquer" : "Bloquer"}
+          </Text>
         </TouchableOpacity>
       )}
     </View>
@@ -1073,7 +1212,12 @@ useEffect(() => {
       >
         <View style={styles.orderHeader}>
           <Text style={styles.orderId}>#{item.id.slice(-8).toUpperCase()}</Text>
-          <View style={[styles.statutBadge, { backgroundColor: statutCouleur(item.statut) }]}>
+          <View
+            style={[
+              styles.statutBadge,
+              { backgroundColor: statutCouleur(item.statut) },
+            ]}
+          >
             <Text style={styles.statutText}>{item.statut}</Text>
           </View>
         </View>
@@ -1085,7 +1229,9 @@ useEffect(() => {
         ) : null}
         <Text style={styles.orderTotal}>
           {(item.montantRecalcule || item.total || 0).toFixed(2)} €
-          {item.reductionAppliquee > 0 ? `  (−${item.reductionAppliquee}%)` : ""}
+          {item.reductionAppliquee > 0
+            ? `  (−${item.reductionAppliquee}%)`
+            : ""}
         </Text>
         <Text style={styles.detail}>
           {item.articlesCount} article(s) • {formatDate(item.createdAt)}
@@ -1107,75 +1253,108 @@ useEffect(() => {
       <Text style={[styles.statValue, color ? { color } : null]}>{value}</Text>
     </View>
   );
-    const filteredCatalogue = catalogueProduits.filter((p) => {
+  const filteredCatalogue = catalogueProduits.filter((p) => {
     const q = searchCatalogue.trim().toLowerCase();
     if (!q) return true;
     return (
-      String(p.nom || "").toLowerCase().includes(q) ||
-      String(p.id || "").toLowerCase().includes(q)
+      String(p.nom || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(p.id || "")
+        .toLowerCase()
+        .includes(q)
     );
   });
   const produitFlashSelectionne =
-    catalogueProduits.find((item) => String(item.id) === flashProductId.trim()) || null;
+    catalogueProduits.find(
+      (item) => String(item.id) === flashProductId.trim(),
+    ) || null;
   const contenancesFlash = contenancesTarifees(produitFlashSelectionne);
-  const prixNormalOfficiel = prixOfficielContenance(produitFlashSelectionne, flashContenance);
+  const prixNormalOfficiel = prixOfficielContenance(
+    produitFlashSelectionne,
+    flashContenance,
+  );
   const campagnesFlashAffichees = [...flashCampagnes].sort((a, b) => {
     if (a?.status === "draft" && b?.status !== "draft") return -1;
     if (b?.status === "draft" && a?.status !== "draft") return 1;
-    return String(a?.campaignId || "").localeCompare(String(b?.campaignId || ""));
+    return String(a?.campaignId || "").localeCompare(
+      String(b?.campaignId || ""),
+    );
   });
   const campagnesEnCours = campagnesFlashAffichees.filter(
-    (campagne) => campagne?.presentation?.espace === "encours" && !brouillonFerme(campagne)
+    (campagne) =>
+      campagne?.presentation?.espace === "encours" && !brouillonFerme(campagne),
   );
   const campagnesHistorique = trierCampagnesHistorique(
-    flashCampagnes.filter((campagne) => (
-      campagne?.presentation?.espace === "historique" || brouillonFerme(campagne)
-    ))
+    flashCampagnes.filter(
+      (campagne) =>
+        campagne?.presentation?.espace === "historique" ||
+        brouillonFerme(campagne),
+    ),
   );
   const nombreCampagnesNonClassees = flashCampagnes.filter((campagne) => {
     const espace = campagne?.presentation?.espace;
     return espace !== "encours" && espace !== "historique";
   }).length;
   const renduCampagneHistorique = (campagne, index) => {
-    const lignes = Array.isArray(campagne?.produitsDetail) ? campagne.produitsDetail : [];
+    const lignes = Array.isArray(campagne?.produitsDetail)
+      ? campagne.produitsDetail
+      : [];
     const cle = String(campagne?.campaignId || `historique-${index}`);
     const libelle = brouillonFerme(campagne)
       ? "Brouillon fermé"
-      : (typeof campagne?.presentation?.libelle === "string"
+      : typeof campagne?.presentation?.libelle === "string"
         ? campagne.presentation.libelle.trim()
-        : "");
-    const motif = typeof campagne?.saleCloseReason === "string"
-      ? campagne.saleCloseReason.trim()
-      : "";
+        : "";
+    const motif =
+      typeof campagne?.saleCloseReason === "string"
+        ? campagne.saleCloseReason.trim()
+        : "";
     const clotureVente = campagne?.saleClosedAt;
-    const clotureVentePresente = clotureVente !== undefined && clotureVente !== null && clotureVente !== "";
+    const clotureVentePresente =
+      clotureVente !== undefined &&
+      clotureVente !== null &&
+      clotureVente !== "";
     return (
       <View key={cle} style={styles.formCard}>
-        <Text style={styles.detail}>Identifiant : {campagne?.campaignId || "—"}</Text>
+        <Text style={styles.detail}>
+          Identifiant : {campagne?.campaignId || "—"}
+        </Text>
         {libelle ? (
           <Text style={styles.detail}>Libellé : {libelle}</Text>
         ) : null}
-        <Text style={styles.detail}>Création : {formaterDateCampagne(campagne?.createdAt)}</Text>
-        <Text style={styles.detail}>Publication : {formaterDateCampagne(campagne?.publishedAt)}</Text>
-        <Text style={styles.detail}>Fin : {formaterDateCampagne(campagne?.endTimestamp)}</Text>
-        <Text style={styles.detail}>Clôture : {formaterDateCampagne(campagne?.closedAt)}</Text>
+        <Text style={styles.detail}>
+          Création : {formaterDateCampagne(campagne?.createdAt)}
+        </Text>
+        <Text style={styles.detail}>
+          Publication : {formaterDateCampagne(campagne?.publishedAt)}
+        </Text>
+        <Text style={styles.detail}>
+          Fin : {formaterDateCampagne(campagne?.endTimestamp)}
+        </Text>
+        <Text style={styles.detail}>
+          Clôture : {formaterDateCampagne(campagne?.closedAt)}
+        </Text>
         {clotureVentePresente ? (
           <Text style={styles.detail}>
             Clôture de la vente : {formaterDateCampagne(clotureVente)}
           </Text>
         ) : null}
         {motif ? (
-          <Text style={styles.detail}>Motif : {libelleMotifCloture(motif)}</Text>
+          <Text style={styles.detail}>
+            Motif : {libelleMotifCloture(motif)}
+          </Text>
         ) : null}
         {lignes.length === 0 ? (
           <Text style={styles.detail}>Aucun produit enregistré.</Text>
         ) : (
           lignes.map((ligne, ligneIndex) => (
             <Text key={`${cle}-${ligneIndex}`} style={styles.detail}>
-              • {ligne?.nom || ligne?.productId || "Produit"} {ligne?.contenance || "—"}
-              {"\n"}Prix normal : {ligne?.prixNormal ?? "—"} €
-              {"\n"}Prix flash : {ligne?.prixFlash ?? "—"} €
-              {"\n"}Quota initial : {ligne?.quotaInitial ?? "—"}
+              • {ligne?.nom || ligne?.productId || "Produit"}{" "}
+              {ligne?.contenance || "—"}
+              {"\n"}Prix normal : {ligne?.prixNormal ?? "—"} €{"\n"}Prix flash :{" "}
+              {ligne?.prixFlash ?? "—"} €{"\n"}Quota initial :{" "}
+              {ligne?.quotaInitial ?? "—"}
               {"\n"}Réservées : {ligne?.quantiteReservee ?? 0}
               {"\n"}Consommées : {ligne?.quantiteConsommee ?? 0}
               {"\n"}Disponibles : {quantiteDisponibleFlash(ligne)}
@@ -1206,68 +1385,106 @@ useEffect(() => {
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-        <Text style={styles.backButtonText}>‹  Retour</Text>
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={() => navigation.goBack()}
+      >
+        <Text style={styles.backButtonText}>‹ Retour</Text>
       </TouchableOpacity>
 
       <Text style={styles.title}>MISSODORA</Text>
       <Text style={styles.subtitle}>ESPACE ADMINISTRATEUR</Text>
 
       <View style={styles.tabsContainer}>
-  <TouchableOpacity
-    style={[styles.tabButton, tab === "clients" && styles.tabButtonActive]}
-    onPress={() => setTab("clients")}
-  >
-    <Text style={[styles.tabText, tab === "clients" && styles.tabTextActive]}>Clients</Text>
-  </TouchableOpacity>
-  <TouchableOpacity
-    style={[styles.tabButton, tab === "orders" && styles.tabButtonActive]}
-    onPress={() => setTab("orders")}
-  >
-    <Text style={[styles.tabText, tab === "orders" && styles.tabTextActive]}>Cmd</Text>
-  </TouchableOpacity>
-  <TouchableOpacity
-    style={[styles.tabButton, tab === "stats" && styles.tabButtonActive]}
-    onPress={() => setTab("stats")}
-  >
-    <Text style={[styles.tabText, tab === "stats" && styles.tabTextActive]}>Stats</Text>
-  </TouchableOpacity>
-  <TouchableOpacity
-    style={[styles.tabButton, tab === "promos" && styles.tabButtonActive]}
-    onPress={() => setTab("promos")}
-  >
-    <Text style={[styles.tabText, tab === "promos" && styles.tabTextActive]}>Promos</Text>
-  </TouchableOpacity>
-  <TouchableOpacity
-    style={[styles.tabButton, tab === "flash" && styles.tabButtonActive]}
-    onPress={() => setTab("flash")}
-  >
-    <Text style={[styles.tabText, tab === "flash" && styles.tabTextActive]}>Flash</Text>
-  </TouchableOpacity>
-  <TouchableOpacity
-    style={[styles.tabButton, tab === "historique" && styles.tabButtonActive]}
-    onPress={() => setTab("historique")}
-  >
-    <Text
-      style={[styles.tabText, tab === "historique" && styles.tabTextActive]}
-      numberOfLines={1}
-      adjustsFontSizeToFit
-      minimumFontScale={0.7}
-    >
-      Historique
-    </Text>
-  </TouchableOpacity>
-</View>
+        <TouchableOpacity
+          style={[
+            styles.tabButton,
+            tab === "clients" && styles.tabButtonActive,
+          ]}
+          onPress={() => setTab("clients")}
+        >
+          <Text
+            style={[styles.tabText, tab === "clients" && styles.tabTextActive]}
+          >
+            Clients
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tabButton, tab === "orders" && styles.tabButtonActive]}
+          onPress={() => setTab("orders")}
+        >
+          <Text
+            style={[styles.tabText, tab === "orders" && styles.tabTextActive]}
+          >
+            Cmd
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tabButton, tab === "stats" && styles.tabButtonActive]}
+          onPress={() => setTab("stats")}
+        >
+          <Text
+            style={[styles.tabText, tab === "stats" && styles.tabTextActive]}
+          >
+            Stats
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tabButton, tab === "promos" && styles.tabButtonActive]}
+          onPress={() => setTab("promos")}
+        >
+          <Text
+            style={[styles.tabText, tab === "promos" && styles.tabTextActive]}
+          >
+            Promos
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tabButton, tab === "flash" && styles.tabButtonActive]}
+          onPress={() => setTab("flash")}
+        >
+          <Text
+            style={[styles.tabText, tab === "flash" && styles.tabTextActive]}
+          >
+            Flash
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.tabButton,
+            tab === "historique" && styles.tabButtonActive,
+          ]}
+          onPress={() => setTab("historique")}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              tab === "historique" && styles.tabTextActive,
+            ]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+          >
+            Historique
+          </Text>
+        </TouchableOpacity>
+      </View>
 
       {!!error && <Text style={styles.error}>{error}</Text>}
-      {(tab === "flash" || tab === "historique") && !!avertissementReconciliation && (
-        <Text style={styles.avertissement}>{avertissementReconciliation}</Text>
-      )}
-      {(tab === "flash" || tab === "historique") && nombreCampagnesNonClassees > 0 && (
-        <Text style={styles.avertissement}>
-          {nombreCampagnesNonClassees} campagne(s) sans classement reçu du serveur. Elles ne sont affichées ni dans Campagnes en cours ni dans l'historique.
-        </Text>
-      )}
+      {(tab === "flash" || tab === "historique") &&
+        !!avertissementReconciliation && (
+          <Text style={styles.avertissement}>
+            {avertissementReconciliation}
+          </Text>
+        )}
+      {(tab === "flash" || tab === "historique") &&
+        nombreCampagnesNonClassees > 0 && (
+          <Text style={styles.avertissement}>
+            {nombreCampagnesNonClassees} campagne(s) sans classement reçu du
+            serveur. Elles ne sont affichées ni dans Campagnes en cours ni dans
+            l'historique.
+          </Text>
+        )}
 
       {tab === "clients" && (
         <>
@@ -1287,7 +1504,9 @@ useEffect(() => {
               </TouchableOpacity>
             )}
           </View>
-          <Text style={styles.searchCounter}>{filteredUsers.length} résultat(s)</Text>
+          <Text style={styles.searchCounter}>
+            {filteredUsers.length} résultat(s)
+          </Text>
           <FlatList
             data={filteredUsers}
             keyExtractor={(item) => item.uid}
@@ -1302,7 +1521,9 @@ useEffect(() => {
                 tintColor="#d4af37"
               />
             }
-            ListEmptyComponent={<Text style={styles.empty}>Aucun client trouvé.</Text>}
+            ListEmptyComponent={
+              <Text style={styles.empty}>Aucun client trouvé.</Text>
+            }
           />
         </>
       )}
@@ -1328,14 +1549,26 @@ useEffect(() => {
           </View>
 
           <View style={styles.filtresWrapper}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtresContent}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filtresContent}
+            >
               {STATUTS_FILTRES.map((f) => (
                 <TouchableOpacity
                   key={f.key}
-                  style={[styles.filtreChip, statutFilter === f.key && styles.filtreChipActive]}
+                  style={[
+                    styles.filtreChip,
+                    statutFilter === f.key && styles.filtreChipActive,
+                  ]}
                   onPress={() => setStatutFilter(f.key)}
                 >
-                  <Text style={[styles.filtreText, statutFilter === f.key && styles.filtreTextActive]}>
+                  <Text
+                    style={[
+                      styles.filtreText,
+                      statutFilter === f.key && styles.filtreTextActive,
+                    ]}
+                  >
                     {f.label}
                   </Text>
                 </TouchableOpacity>
@@ -1346,7 +1579,9 @@ useEffect(() => {
           {ordersLoading ? (
             <View style={styles.center}>
               <ActivityIndicator size="large" color="#d4af37" />
-              <Text style={styles.loadingText}>Chargement des commandes...</Text>
+              <Text style={styles.loadingText}>
+                Chargement des commandes...
+              </Text>
             </View>
           ) : (
             <FlatList
@@ -1363,7 +1598,9 @@ useEffect(() => {
                   tintColor="#d4af37"
                 />
               }
-              ListEmptyComponent={<Text style={styles.empty}>Aucune commande trouvée.</Text>}
+              ListEmptyComponent={
+                <Text style={styles.empty}>Aucune commande trouvée.</Text>
+              }
             />
           )}
         </>
@@ -1385,18 +1622,28 @@ useEffect(() => {
           {statsLoading ? (
             <View style={styles.center}>
               <ActivityIndicator size="large" color="#d4af37" />
-              <Text style={styles.loadingText}>Chargement des statistiques...</Text>
+              <Text style={styles.loadingText}>
+                Chargement des statistiques...
+              </Text>
             </View>
           ) : stats ? (
             <>
               <Text style={styles.sectionTitle}>Chiffre d'affaires</Text>
-              {renderStatCard("Total encaissé", `${stats.chiffreAffaires.toFixed(2)} €`, "#d4af37")}
+              {renderStatCard(
+                "Total encaissé",
+                `${stats.chiffreAffaires.toFixed(2)} €`,
+                "#d4af37",
+              )}
               <Text style={styles.sectionTitle}>Commandes</Text>
               {renderStatCard("Total", stats.totalCommandes)}
               {renderStatCard("Payées", stats.commandesPayees, "#246b45")}
               {renderStatCard("Expédiées", stats.commandesExpediees, "#2a5b8b")}
               {renderStatCard("Livrées", stats.commandesLivrees, "#246b45")}
-              {renderStatCard("En attente", stats.commandesEnAttente, "#8b6b25")}
+              {renderStatCard(
+                "En attente",
+                stats.commandesEnAttente,
+                "#8b6b25",
+              )}
               {renderStatCard("Annulées", stats.commandesAnnulees, "#8b2525")}
               <Text style={styles.sectionTitle}>Utilisateurs</Text>
               {renderStatCard("Total inscrits", stats.totalUtilisateurs)}
@@ -1438,7 +1685,10 @@ useEffect(() => {
               onChangeText={setNewPromoReduction}
               keyboardType="numeric"
             />
-            <TouchableOpacity style={styles.primaryButton} onPress={createPromo}>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={createPromo}
+            >
               <Text style={styles.primaryButtonText}>Créer le code</Text>
             </TouchableOpacity>
           </View>
@@ -1452,72 +1702,68 @@ useEffect(() => {
           ) : promos.length === 0 ? (
             <Text style={styles.empty}>Aucun code promo.</Text>
           ) : (
+            promos.map((p) => {
+              const estUtilise =
+                p.status === "used" || !!p.usedAt || !!p.usedByUid;
 
-promos.map((p) => {
-  const estUtilise =
-    p.status === "used" || !!p.usedAt || !!p.usedByUid;
+              const estReserve =
+                p.status === "reserved" ||
+                !!p.reservedByUid ||
+                !!p.reservedCommandeId ||
+                !!p.reservedAttemptId ||
+                !!p.reservedPaymentIntentId;
 
-  const estReserve =
-  p.status === "reserved" ||
-  !!p.reservedByUid ||
-  !!p.reservedCommandeId ||
-  !!p.reservedAttemptId ||
-  !!p.reservedPaymentIntentId;
+              const estDesactive =
+                p.isActive === false || p.status === "disabled";
 
-  const estDesactive =
-    p.isActive === false || p.status === "disabled";
+              const statut = estUtilise
+                ? "Utilisé"
+                : estReserve
+                  ? "Réservé"
+                  : estDesactive
+                    ? "Désactivé"
+                    : "Actif";
 
-  const statut = estUtilise
-    ? "Utilisé"
-    : estReserve
-      ? "Réservé"
-      : estDesactive
-        ? "Désactivé"
-        : "Actif";
+              const peutDesactiver =
+                !estUtilise && !estReserve && !estDesactive;
 
-  const peutDesactiver =
-    !estUtilise && !estReserve && !estDesactive;
+              return (
+                <View key={p.id} style={styles.promoCard}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.promoCode}>{p.code}</Text>
 
-  return (
-    <View key={p.id} style={styles.promoCard}>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.promoCode}>{p.code}</Text>
+                    <Text style={styles.detail}>
+                      {p.reduction}% de réduction
+                    </Text>
 
-        <Text style={styles.detail}>
-          {p.reduction}% de réduction
-        </Text>
+                    <Text style={styles.detail}>Statut : {statut}</Text>
+                  </View>
 
-        <Text style={styles.detail}>
-          Statut : {statut}
-        </Text>
-      </View>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {peutDesactiver && (
+                      <TouchableOpacity
+                        style={[styles.actionButton, styles.blockButton]}
+                        onPress={() => disablePromo(p)}
+                      >
+                        <Text style={styles.actionText}>Désactiver</Text>
+                      </TouchableOpacity>
+                    )}
 
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {peutDesactiver && (
-          <TouchableOpacity
-            style={[styles.actionButton, styles.blockButton]}
-            onPress={() => disablePromo(p)}
-          >
-            <Text style={styles.actionText}>Désactiver</Text>
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity
-          disabled={estReserve}
-          style={[
-            styles.actionButton,
-            { backgroundColor: "#333" },
-            estReserve && { opacity: 0.4 },
-          ]}
-          onPress={() => deletePromo(p)}
-        >
-          <Text style={styles.actionText}>Supprimer</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-})
-
+                    <TouchableOpacity
+                      disabled={estReserve}
+                      style={[
+                        styles.actionButton,
+                        { backgroundColor: "#333" },
+                        estReserve && { opacity: 0.4 },
+                      ]}
+                      onPress={() => deletePromo(p)}
+                    >
+                      <Text style={styles.actionText}>Supprimer</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })
           )}
         </ScrollView>
       )}
@@ -1544,24 +1790,40 @@ promos.map((p) => {
             <>
               <Text style={styles.sectionTitle}>Campagnes en cours</Text>
               {campagnesEnCours.map((campagne) => {
-                const brouillon = campagne.status === "draft" && campagne.published === false;
-                const fermee = campagne.status === "closed" && campagne.published === false;
-                const libelle = brouillon ? "Brouillon" : fermee ? "Fermée" : campagne.status || "Inconnu";
+                const brouillon =
+                  campagne.status === "draft" && campagne.published === false;
+                const fermee =
+                  campagne.status === "closed" && campagne.published === false;
+                const libelle = brouillon
+                  ? "Brouillon"
+                  : fermee
+                    ? "Fermée"
+                    : campagne.status || "Inconnu";
                 return (
-                  <View key={campagne.campaignId || libelle} style={styles.formCard}>
+                  <View
+                    key={campagne.campaignId || libelle}
+                    style={styles.formCard}
+                  >
                     <Text style={styles.detail}>Statut : {libelle}</Text>
                     <Text style={styles.detail}>
-                      Publication : {campagne.published === false ? "Non" : "Oui"}
+                      Publication :{" "}
+                      {campagne.published === false ? "Non" : "Oui"}
                     </Text>
-                    <Text style={styles.detail}>Identifiant : {campagne.campaignId || "—"}</Text>
+                    <Text style={styles.detail}>
+                      Identifiant : {campagne.campaignId || "—"}
+                    </Text>
                     <Text style={styles.detail}>
                       Durée prévue : {campagne.dureeHeures ?? "—"} h
                     </Text>
                     {Array.isArray(campagne.produitsDetail) &&
                       campagne.produitsDetail.map((ligne, index) => (
-                        <Text key={`${campagne.campaignId}-${index}`} style={styles.detail}>
-                          • {ligne.nom || ligne.productId} {ligne.contenance} : {ligne.prixNormal}€ → {ligne.prixFlash}€
-                          {"\n"}Quota initial : {ligne.quotaInitial ?? "—"}
+                        <Text
+                          key={`${campagne.campaignId}-${index}`}
+                          style={styles.detail}
+                        >
+                          • {ligne.nom || ligne.productId} {ligne.contenance} :{" "}
+                          {ligne.prixNormal}€ → {ligne.prixFlash}€{"\n"}Quota
+                          initial : {ligne.quotaInitial ?? "—"}
                           {"\n"}Réservées : {ligne.quantiteReservee ?? 0}
                           {"\n"}Consommées : {ligne.quantiteConsommee ?? 0}
                           {"\n"}Disponibles : {quantiteDisponibleFlash(ligne)}
@@ -1571,24 +1833,35 @@ promos.map((p) => {
                       <TouchableOpacity
                         style={[styles.primaryButton, { marginTop: 12 }]}
                         onPress={() => publishFlashCampaign(campagne)}
-                        disabled={flashPublicationId !== "" || flashFermetureId !== ""}
+                        disabled={
+                          flashPublicationId !== "" || flashFermetureId !== ""
+                        }
                       >
                         <Text style={styles.primaryButtonText}>
                           {flashPublicationId === campagne.campaignId
-                            ? (flashPublicationPhase === "requete" ? "Publication..." : "Confirmation...")
+                            ? flashPublicationPhase === "requete"
+                              ? "Publication..."
+                              : "Confirmation..."
                             : "Publier la campagne"}
                         </Text>
                       </TouchableOpacity>
                     )}
                     {brouillon && (
                       <TouchableOpacity
-                        style={[styles.primaryButton, { backgroundColor: "#8b2525", marginTop: 12 }]}
+                        style={[
+                          styles.primaryButton,
+                          { backgroundColor: "#8b2525", marginTop: 12 },
+                        ]}
                         onPress={() => closeFlashCampaign(campagne)}
-                        disabled={flashPublicationId !== "" || flashFermetureId !== ""}
+                        disabled={
+                          flashPublicationId !== "" || flashFermetureId !== ""
+                        }
                       >
                         <Text style={styles.primaryButtonText}>
                           {flashFermetureId === campagne.campaignId
-                            ? (flashFermeturePhase === "requete" ? "Fermeture..." : "Confirmation...")
+                            ? flashFermeturePhase === "requete"
+                              ? "Fermeture..."
+                              : "Confirmation..."
                             : "Fermer le brouillon"}
                         </Text>
                       </TouchableOpacity>
@@ -1600,56 +1873,69 @@ promos.map((p) => {
           ) : (
             <Text style={styles.empty}>Aucune campagne en cours.</Text>
           )}
-		  <Text style={styles.sectionTitle}>Produits disponibles</Text>
-<View style={styles.searchContainer}>
-  <TextInput
-    style={styles.searchInput}
-    placeholder="Rechercher un produit (nom ou ID)..."
-    placeholderTextColor="#999"
-    value={searchCatalogue}
-    onChangeText={setSearchCatalogue}
-    autoCapitalize="none"
-    autoCorrect={false}
-  />
-  {searchCatalogue.length > 0 && (
-    <TouchableOpacity onPress={() => setSearchCatalogue("")}>
-      <Text style={styles.clearSearch}>✕</Text>
-    </TouchableOpacity>
-  )}
-</View>
-<View style={styles.formCard}>
-  <Text style={styles.detail}>
-    Utilise ces IDs pour créer une vente flash :
-  </Text>
-  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-    <View style={{ flexDirection: "row", gap: 8 }}>
-      {filteredCatalogue.map((p) => (
-        <TouchableOpacity
-          key={p.id}
-          style={{
-            backgroundColor: "#0c0f2e",
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            borderRadius: 8,
-            borderWidth: 1,
-            borderColor: "#4b4329",
-            alignItems: "center",
-          }}
-          onPress={() => {
-            setFlashProductId(String(p.id));
-          }}
-        >
-          <Text style={{ color: "#d4af37", fontWeight: "bold", fontSize: 12 }}>
-            ID: {p.id}
-          </Text>
-          <Text style={{ color: "#ffffff", fontSize: 10 }} numberOfLines={1}>
-            {p.nom}
-          </Text>
-        </TouchableOpacity>
-      ))}
-    </View>
-  </ScrollView>
-</View>
+          <Text style={styles.sectionTitle}>Produits disponibles</Text>
+          <View style={styles.searchContainer}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Rechercher un produit (nom ou ID)..."
+              placeholderTextColor="#999"
+              value={searchCatalogue}
+              onChangeText={setSearchCatalogue}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            {searchCatalogue.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchCatalogue("")}>
+                <Text style={styles.clearSearch}>✕</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <View style={styles.formCard}>
+            <Text style={styles.detail}>
+              Utilise ces IDs pour créer une vente flash :
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginTop: 10 }}
+            >
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {filteredCatalogue.map((p) => (
+                  <TouchableOpacity
+                    key={p.id}
+                    style={{
+                      backgroundColor: "#0c0f2e",
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: "#4b4329",
+                      alignItems: "center",
+                    }}
+                    onPress={() => {
+                      setFlashProductId(String(p.id));
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: "#d4af37",
+                        fontWeight: "bold",
+                        fontSize: 12,
+                      }}
+                    >
+                      ID: {p.id}
+                    </Text>
+                    <Text
+                      style={{ color: "#ffffff", fontSize: 10 }}
+                      numberOfLines={1}
+                    >
+                      {p.nom}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
 
           <Text style={styles.sectionTitle}>Créer un brouillon</Text>
           <View style={styles.formCard}>
@@ -1677,7 +1963,8 @@ promos.map((p) => {
                   <TouchableOpacity
                     key={contenance}
                     style={{
-                      backgroundColor: flashContenance === contenance ? "#d4af37" : "#0c0f2e",
+                      backgroundColor:
+                        flashContenance === contenance ? "#d4af37" : "#0c0f2e",
                       paddingHorizontal: 12,
                       paddingVertical: 8,
                       borderRadius: 8,
@@ -1686,7 +1973,14 @@ promos.map((p) => {
                     }}
                     onPress={() => setFlashContenance(contenance)}
                   >
-                    <Text style={{ color: flashContenance === contenance ? "#0c0f2e" : "#ffffff" }}>
+                    <Text
+                      style={{
+                        color:
+                          flashContenance === contenance
+                            ? "#0c0f2e"
+                            : "#ffffff",
+                      }}
+                    >
                       {contenance}
                     </Text>
                   </TouchableOpacity>
@@ -1714,16 +2008,25 @@ promos.map((p) => {
               onChangeText={setFlashQuota}
               keyboardType="number-pad"
             />
-            <TouchableOpacity style={styles.primaryButton} onPress={addFlashProduct}>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={addFlashProduct}
+            >
               <Text style={styles.primaryButtonText}>Ajouter ce produit</Text>
             </TouchableOpacity>
 
             {flashProduits.length > 0 && (
               <View style={{ marginTop: 12 }}>
-                <Text style={styles.detail}>{flashProduits.length} produit(s) ajouté(s) :</Text>
+                <Text style={styles.detail}>
+                  {flashProduits.length} produit(s) ajouté(s) :
+                </Text>
                 {flashProduits.map((p, i) => (
-                  <Text key={`${p.productId}-${p.contenance}-${i}`} style={styles.detail}>
-                    • {p.nom} ({p.productId}, {p.contenance}) : {p.prixNormal}€ → {p.prixFlash}€, quota {p.quota}
+                  <Text
+                    key={`${p.productId}-${p.contenance}-${i}`}
+                    style={styles.detail}
+                  >
+                    • {p.nom} ({p.productId}, {p.contenance}) : {p.prixNormal}€
+                    → {p.prixFlash}€, quota {p.quota}
                   </Text>
                 ))}
               </View>
@@ -1765,7 +2068,8 @@ promos.map((p) => {
         >
           <Text style={styles.sectionTitle}>Historique des ventes flash</Text>
           <Text style={styles.detail}>
-            Consultation uniquement. Cet onglet ne publie, ne ferme et ne supprime aucune campagne.
+            Consultation uniquement. Cet onglet ne publie, ne ferme et ne
+            supprime aucune campagne.
           </Text>
           {flashCampagnesLoading ? (
             <View style={styles.center}>
@@ -1773,44 +2077,95 @@ promos.map((p) => {
               <Text style={styles.loadingText}>Chargement...</Text>
             </View>
           ) : campagnesHistorique.length > 0 ? (
-            campagnesHistorique.map((campagne, index) => renduCampagneHistorique(campagne, index))
+            campagnesHistorique.map((campagne, index) =>
+              renduCampagneHistorique(campagne, index),
+            )
           ) : (
             <Text style={styles.empty}>Aucune campagne dans l'historique.</Text>
           )}
         </ScrollView>
       )}
-        <Modal
+      <Modal
         visible={!!clientSelectionne && ecranAuPremierPlan}
         transparent={true}
         animationType="slide"
         onRequestClose={() => setClientSelectionne(null)}
       >
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 16 }}>
-          <View style={{ backgroundColor: "#191d40", borderRadius: 16, padding: 18, borderWidth: 1, borderColor: "#d4af37", maxHeight: "88%" }}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.7)",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: "#191d40",
+              borderRadius: 16,
+              padding: 18,
+              borderWidth: 1,
+              borderColor: "#d4af37",
+              maxHeight: "88%",
+            }}
+          >
             <ScrollView>
-              <Text style={styles.userName}>{clientSelectionne?.displayName || "Client MissOdora"}</Text>
-              <Text style={styles.email}>{clientSelectionne?.email || "E-mail non renseigné"}</Text>
-              <Text style={styles.detail}>Identifiant : {clientSelectionne?.uid}</Text>
-              <Text style={styles.detail}>Création : {formatDate(clientSelectionne?.creationTime)}</Text>
-              <Text style={styles.detail}>Dernière connexion : {formatDate(clientSelectionne?.lastSignInTime)}</Text>
-              <Text style={styles.detail}>Compte : {clientSelectionne?.disabled ? "Bloqué" : "Actif"}</Text>
-              <Text style={styles.detail}>E-mail Firebase : {clientSelectionne?.emailVerified ? "Vérifié" : "Non vérifié"}</Text>
-              <Text style={styles.detail}>E-mail contact : {clientSelectionne?.emailContactVerified ? "Vérifié" : "Non vérifié"}</Text>
+              <Text style={styles.userName}>
+                {clientSelectionne?.displayName || "Client MissOdora"}
+              </Text>
+              <Text style={styles.email}>
+                {clientSelectionne?.email || "E-mail non renseigné"}
+              </Text>
+              <Text style={styles.detail}>
+                Identifiant : {clientSelectionne?.uid}
+              </Text>
+              <Text style={styles.detail}>
+                Création : {formatDate(clientSelectionne?.creationTime)}
+              </Text>
+              <Text style={styles.detail}>
+                Dernière connexion :{" "}
+                {formatDate(clientSelectionne?.lastSignInTime)}
+              </Text>
+              <Text style={styles.detail}>
+                Compte : {clientSelectionne?.disabled ? "Bloqué" : "Actif"}
+              </Text>
+              <Text style={styles.detail}>
+                E-mail Firebase :{" "}
+                {clientSelectionne?.emailVerified ? "Vérifié" : "Non vérifié"}
+              </Text>
+              <Text style={styles.detail}>
+                E-mail contact :{" "}
+                {clientSelectionne?.emailContactVerified
+                  ? "Vérifié"
+                  : "Non vérifié"}
+              </Text>
               {clientSelectionne && !clientSelectionne.isAdmin ? (
                 <TouchableOpacity
-                  style={[styles.actionButton, clientSelectionne.disabled ? styles.unblockButton : styles.blockButton, { marginTop: 14 }]}
+                  style={[
+                    styles.actionButton,
+                    clientSelectionne.disabled
+                      ? styles.unblockButton
+                      : styles.blockButton,
+                    { marginTop: 14 },
+                  ]}
                   onPress={() => changeUserStatus(clientSelectionne)}
                 >
-                  <Text style={styles.actionText}>{clientSelectionne.disabled ? "Débloquer" : "Bloquer"}</Text>
+                  <Text style={styles.actionText}>
+                    {clientSelectionne.disabled ? "Débloquer" : "Bloquer"}
+                  </Text>
                 </TouchableOpacity>
               ) : null}
-              <Text style={[styles.userName, { marginTop: 18, fontSize: 16 }]}>Commandes</Text>
+              <Text style={[styles.userName, { marginTop: 18, fontSize: 16 }]}>
+                Commandes
+              </Text>
               {commandesClientLoading ? (
                 <ActivityIndicator color="#d4af37" style={{ marginTop: 16 }} />
               ) : erreurCommandesClient ? (
                 <Text style={styles.error}>{erreurCommandesClient}</Text>
               ) : commandesClient.length === 0 ? (
-                <Text style={styles.empty}>Ce client n'a aucune commande enregistrée.</Text>
+                <Text style={styles.empty}>
+                  Ce client n'a aucune commande enregistrée.
+                </Text>
               ) : (
                 commandesClient.map((commande) => (
                   <TouchableOpacity
@@ -1822,9 +2177,20 @@ promos.map((p) => {
                       })
                     }
                   >
-                    <Text style={styles.orderId}>#{String(commande.id).slice(-8).toUpperCase()}</Text>
-                    <Text style={styles.detail}>{commande.statut} • {formatDate(commande.createdAt)}</Text>
-                    <Text style={styles.orderTotal}>{(commande.montantRecalcule || commande.total || 0).toFixed(2)} €</Text>
+                    <Text style={styles.orderId}>
+                      #{String(commande.id).slice(-8).toUpperCase()}
+                    </Text>
+                    <Text style={styles.detail}>
+                      {commande.statut} • {formatDate(commande.createdAt)}
+                    </Text>
+                    <Text style={styles.orderTotal}>
+                      {(
+                        commande.montantRecalcule ||
+                        commande.total ||
+                        0
+                      ).toFixed(2)}{" "}
+                      €
+                    </Text>
                   </TouchableOpacity>
                 ))
               )}
@@ -1835,10 +2201,17 @@ promos.map((p) => {
                 <TouchableOpacity
                   style={[styles.primaryButton, { marginTop: 12 }]}
                   disabled={chargementPageCommandes}
-                  onPress={() => chargerCommandesClient(clientSelectionne, curseurCommandesClient)}
+                  onPress={() =>
+                    chargerCommandesClient(
+                      clientSelectionne,
+                      curseurCommandesClient,
+                    )
+                  }
                 >
                   <Text style={styles.primaryButtonText}>
-                    {chargementPageCommandes ? "Chargement..." : "Voir les commandes plus anciennes"}
+                    {chargementPageCommandes
+                      ? "Chargement..."
+                      : "Voir les commandes plus anciennes"}
                   </Text>
                 </TouchableOpacity>
               ) : null}
@@ -1852,20 +2225,50 @@ promos.map((p) => {
           </View>
         </View>
       </Modal>
-	        <Modal
+      <Modal
         visible={!!orderToChange}
         transparent={true}
         animationType="slide"
         onRequestClose={() => setOrderToChange(null)}
       >
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
-          <View style={{ backgroundColor: "#191d40", borderRadius: 16, padding: 20, borderWidth: 1, borderColor: "#d4af37" }}>
-            <Text style={{ color: "#d4af37", fontSize: 18, fontWeight: "bold", textAlign: "center", marginBottom: 10 }}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.7)",
+            justifyContent: "center",
+            padding: 20,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: "#191d40",
+              borderRadius: 16,
+              padding: 20,
+              borderWidth: 1,
+              borderColor: "#d4af37",
+            }}
+          >
+            <Text
+              style={{
+                color: "#d4af37",
+                fontSize: 18,
+                fontWeight: "bold",
+                textAlign: "center",
+                marginBottom: 10,
+              }}
+            >
               Changer le statut
             </Text>
             {orderToChange && (
-              <Text style={{ color: "#ffffff", textAlign: "center", marginBottom: 20 }}>
-                Commande #{orderToChange.id.slice(-8).toUpperCase()}{"\n"}
+              <Text
+                style={{
+                  color: "#ffffff",
+                  textAlign: "center",
+                  marginBottom: 20,
+                }}
+              >
+                Commande #{orderToChange.id.slice(-8).toUpperCase()}
+                {"\n"}
                 Statut actuel : {orderToChange.statut}
               </Text>
             )}
@@ -1877,7 +2280,8 @@ promos.map((p) => {
                   <TouchableOpacity
                     key={s.key}
                     style={{
-                      backgroundColor: s.key === "annulée" ? "#8b2525" : "#2a5b8b",
+                      backgroundColor:
+                        s.key === "annulée" ? "#8b2525" : "#2a5b8b",
                       paddingVertical: 14,
                       borderRadius: 10,
                       alignItems: "center",
@@ -1889,12 +2293,21 @@ promos.map((p) => {
                         `Passer la commande au statut "${s.label}" ?`,
                         [
                           { text: "Non", style: "cancel" },
-                          { text: "Oui", onPress: () => confirmChangeStatus(s) },
-                        ]
+                          {
+                            text: "Oui",
+                            onPress: () => confirmChangeStatus(s),
+                          },
+                        ],
                       );
                     }}
                   >
-                    <Text style={{ color: "#ffffff", fontWeight: "bold", fontSize: 16 }}>
+                    <Text
+                      style={{
+                        color: "#ffffff",
+                        fontWeight: "bold",
+                        fontSize: 16,
+                      }}
+                    >
                       {s.label}
                     </Text>
                   </TouchableOpacity>
@@ -1934,7 +2347,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 24,
   },
-  title: { color: "#d4af37", fontSize: 22, fontWeight: "bold", textAlign: "center" },
+  title: {
+    color: "#d4af37",
+    fontSize: 22,
+    fontWeight: "bold",
+    textAlign: "center",
+  },
   subtitle: {
     color: "#ffffff",
     textAlign: "center",
@@ -1943,36 +2361,36 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
   tabsContainer: {
-  flexDirection: "row",
-  justifyContent: "space-between", // Répartit les onglets sur la ligne
-  marginBottom: 14,
-  width: "100%",
-},
-tabButton: {
-  paddingVertical: 10,
-  paddingHorizontal: 4, // Réduit de 14 à 4
-  borderWidth: 1,
-  borderColor: "#4b4329",
-  borderRadius: 10,
-  alignItems: "center",
-  justifyContent: "center",
-  backgroundColor: "#191d40",
-  flex: 1, // Permet aux onglets de prendre la même largeur
-  marginHorizontal: 3, // Espacement entre les onglets
-},
-tabButtonActive: {
-  borderColor: "#d4af37",
-  borderWidth: 2,
-},
-tabText: {
-  color: "#ffffff",
-  fontWeight: "700",
-  fontSize: 11,
-},
-tabTextActive: {
-  color: "#d4af37",
-  fontWeight: "bold",
-},
+    flexDirection: "row",
+    justifyContent: "space-between", // Répartit les onglets sur la ligne
+    marginBottom: 14,
+    width: "100%",
+  },
+  tabButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 4, // Réduit de 14 à 4
+    borderWidth: 1,
+    borderColor: "#4b4329",
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#191d40",
+    flex: 1, // Permet aux onglets de prendre la même largeur
+    marginHorizontal: 3, // Espacement entre les onglets
+  },
+  tabButtonActive: {
+    borderColor: "#d4af37",
+    borderWidth: 2,
+  },
+  tabText: {
+    color: "#ffffff",
+    fontWeight: "700",
+    fontSize: 11,
+  },
+  tabTextActive: {
+    color: "#d4af37",
+    fontWeight: "bold",
+  },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -2045,7 +2463,12 @@ tabTextActive: {
   statutBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
   statutText: { color: "#fff", fontSize: 11, fontWeight: "bold" },
   orderClient: { color: "#d4af37", fontSize: 14, marginTop: 4 },
-  orderTotal: { color: "#ffffff", fontSize: 15, fontWeight: "bold", marginTop: 6 },
+  orderTotal: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "bold",
+    marginTop: 6,
+  },
   changeStatutButton: {
     marginTop: 12,
     paddingVertical: 10,

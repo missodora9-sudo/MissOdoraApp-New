@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Dimensions
+  Dimensions,
 } from "react-native";
 import Icon from "react-native-vector-icons/MaterialIcons";
 import { useAppTranslation } from "../hooks/useAppTranslation";
@@ -22,14 +22,13 @@ const { width, height } = Dimensions.get("window");
 const SCALE = Math.min(width / 430, height / 900, 0.75);
 const NUM_COLUMNS = 2;
 const ITEM_MARGIN = 4 * SCALE;
-const ITEM_WIDTH = (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 30 * SCALE) / NUM_COLUMNS;
+const ITEM_WIDTH =
+  (width - ITEM_MARGIN * (NUM_COLUMNS + 1) - 30 * SCALE) / NUM_COLUMNS;
 
 const BACKGROUND_URL =
   "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond8.png";
 const BACKGROUND_SRC =
-  brandConfig &&
-  brandConfig.backgrounds &&
-  brandConfig.backgrounds.hommeScreen
+  brandConfig && brandConfig.backgrounds && brandConfig.backgrounds.hommeScreen
     ? brandConfig.backgrounds.hommeScreen
     : BACKGROUND_URL;
 
@@ -89,7 +88,12 @@ export default function HommeScreen({ navigation }) {
         onPress={() => handleVoirProduit(item)}
         activeOpacity={0.9}
       >
-        <View style={[styles.originBadge, isDubai ? styles.dubaiBadge : styles.franceBadge]}>
+        <View
+          style={[
+            styles.originBadge,
+            isDubai ? styles.dubaiBadge : styles.franceBadge,
+          ]}
+        >
           <Text style={styles.originBadgeText}>
             {isDubai ? t("dubaiFlag") : t("franceFlag")}
           </Text>
@@ -116,7 +120,11 @@ export default function HommeScreen({ navigation }) {
 
           {item.contenances && item.contenances.length > 0 && (
             <View style={styles.contenancesRow}>
-              <Icon name="straighten" size={10 * SCALE} color="rgba(85, 85, 85, 0.7)" />
+              <Icon
+                name="straighten"
+                size={10 * SCALE}
+                color="rgba(85, 85, 85, 0.7)"
+              />
               <Text style={styles.contenancesText}>
                 {item.contenances.join(" â€¢ ")}
               </Text>
@@ -125,15 +133,17 @@ export default function HommeScreen({ navigation }) {
 
           {item.origine && (
             <View style={styles.origineRow}>
-              <Icon name="place" size={10 * SCALE} color="rgba(85, 85, 85, 0.7)" />
-              <Text style={styles.origineText}>
-                {item.origine}
-              </Text>
+              <Icon
+                name="place"
+                size={10 * SCALE}
+                color="rgba(85, 85, 85, 0.7)"
+              />
+              <Text style={styles.origineText}>{item.origine}</Text>
             </View>
           )}
 
           <View style={styles.priceContainer}>
-            <Text style={styles.price}>{item.prix.toFixed(2)} â‚¬</Text>
+            <Text style={styles.price}>{item.prix.toFixed(2)} €</Text>
             <Text style={styles.priceUnit}>{t("unitPrice")}</Text>
           </View>
         </View>
@@ -144,13 +154,13 @@ export default function HommeScreen({ navigation }) {
   return (
     <View style={styles.mainContainer}>
       <ImageBackground
-  source={{ uri: BACKGROUND_SRC }}
-  style={styles.backgroundImage}
-  resizeMode="cover"
-  onError={() => setBackgroundError(true)}
-  blurRadius={0}
-  pointerEvents="none"
-/>
+        source={{ uri: BACKGROUND_SRC }}
+        style={styles.backgroundImage}
+        resizeMode="cover"
+        onError={() => setBackgroundError(true)}
+        blurRadius={0}
+        pointerEvents="none"
+      />
 
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <View style={styles.container}>
@@ -168,8 +178,12 @@ export default function HommeScreen({ navigation }) {
             <View style={styles.headerContent}>
               <Icon name="man" size={18 * SCALE} color="#FFD700" />
               <View style={styles.headerTexts}>
-                <Text style={styles.headerTitle}>{t("menCatalog") || "Homme"}</Text>
-                <Text style={styles.headerSubtitle}>{t("menCollection") || "Parfums & accessoires"}</Text>
+                <Text style={styles.headerTitle}>
+                  {t("menCatalog") || "Homme"}
+                </Text>
+                <Text style={styles.headerSubtitle}>
+                  {t("menCollection") || "Parfums & accessoires"}
+                </Text>
               </View>
             </View>
           </View>
@@ -179,7 +193,9 @@ export default function HommeScreen({ navigation }) {
               <Icon name="search" size={16 * SCALE} color="#FFD700" />
               <TextInput
                 style={styles.searchInput}
-                placeholder={t("common.search_placeholder") || t("searchPerfume")}
+                placeholder={
+                  t("common.search_placeholder") || t("searchPerfume")
+                }
                 placeholderTextColor="rgba(255, 255, 255, 0.7)"
                 value={searchQuery}
                 onChangeText={handleSearch}
@@ -211,7 +227,11 @@ export default function HommeScreen({ navigation }) {
             renderItem={renderProductItem}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Icon name="search-off" size={35 * SCALE} color="rgba(255, 215, 0, 0.5)" />
+                <Icon
+                  name="search-off"
+                  size={35 * SCALE}
+                  color="rgba(255, 215, 0, 0.5)"
+                />
                 <Text style={styles.emptyText}>{t("noProductsFound")}</Text>
               </View>
             }
@@ -222,9 +242,7 @@ export default function HommeScreen({ navigation }) {
   );
 }
 
-
 const styles = StyleSheet.create({
-
   // FOND PRINCIPAL
   mainContainer: {
     flex: 1,
@@ -236,7 +254,6 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
-
 
   safeArea: {
     flex: 1,
@@ -523,5 +540,4 @@ const styles = StyleSheet.create({
     marginTop: 10 * SCALE,
     textAlign: "center",
   },
-
 });

@@ -1,4 +1,3 @@
-
 import React, { useEffect, useRef, useState } from "react";
 import {
   View,
@@ -17,11 +16,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 
 export default function EmailVerificationScreen() {
-  const {
-    user,
-    envoyerVerificationEmail,
-    confirmerVerificationEmail,
-  } = useAuth();
+  const { user, envoyerVerificationEmail, confirmerVerificationEmail } =
+    useAuth();
 
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -58,29 +54,28 @@ export default function EmailVerificationScreen() {
     sendCode();
   }, []);
 
- const handleConfirm = async () => {
-  if (!/^\d{6}$/.test(code.trim())) {
-    setError("Veuillez saisir les 6 chiffres du code reçu.");
-    return;
-  }
+  const handleConfirm = async () => {
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError("Veuillez saisir les 6 chiffres du code reçu.");
+      return;
+    }
 
-  try {
-    setLoading(true);
-    setError("");
-    setMessage("");
+    try {
+      setLoading(true);
+      setError("");
+      setMessage("");
 
-    await confirmerVerificationEmail(code.trim());
+      await confirmerVerificationEmail(code.trim());
 
-    setMessage("Votre adresse email a été vérifiée avec succès.");
+      setMessage("Votre adresse email a été vérifiée avec succès.");
 
-    // AppStack doit maintenant réafficher l'application
-    // et permettre la reprise du paiement.
-  } catch (e) {
-    setError(e.message || "Code incorrect ou expiré.");
-    setLoading(false);
-  }
-};
-
+      // AppStack doit maintenant réafficher l'application
+      // et permettre la reprise du paiement.
+    } catch (e) {
+      setError(e.message || "Code incorrect ou expiré.");
+      setLoading(false);
+    }
+  };
 
   const handleResend = async () => {
     try {
@@ -150,9 +145,7 @@ export default function EmailVerificationScreen() {
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
-              {message ? (
-                <Text style={styles.message}>{message}</Text>
-              ) : null}
+              {message ? <Text style={styles.message}>{message}</Text> : null}
 
               <TouchableOpacity
                 style={[
@@ -165,9 +158,7 @@ export default function EmailVerificationScreen() {
                 {loading ? (
                   <ActivityIndicator color="#0c0f2e" />
                 ) : (
-                  <Text style={styles.buttonText}>
-                    Vérifier mon adresse
-                  </Text>
+                  <Text style={styles.buttonText}>Vérifier mon adresse</Text>
                 )}
               </TouchableOpacity>
 

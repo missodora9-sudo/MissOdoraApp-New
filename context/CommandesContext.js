@@ -39,7 +39,7 @@ function genererCleUniqueArticle(article) {
   const collection = article.collection || "";
   const estVenteFlash = article.estVenteFlash ? "flash" : "normal";
   const flashId = article.estVenteFlash
-    ? (article.flashId || "flash-sans-id")
+    ? article.flashId || "flash-sans-id"
     : "";
   const reductionAppliquee = article.reductionAppliquee || 0;
   const base = `${productId}_${contenance}_${collection}_${estVenteFlash}_${flashId}_${reductionAppliquee}`;
@@ -54,7 +54,7 @@ function formaterArticlesAvecContenance(articles) {
     const venteFlash = article?.estVenteFlash === true;
     const cleUnique = venteFlash
       ? genererCleUniqueArticle(article)
-      : (article.cleUnique || genererCleUniqueArticle(article));
+      : article.cleUnique || genererCleUniqueArticle(article);
 
     const formate = {
       id: article.id ?? article.productId ?? `tmp-${Date.now()}`,
@@ -63,13 +63,13 @@ function formaterArticlesAvecContenance(articles) {
         article.nomComplet ??
         (article.contenance
           ? `${article.nom ?? article.name} - ${article.contenance}`
-          : article.nom ?? article.name),
+          : (article.nom ?? article.name)),
       contenance: article.contenance ?? "100ml",
       prix: article.prix ?? article.price ?? 0,
       quantite: article.quantite ?? article.quantity ?? 1,
       image: article.image ?? "",
       productId: article.productId ?? article.id ?? "",
-      cartItemId: venteFlash ? cleUnique : (article.cartItemId || cleUnique),
+      cartItemId: venteFlash ? cleUnique : article.cartItemId || cleUnique,
       nomAffichage: article.nomAffichage ?? article.nomComplet ?? article.nom,
       estVenteFlash: article.estVenteFlash ?? false,
       flashId: article.flashId ?? null,
@@ -92,7 +92,7 @@ function controlerArticlesFlash(articles) {
     const campaignId = campaignIdArticle(article);
     if (!campaignId) {
       const erreur = new Error(
-        "Cette vente flash n'a pas d'identifiant de campagne. La commande n'a pas été enregistrée."
+        "Cette vente flash n'a pas d'identifiant de campagne. La commande n'a pas été enregistrée.",
       );
       erreur.code = "CAMPAGNE_FLASH_REQUISE";
       throw erreur;
@@ -165,16 +165,14 @@ export const CommandesProvider = ({ children }) => {
     return cleanObj;
   };
 
-      // Construit une commande propre pour les migrations Firestore.
+  // Construit une commande propre pour les migrations Firestore.
   // Aucun champ Stripe ou champ serveur provenant du cache n'est recopié.
   const construireCommandePourMigration = (
     commande,
-    { id, userId, guestOrderId }
+    { id, userId, guestOrderId },
   ) => {
     controlerArticlesFlash(commande?.articles);
-    const articles = formaterArticlesAvecContenance(
-      commande?.articles || []
-    );
+    const articles = formaterArticlesAvecContenance(commande?.articles || []);
     controlerArticlesFlash(articles);
 
     const totalSource =
@@ -187,19 +185,13 @@ export const CommandesProvider = ({ children }) => {
       : articles.reduce(
           (sum, article) =>
             sum + (Number(article.prix) || 0) * (Number(article.quantite) || 1),
-          0
+          0,
         );
 
-    const statut = String(
-      commande?.statut || "en_attente"
-    ).toLowerCase();
+    const statut = String(commande?.statut || "en_attente").toLowerCase();
 
-    if (
-      !["en_attente", "pending", "en attente", "non payé"].includes(statut)
-    ) {
-      throw new Error(
-        `Migration refusée : statut non autorisé (${statut})`
-      );
+    if (!["en_attente", "pending", "en attente", "non payé"].includes(statut)) {
+      throw new Error(`Migration refusée : statut non autorisé (${statut})`);
     }
 
     return sanitizeForFirestore({
@@ -218,8 +210,7 @@ export const CommandesProvider = ({ children }) => {
         prenom: commande?.clientSnapshot?.prenom || user?.prenom || "",
         nom: commande?.clientSnapshot?.nom || user?.nom || "",
         email: commande?.clientSnapshot?.email || user?.email || "",
-        telephone:
-          commande?.clientSnapshot?.telephone || user?.telephone || "",
+        telephone: commande?.clientSnapshot?.telephone || user?.telephone || "",
       },
 
       provenance: commande?.provenance,
@@ -255,7 +246,10 @@ export const CommandesProvider = ({ children }) => {
       const updatedTemp = Array.isArray(tempList)
         ? tempList.filter((c) => c.id !== tempIdOrCommandeId)
         : [];
-      await AsyncStorage.setItem(TEMP_COMMANDES_KEY, JSON.stringify(updatedTemp));
+      await AsyncStorage.setItem(
+        TEMP_COMMANDES_KEY,
+        JSON.stringify(updatedTemp),
+      );
 
       setCommandes((prev) => prev.filter((c) => c.id !== tempIdOrCommandeId));
       return true;
@@ -299,32 +293,32 @@ export const CommandesProvider = ({ children }) => {
         articles: formaterArticlesAvecContenance(d.data().articles || []),
       }));
 
-         const stored = await AsyncStorage.getItem(`${COMMANDES_KEY}_${user.uid}`);
-const saved = stored ? JSON.parse(stored) : [];
+      const stored = await AsyncStorage.getItem(`${COMMANDES_KEY}_${user.uid}`);
+      const saved = stored ? JSON.parse(stored) : [];
 
-// Récupérer les commandes masquées sur ce téléphone
-const masquéesStored = await AsyncStorage.getItem(
-  COMMANDES_MASQUEES_KEY(user.uid)
-);
+      // Récupérer les commandes masquées sur ce téléphone
+      const masquéesStored = await AsyncStorage.getItem(
+        COMMANDES_MASQUEES_KEY(user.uid),
+      );
 
-const listeMasquees = masquéesStored
-  ? JSON.parse(masquéesStored)
-  : [];
+      const listeMasquees = masquéesStored ? JSON.parse(masquéesStored) : [];
 
-const commandesMasquees = new Set(
-  Array.isArray(listeMasquees) ? listeMasquees.map(String) : []
-);
+      const commandesMasquees = new Set(
+        Array.isArray(listeMasquees) ? listeMasquees.map(String) : [],
+      );
 
-const commandesFusionnees = [
-  ...(tempList || []),
-  ...(saved || []).filter((s) => !firebaseCommandes.some((f) => f.id === s.id)),
-  ...firebaseCommandes,
-].filter((cmd) => !commandesMasquees.has(String(cmd.id)));
+      const commandesFusionnees = [
+        ...(tempList || []),
+        ...(saved || []).filter(
+          (s) => !firebaseCommandes.some((f) => f.id === s.id),
+        ),
+        ...firebaseCommandes,
+      ].filter((cmd) => !commandesMasquees.has(String(cmd.id)));
 
       setCommandes(commandesFusionnees);
       await AsyncStorage.setItem(
         `${COMMANDES_KEY}_${user.uid}`,
-        JSON.stringify(commandesFusionnees)
+        JSON.stringify(commandesFusionnees),
       );
 
       // Migration sécurisée des commandes temporaires vers Firestore
@@ -338,7 +332,7 @@ const commandesFusionnees = [
           const recherche = query(
             commandesCol,
             where("userId", "==", user.uid),
-            where("guestOrderId", "==", cmd.id)
+            where("guestOrderId", "==", cmd.id),
           );
 
           const existante = await getDocs(recherche);
@@ -352,24 +346,21 @@ const commandesFusionnees = [
               .toString(36)
               .slice(2, 9)}`;
 
-            const commandePropre = construireCommandePourMigration(
-              cmd,
-              {
-                id: commandeFirestoreId,
-                userId: user.uid,
-                guestOrderId: cmd.id,
-              }
-            );
+            const commandePropre = construireCommandePourMigration(cmd, {
+              id: commandeFirestoreId,
+              userId: user.uid,
+              guestOrderId: cmd.id,
+            });
 
             await setDoc(
               doc(db, "commandes", commandeFirestoreId),
-              commandePropre
+              commandePropre,
             );
           }
 
           // Vérifier que la commande existe bien avant de supprimer la copie locale
           const verification = await getDoc(
-            doc(db, "commandes", commandeFirestoreId)
+            doc(db, "commandes", commandeFirestoreId),
           );
 
           if (!verification.exists()) {
@@ -378,16 +369,16 @@ const commandesFusionnees = [
 
           await supprimerCommandeTemp(cmd.id);
 
-          if (__DEV__) console.log("✅ Commande temporaire migrée :", commandeFirestoreId);
+          if (__DEV__)
+            console.log("✅ Commande temporaire migrée :", commandeFirestoreId);
         } catch (migrationError) {
           console.warn(
             "❌ Migration temporaire impossible :",
             cmd.id,
-            migrationError
+            migrationError,
           );
         }
       }
-
     } catch (err) {
       console.warn("❌ Erreur rechargement commandes :", err);
     } finally {
@@ -404,183 +395,184 @@ const commandesFusionnees = [
      FUSION COMMANDES INVITÉ -> FIRESTORE
   ============================ */
 
-
-const fusionnerCommandesInvité = useCallback(
-  async (userId) => {
-    try {
-      if (!userId) {
-        throw new Error("Utilisateur introuvable pour la migration");
-      }
-
-      if (__DEV__) console.log("🔄 Fusion des commandes invité pour user:", userId);
-
-      const stored = await AsyncStorage.getItem(COMMANDES_KEY);
-      const commandesInvite = stored ? JSON.parse(stored) : [];
-
-      if (!Array.isArray(commandesInvite) || commandesInvite.length === 0) {
-        return { success: true, count: 0, commandesFusionnees: [] };
-      }
-
-      const commandesFusionnees = [];
-      let fusionnees = 0;
-
-      for (const commandeInvite of commandesInvite) {
-        if (!commandeInvite?.id) {
-          throw new Error("Une commande invitée ne possède pas d'identifiant");
+  const fusionnerCommandesInvité = useCallback(
+    async (userId) => {
+      try {
+        if (!userId) {
+          throw new Error("Utilisateur introuvable pour la migration");
         }
 
-        const commandesCol = collection(db, "commandes");
+        if (__DEV__)
+          console.log("🔄 Fusion des commandes invité pour user:", userId);
 
-        const q = query(
-          commandesCol,
-          where("userId", "==", userId),
-          where("guestOrderId", "==", commandeInvite.id)
-        );
+        const stored = await AsyncStorage.getItem(COMMANDES_KEY);
+        const commandesInvite = stored ? JSON.parse(stored) : [];
 
-        const snapshot = await getDocs(q);
+        if (!Array.isArray(commandesInvite) || commandesInvite.length === 0) {
+          return { success: true, count: 0, commandesFusionnees: [] };
+        }
 
-        if (!snapshot.empty) {
-          const d = snapshot.docs[0];
+        const commandesFusionnees = [];
+        let fusionnees = 0;
 
-          commandesFusionnees.push({
-            id: d.id,
-            ...d.data(),
-            articles: formaterArticlesAvecContenance(d.data().articles || []),
+        for (const commandeInvite of commandesInvite) {
+          if (!commandeInvite?.id) {
+            throw new Error(
+              "Une commande invitée ne possède pas d'identifiant",
+            );
+          }
+
+          const commandesCol = collection(db, "commandes");
+
+          const q = query(
+            commandesCol,
+            where("userId", "==", userId),
+            where("guestOrderId", "==", commandeInvite.id),
+          );
+
+          const snapshot = await getDocs(q);
+
+          if (!snapshot.empty) {
+            const d = snapshot.docs[0];
+
+            commandesFusionnees.push({
+              id: d.id,
+              ...d.data(),
+              articles: formaterArticlesAvecContenance(d.data().articles || []),
+            });
+
+            fusionnees++;
+            continue;
+          }
+
+          const newId = `CMD-${Date.now()}-${Math.random()
+            .toString(36)
+            .slice(2, 11)}`;
+
+          const cmdFirestore = construireCommandePourMigration(commandeInvite, {
+            id: newId,
+            userId,
+            guestOrderId: commandeInvite.id,
           });
 
+          await setDoc(doc(db, "commandes", newId), cmdFirestore);
+
+          commandesFusionnees.push(cmdFirestore);
           fusionnees++;
-          continue;
         }
 
-        const newId = `CMD-${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2, 11)}`;
-
-        const cmdFirestore = construireCommandePourMigration(
-  commandeInvite,
-  {
-    id: newId,
-    userId,
-    guestOrderId: commandeInvite.id,
-  }
-);
-
-await setDoc(
-  doc(db, "commandes", newId),
-  cmdFirestore
-);
-
-        commandesFusionnees.push(cmdFirestore);
-        fusionnees++;
-      }
-
-      // Vérifie que toutes les commandes invitées ont été retrouvées
-      // dans Firestore avant de supprimer le stockage invité.
-      for (const commandeInvite of commandesInvite) {
-        const q = query(
-          collection(db, "commandes"),
-          where("userId", "==", userId),
-          where("guestOrderId", "==", commandeInvite.id)
-        );
-
-        const verification = await getDocs(q);
-
-        if (verification.empty) {
-          throw new Error(
-            `Commande non retrouvée après migration : ${commandeInvite.id}`
+        // Vérifie que toutes les commandes invitées ont été retrouvées
+        // dans Firestore avant de supprimer le stockage invité.
+        for (const commandeInvite of commandesInvite) {
+          const q = query(
+            collection(db, "commandes"),
+            where("userId", "==", userId),
+            where("guestOrderId", "==", commandeInvite.id),
           );
+
+          const verification = await getDocs(q);
+
+          if (verification.empty) {
+            throw new Error(
+              `Commande non retrouvée après migration : ${commandeInvite.id}`,
+            );
+          }
         }
+
+        await AsyncStorage.removeItem(COMMANDES_KEY);
+
+        if (__DEV__)
+          console.log(`🎉 Migration vérifiée : ${fusionnees} commande(s)`);
+
+        return {
+          success: true,
+          count: fusionnees,
+          commandesFusionnees,
+        };
+      } catch (error) {
+        console.error("❌ Erreur fusion commandes invité:", error);
+
+        return {
+          success: false,
+          error: error.message,
+          commandesFusionnees: [],
+        };
       }
-
-      await AsyncStorage.removeItem(COMMANDES_KEY);
-
-      if (__DEV__) console.log(
-        `🎉 Migration vérifiée : ${fusionnees} commande(s)`
-      );
-
-      return {
-        success: true,
-        count: fusionnees,
-        commandesFusionnees,
-      };
-    } catch (error) {
-      console.error("❌ Erreur fusion commandes invité:", error);
-
-      return {
-        success: false,
-        error: error.message,
-        commandesFusionnees: [],
-      };
-    }
-  },
-  [rechargerCommandes]
-);
-
+    },
+    [rechargerCommandes],
+  );
 
   /* ============================
      ✅ Migration auto après login (verrouillée par UID)
   ============================ */
 
   const migratedUidRef = useRef(null);
-const migratingUidRef = useRef(null);
+  const migratingUidRef = useRef(null);
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  const migrateGuestOrders = async () => {
-    if (isGuest || !user?.uid) {
-      migratedUidRef.current = null;
-      return;
-    }
-
-    const uid = user.uid;
-
-    if (migratedUidRef.current === uid) return;
-    if (migratingUidRef.current === uid) return;
-
-    migratingUidRef.current = uid;
-
-    try {
-      const stored = await AsyncStorage.getItem(COMMANDES_KEY);
-      const guestOrders = stored ? JSON.parse(stored) : [];
-
-      if (!Array.isArray(guestOrders) || guestOrders.length === 0) {
-        migratedUidRef.current = uid;
+    const migrateGuestOrders = async () => {
+      if (isGuest || !user?.uid) {
+        migratedUidRef.current = null;
         return;
       }
 
-      if (__DEV__) console.log(
-        `🔁 Migration auto: ${guestOrders.length} commande(s) invité → Firestore`
-      );
+      const uid = user.uid;
 
-      const result = await fusionnerCommandesInvité(uid);
+      if (migratedUidRef.current === uid) return;
+      if (migratingUidRef.current === uid) return;
 
-      if (!result?.success) {
-        throw new Error(result?.error || "Échec de la migration des commandes invitées");
+      migratingUidRef.current = uid;
+
+      try {
+        const stored = await AsyncStorage.getItem(COMMANDES_KEY);
+        const guestOrders = stored ? JSON.parse(stored) : [];
+
+        if (!Array.isArray(guestOrders) || guestOrders.length === 0) {
+          migratedUidRef.current = uid;
+          return;
+        }
+
+        if (__DEV__)
+          console.log(
+            `🔁 Migration auto: ${guestOrders.length} commande(s) invité → Firestore`,
+          );
+
+        const result = await fusionnerCommandesInvité(uid);
+
+        if (!result?.success) {
+          throw new Error(
+            result?.error || "Échec de la migration des commandes invitées",
+          );
+        }
+
+        await rechargerCommandes();
+
+        if (!cancelled) {
+          migratedUidRef.current = uid;
+          if (__DEV__)
+            console.log(
+              "✅ Migration des commandes invitées terminée pour:",
+              uid,
+            );
+        }
+      } catch (e) {
+        console.warn("❌ Erreur migration auto commandes invité:", e);
+        migratedUidRef.current = null;
+      } finally {
+        if (migratingUidRef.current === uid) {
+          migratingUidRef.current = null;
+        }
       }
+    };
 
-      await rechargerCommandes();
+    migrateGuestOrders();
 
-      if (!cancelled) {
-        migratedUidRef.current = uid;
-        if (__DEV__) console.log("✅ Migration des commandes invitées terminée pour:", uid);
-      }
-    } catch (e) {
-      console.warn("❌ Erreur migration auto commandes invité:", e);
-      migratedUidRef.current = null;
-    } finally {
-      if (migratingUidRef.current === uid) {
-        migratingUidRef.current = null;
-      }
-    }
-  };
-
-  migrateGuestOrders();
-
-  return () => {
-    cancelled = true;
-  };
-}, [isGuest, user?.uid, fusionnerCommandesInvité, rechargerCommandes]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isGuest, user?.uid, fusionnerCommandesInvité, rechargerCommandes]);
 
   /* ============================
      ✅ GET COMMANDE BY guestOrderId (Option B)
@@ -592,7 +584,7 @@ useEffect(() => {
 
       // 1) Mémoire
       const local = commandes.find(
-        (c) => c.guestOrderId === guestOrderId && c.userId === user?.uid
+        (c) => c.guestOrderId === guestOrderId && c.userId === user?.uid,
       );
       if (local) return local;
 
@@ -604,7 +596,7 @@ useEffect(() => {
         const q = query(
           commandesCol,
           where("userId", "==", user.uid),
-          where("guestOrderId", "==", guestOrderId)
+          where("guestOrderId", "==", guestOrderId),
         );
 
         const snapshot = await getDocs(q);
@@ -621,7 +613,7 @@ useEffect(() => {
         return null;
       }
     },
-    [commandes, isGuest, user?.uid]
+    [commandes, isGuest, user?.uid],
   );
   // Vérifie la contenance des nouveaux articles avant leur enregistrement
   const validerContenancesNouveauxArticles = (articles) => {
@@ -633,7 +625,7 @@ useEffect(() => {
 
       if (!contenance) {
         const erreur = new Error(
-          `Contenance manquante pour le produit ${article?.productId || article?.id || "inconnu"}`
+          `Contenance manquante pour le produit ${article?.productId || article?.id || "inconnu"}`,
         );
         erreur.code = "CONTENANCE_MANQUANTE";
         throw erreur;
@@ -652,9 +644,12 @@ useEffect(() => {
 
     const commandeExistante = commandes.find((c) => {
       const memeUtilisateur = isGuest ? c.temp : c.userId === userIdActuel;
-      const estEnAttente = ["en_attente", "pending", "en attente", "non payé"].includes(
-        (c.statut || "").toLowerCase()
-      );
+      const estEnAttente = [
+        "en_attente",
+        "pending",
+        "en attente",
+        "non payé",
+      ].includes((c.statut || "").toLowerCase());
       return memeUtilisateur && estEnAttente;
     });
 
@@ -666,11 +661,18 @@ useEffect(() => {
         ...(commandeExistante.articles || []),
         ...commande.articles,
       ]);
-      let articlesFusionnes = formaterArticlesAvecContenance(commandeExistante.articles);
+      let articlesFusionnes = formaterArticlesAvecContenance(
+        commandeExistante.articles,
+      );
 
       for (const nouvelArticle of commande.articles) {
-        const articleFormate = formaterArticlesAvecContenance([nouvelArticle])[0];
-        const result = fusionnerArticlesIdentiques(articlesFusionnes, articleFormate);
+        const articleFormate = formaterArticlesAvecContenance([
+          nouvelArticle,
+        ])[0];
+        const result = fusionnerArticlesIdentiques(
+          articlesFusionnes,
+          articleFormate,
+        );
         articlesFusionnes = result.articles;
       }
 
@@ -678,7 +680,7 @@ useEffect(() => {
       id = commandeExistante.id;
       const nouveauTotal = articlesFusionnes.reduce(
         (sum, a) => sum + (a.prix || 0) * (a.quantite || 1),
-        0
+        0,
       );
 
       cmd = {
@@ -693,8 +695,13 @@ useEffect(() => {
       if (commandeExistante.temp) {
         const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
         const tempList = tempStored ? JSON.parse(tempStored) : [];
-        const updatedTemp = (tempList || []).map((c) => (c.id === id ? cmd : c));
-        await AsyncStorage.setItem(TEMP_COMMANDES_KEY, JSON.stringify(updatedTemp));
+        const updatedTemp = (tempList || []).map((c) =>
+          c.id === id ? cmd : c,
+        );
+        await AsyncStorage.setItem(
+          TEMP_COMMANDES_KEY,
+          JSON.stringify(updatedTemp),
+        );
       } else if (!isGuest && user?.uid) {
         await updateDoc(
           doc(db, "commandes", id),
@@ -702,10 +709,13 @@ useEffect(() => {
             articles: cmd.articles,
             total: nouveauTotal,
             updatedAt: serverTimestamp(),
-          })
+          }),
         );
       } else {
-        const storageKey = isGuest || !user?.uid ? COMMANDES_KEY : `${COMMANDES_KEY}_${user.uid}`;
+        const storageKey =
+          isGuest || !user?.uid
+            ? COMMANDES_KEY
+            : `${COMMANDES_KEY}_${user.uid}`;
         const stored = await AsyncStorage.getItem(storageKey);
         const saved = stored ? JSON.parse(stored) : [];
         const updatedSaved = (saved || []).map((c) => (c.id === id ? cmd : c));
@@ -720,7 +730,10 @@ useEffect(() => {
     let articlesFusionnes = [];
     for (const article of commande.articles || []) {
       const articleFormate = formaterArticlesAvecContenance([article])[0];
-      const result = fusionnerArticlesIdentiques(articlesFusionnes, articleFormate);
+      const result = fusionnerArticlesIdentiques(
+        articlesFusionnes,
+        articleFormate,
+      );
       articlesFusionnes = result.articles;
     }
 
@@ -736,7 +749,7 @@ useEffect(() => {
       articles: articlesFusionnes,
       total: articlesFusionnes.reduce(
         (sum, a) => sum + (a.prix || 0) * (a.quantite || 1),
-        0
+        0,
       ),
 
       statut: commande.statut ?? "en_attente",
@@ -764,31 +777,33 @@ useEffect(() => {
     if (specificUserId || (!isGuest && user?.uid)) {
       await setDoc(
         doc(db, "commandes", id),
-        sanitizeForFirestore({ ...cmd, temp: false })
+        sanitizeForFirestore({ ...cmd, temp: false }),
       );
     } else {
       const stored = await AsyncStorage.getItem(COMMANDES_KEY);
       const saved = stored ? JSON.parse(stored) : [];
       await AsyncStorage.setItem(
         COMMANDES_KEY,
-        JSON.stringify([cmd, ...(saved || [])])
+        JSON.stringify([cmd, ...(saved || [])]),
       );
     }
-
 
     return cmd;
   };
 
   const ajouterCommandeTemp = async (commande) => {
-  validerContenancesNouveauxArticles(commande?.articles);
-  controlerArticlesFlash(commande?.articles);
+    validerContenancesNouveauxArticles(commande?.articles);
+    controlerArticlesFlash(commande?.articles);
 
-  const id = commande.id || `CMD-TMP-${Date.now()}`;
+    const id = commande.id || `CMD-TMP-${Date.now()}`;
 
     let articlesFusionnes = [];
     for (const article of commande.articles || []) {
       const articleFormate = formaterArticlesAvecContenance([article])[0];
-      const result = fusionnerArticlesIdentiques(articlesFusionnes, articleFormate);
+      const result = fusionnerArticlesIdentiques(
+        articlesFusionnes,
+        articleFormate,
+      );
       articlesFusionnes = result.articles;
     }
 
@@ -805,7 +820,7 @@ useEffect(() => {
       adresseLivraison: commande.adresseLivraison || {},
       total: articlesFusionnes.reduce(
         (sum, a) => sum + (a.prix || 0) * (a.quantite || 1),
-        0
+        0,
       ),
       reductionAppliquee: commande.reductionAppliquee ?? 0,
       montantReduction: commande.montantReduction ?? 0,
@@ -813,7 +828,10 @@ useEffect(() => {
 
     const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
     const tempList = tempStored ? JSON.parse(tempStored) : [];
-    await AsyncStorage.setItem(TEMP_COMMANDES_KEY, JSON.stringify([cmd, ...(tempList || [])]));
+    await AsyncStorage.setItem(
+      TEMP_COMMANDES_KEY,
+      JSON.stringify([cmd, ...(tempList || [])]),
+    );
 
     setCommandes((prev) => [cmd, ...prev]);
     return cmd;
@@ -824,218 +842,250 @@ useEffect(() => {
   ============================ */
 
   const mettreAJourCommande = async (id, updates) => {
-  if (!id) return false;
+    if (!id) return false;
 
-  try {
-    const commandeLocale = commandes.find((c) => c.id === id);
+    try {
+      const commandeLocale = commandes.find((c) => c.id === id);
 
-    const updatesAvecFormat = {
-      ...updates,
-      updatedAt: serverTimestamp(),
-    };
+      const updatesAvecFormat = {
+        ...updates,
+        updatedAt: serverTimestamp(),
+      };
 
-    if (updates.articles) {
-      controlerArticlesFlash(updates.articles);
-      updatesAvecFormat.articles = formaterArticlesAvecContenance(
-        updates.articles
-      );
-      controlerArticlesFlash(updatesAvecFormat.articles);
-    }
-
-    // 1. Commande temporaire : stockage local uniquement
-    if (commandeLocale?.temp) {
-      const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
-      const tempList = tempStored ? JSON.parse(tempStored) : [];
-
-      const updatedTemp = (tempList || []).map((c) =>
-        c.id === id ? { ...c, ...updatesAvecFormat } : c
-      );
-
-      await AsyncStorage.setItem(
-        TEMP_COMMANDES_KEY,
-        JSON.stringify(updatedTemp)
-      );
-
-      setCommandes((prev) =>
-        prev.map((c) =>
-          c.id === id ? { ...c, ...updatesAvecFormat } : c
-        )
-      );
-
-      return true;
-    }
-
-    // 2. Client connecté : Firestore doit confirmer la mise à jour
-    if (!isGuest && user?.uid) {
-      await updateDoc(
-        doc(db, "commandes", id),
-        sanitizeForFirestore(updatesAvecFormat)
-      );
-
-      // Mise à jour de l'état local seulement après succès Firestore
-      setCommandes((prev) =>
-        prev.map((c) =>
-          c.id === id ? { ...c, ...updatesAvecFormat } : c
-        )
-      );
-
-      // Le cache local est secondaire : son échec ne doit pas
-      // transformer une mise à jour Firestore réussie en échec.
-      try {
-        const storageKey = `${COMMANDES_KEY}_${user.uid}`;
-        const stored = await AsyncStorage.getItem(storageKey);
-
-        if (stored) {
-          const saved = JSON.parse(stored);
-          const updatedSaved = (saved || []).map((c) =>
-            c.id === id ? { ...c, ...updatesAvecFormat } : c
-          );
-
-          await AsyncStorage.setItem(
-            storageKey,
-            JSON.stringify(updatedSaved)
-          );
-        }
-      } catch (cacheError) {
-        console.warn(
-          "⚠️ Mise à jour du cache local impossible :",
-          cacheError
+      if (updates.articles) {
+        controlerArticlesFlash(updates.articles);
+        updatesAvecFormat.articles = formaterArticlesAvecContenance(
+          updates.articles,
         );
+        controlerArticlesFlash(updatesAvecFormat.articles);
       }
 
-      return true;
+      // 1. Commande temporaire : stockage local uniquement
+      if (commandeLocale?.temp) {
+        const tempStored = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
+        const tempList = tempStored ? JSON.parse(tempStored) : [];
+
+        const updatedTemp = (tempList || []).map((c) =>
+          c.id === id ? { ...c, ...updatesAvecFormat } : c,
+        );
+
+        await AsyncStorage.setItem(
+          TEMP_COMMANDES_KEY,
+          JSON.stringify(updatedTemp),
+        );
+
+        setCommandes((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, ...updatesAvecFormat } : c)),
+        );
+
+        return true;
+      }
+
+      // 2. Client connecté : Firestore doit confirmer la mise à jour
+      if (!isGuest && user?.uid) {
+        await updateDoc(
+          doc(db, "commandes", id),
+          sanitizeForFirestore(updatesAvecFormat),
+        );
+
+        // Mise à jour de l'état local seulement après succès Firestore
+        setCommandes((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, ...updatesAvecFormat } : c)),
+        );
+
+        // Le cache local est secondaire : son échec ne doit pas
+        // transformer une mise à jour Firestore réussie en échec.
+        try {
+          const storageKey = `${COMMANDES_KEY}_${user.uid}`;
+          const stored = await AsyncStorage.getItem(storageKey);
+
+          if (stored) {
+            const saved = JSON.parse(stored);
+            const updatedSaved = (saved || []).map((c) =>
+              c.id === id ? { ...c, ...updatesAvecFormat } : c,
+            );
+
+            await AsyncStorage.setItem(
+              storageKey,
+              JSON.stringify(updatedSaved),
+            );
+          }
+        } catch (cacheError) {
+          console.warn(
+            "⚠️ Mise à jour du cache local impossible :",
+            cacheError,
+          );
+        }
+
+        return true;
+      }
+
+      // 3. Client invité : stockage local
+      if (isGuest) {
+        const stored = await AsyncStorage.getItem(COMMANDES_KEY);
+        const saved = stored ? JSON.parse(stored) : [];
+
+        const updatedSaved = (saved || []).map((c) =>
+          c.id === id ? { ...c, ...updatesAvecFormat } : c,
+        );
+
+        await AsyncStorage.setItem(COMMANDES_KEY, JSON.stringify(updatedSaved));
+
+        setCommandes((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, ...updatesAvecFormat } : c)),
+        );
+
+        return true;
+      }
+
+      console.error("❌ Mise à jour impossible : utilisateur non identifié.");
+      return false;
+    } catch (error) {
+      console.error("❌ Erreur mise à jour commande :", error);
+      return false;
     }
+  };
 
-    // 3. Client invité : stockage local
-    if (isGuest) {
-      const stored = await AsyncStorage.getItem(COMMANDES_KEY);
-      const saved = stored ? JSON.parse(stored) : [];
-
-      const updatedSaved = (saved || []).map((c) =>
-        c.id === id ? { ...c, ...updatesAvecFormat } : c
-      );
-
-      await AsyncStorage.setItem(
-        COMMANDES_KEY,
-        JSON.stringify(updatedSaved)
-      );
-
-      setCommandes((prev) =>
-        prev.map((c) =>
-          c.id === id ? { ...c, ...updatesAvecFormat } : c
-        )
-      );
-
-      return true;
-    }
-
-    console.error("❌ Mise à jour impossible : utilisateur non identifié.");
-    return false;
-
-  } catch (error) {
-    console.error("❌ Erreur mise à jour commande :", error);
-    return false;
-  }
-};
-
-/* ============================
+  /* ============================
      SUPPRIMER COMMANDE
   ============================ */
 
+  const supprimerCommande = async (commandeId) => {
+    const cmd = commandes.find((c) => c.id === commandeId);
 
-const supprimerCommande = async (commandeId) => {
-  const cmd = commandes.find((c) => c.id === commandeId);
-
-  // Commandes temporaires
-  if (cmd?.temp) {
-    return await supprimerCommandeTemp(commandeId);
-  }
-
-  try {
-    // Commandes invité : stockage local uniquement
-    if (isGuest) {
-      const stored = await AsyncStorage.getItem(COMMANDES_KEY);
-      const saved = stored ? JSON.parse(stored) : [];
-
-      await AsyncStorage.setItem(
-        COMMANDES_KEY,
-        JSON.stringify((saved || []).filter((c) => c.id !== commandeId))
-      );
-
-      setCommandes((prev) => prev.filter((c) => c.id !== commandeId));
-      return true;
+    // Commandes temporaires
+    if (cmd?.temp) {
+      return await supprimerCommandeTemp(commandeId);
     }
 
-    if (!user?.uid) return false;
+    try {
+      // Commandes invité : stockage local uniquement
+      if (isGuest) {
+        const stored = await AsyncStorage.getItem(COMMANDES_KEY);
+        const saved = stored ? JSON.parse(stored) : [];
 
-    // Relire la commande directement dans Firestore
-    const commandeRef = doc(db, "commandes", String(commandeId));
-    const commandeSnap = await getDoc(commandeRef);
+        await AsyncStorage.setItem(
+          COMMANDES_KEY,
+          JSON.stringify((saved || []).filter((c) => c.id !== commandeId)),
+        );
 
-    if (!commandeSnap.exists()) {
-      console.warn("Suppression refusée : commande introuvable.");
-      return false;
-    }
-
-    const commandeFirestore = commandeSnap.data();
-
-    // Vérifier le propriétaire
-    if (String(commandeFirestore.userId || "") !== String(user.uid)) {
-      console.warn("Suppression refusée : propriétaire incorrect.");
-      return false;
-    }
-
-    const statut = String(commandeFirestore.statut || "")
-      .trim()
-      .toLowerCase();
-
-    const statutPaiement = String(
-      commandeFirestore.stripePaymentStatus || ""
-    ).trim().toLowerCase();
-
-    const estPayee = ["payée", "payee", "paid"].includes(statut);
-    const paiementConfirme = statutPaiement === "succeeded";
-
-    const paiementEnCours = [
-      "processing",
-      "requires_action",
-      "requires_confirmation",
-      "requires_capture",
-    ].includes(statutPaiement);
-
-    // Commandes Stripe : masquer uniquement, ne jamais supprimer
-    if (
-      estPayee ||
-      paiementConfirme ||
-      paiementEnCours ||
-      commandeFirestore.stripePaymentIntentId
-    ) {
-      const cleMasque = COMMANDES_MASQUEES_KEY(user.uid);
-
-     const storedMasque = await AsyncStorage.getItem(cleMasque);
-const listeMasquees = storedMasque ? JSON.parse(storedMasque) : [];
-
-const idsMasques = Array.isArray(listeMasquees)
-  ? listeMasquees
-  : [];
-
-      if (!idsMasques.map(String).includes(String(commandeId))) {
-        idsMasques.push(String(commandeId));
+        setCommandes((prev) => prev.filter((c) => c.id !== commandeId));
+        return true;
       }
 
-      await AsyncStorage.setItem(
-        cleMasque,
-        JSON.stringify(idsMasques)
-      );
+      if (!user?.uid) return false;
+
+      // Relire la commande directement dans Firestore
+      const commandeRef = doc(db, "commandes", String(commandeId));
+      const commandeSnap = await getDoc(commandeRef);
+
+      if (!commandeSnap.exists()) {
+        console.warn("Suppression refusée : commande introuvable.");
+        return false;
+      }
+
+      const commandeFirestore = commandeSnap.data();
+
+      // Vérifier le propriétaire
+      if (String(commandeFirestore.userId || "") !== String(user.uid)) {
+        console.warn("Suppression refusée : propriétaire incorrect.");
+        return false;
+      }
+
+      const statut = String(commandeFirestore.statut || "")
+        .trim()
+        .toLowerCase();
+
+      const statutPaiement = String(commandeFirestore.stripePaymentStatus || "")
+        .trim()
+        .toLowerCase();
+
+      const estPayee = ["payée", "payee", "paid"].includes(statut);
+      const paiementConfirme = statutPaiement === "succeeded";
+
+      const paiementEnCours = [
+        "processing",
+        "requires_action",
+        "requires_confirmation",
+        "requires_capture",
+      ].includes(statutPaiement);
+
+      // Commandes Stripe : masquer uniquement, ne jamais supprimer
+      if (
+        estPayee ||
+        paiementConfirme ||
+        paiementEnCours ||
+        commandeFirestore.stripePaymentIntentId
+      ) {
+        const cleMasque = COMMANDES_MASQUEES_KEY(user.uid);
+
+        const storedMasque = await AsyncStorage.getItem(cleMasque);
+        const listeMasquees = storedMasque ? JSON.parse(storedMasque) : [];
+
+        const idsMasques = Array.isArray(listeMasquees) ? listeMasquees : [];
+
+        if (!idsMasques.map(String).includes(String(commandeId))) {
+          idsMasques.push(String(commandeId));
+        }
+
+        await AsyncStorage.setItem(cleMasque, JSON.stringify(idsMasques));
+
+        setCommandes((prev) =>
+          prev.filter((c) => String(c.id) !== String(commandeId)),
+        );
+
+        // Nettoyer le cache local
+        try {
+          const stored = await AsyncStorage.getItem(
+            `${COMMANDES_KEY}_${user.uid}`,
+          );
+
+          const saved = stored ? JSON.parse(stored) : [];
+
+          await AsyncStorage.setItem(
+            `${COMMANDES_KEY}_${user.uid}`,
+            JSON.stringify(
+              saved.filter((c) => String(c.id) !== String(commandeId)),
+            ),
+          );
+        } catch (cacheError) {
+          console.warn("Erreur nettoyage cache commandes :", cacheError);
+        }
+
+        if (__DEV__)
+          console.log(
+            "Commande masquée, données Stripe conservées :",
+            commandeId,
+          );
+        return true;
+      }
+
+      // Suppression définitive : uniquement commandes en attente
+      const statutsSupprimables = [
+        "en_attente",
+        "pending",
+        "en attente",
+        "non payé",
+      ];
+
+      if (!statutsSupprimables.includes(statut)) {
+        console.warn(
+          "Suppression refusée : statut inconnu ou non autorisé.",
+          statut,
+        );
+        return false;
+      }
+
+      await deleteDoc(commandeRef);
 
       setCommandes((prev) =>
-        prev.filter((c) => String(c.id) !== String(commandeId))
+        prev.filter((c) => String(c.id) !== String(commandeId)),
       );
 
       // Nettoyer le cache local
       try {
         const stored = await AsyncStorage.getItem(
-          `${COMMANDES_KEY}_${user.uid}`
+          `${COMMANDES_KEY}_${user.uid}`,
         );
 
         const saved = stored ? JSON.parse(stored) : [];
@@ -1043,83 +1093,40 @@ const idsMasques = Array.isArray(listeMasquees)
         await AsyncStorage.setItem(
           `${COMMANDES_KEY}_${user.uid}`,
           JSON.stringify(
-            saved.filter((c) => String(c.id) !== String(commandeId))
-          )
+            saved.filter((c) => String(c.id) !== String(commandeId)),
+          ),
         );
       } catch (cacheError) {
         console.warn("Erreur nettoyage cache commandes :", cacheError);
       }
 
-      if (__DEV__) console.log("Commande masquée, données Stripe conservées :", commandeId);
       return true;
-    }
-
-    // Suppression définitive : uniquement commandes en attente
-    const statutsSupprimables = [
-      "en_attente",
-      "pending",
-      "en attente",
-      "non payé",
-    ];
-
-    if (!statutsSupprimables.includes(statut)) {
-      console.warn(
-        "Suppression refusée : statut inconnu ou non autorisé.",
-        statut
-      );
+    } catch (error) {
+      console.warn("Erreur suppression commande :", error);
       return false;
     }
-
-    await deleteDoc(commandeRef);
-
-    setCommandes((prev) =>
-      prev.filter((c) => String(c.id) !== String(commandeId))
-    );
-
-    // Nettoyer le cache local
-    try {
-      const stored = await AsyncStorage.getItem(
-        `${COMMANDES_KEY}_${user.uid}`
-      );
-
-      const saved = stored ? JSON.parse(stored) : [];
-
-      await AsyncStorage.setItem(
-        `${COMMANDES_KEY}_${user.uid}`,
-        JSON.stringify(
-          saved.filter((c) => String(c.id) !== String(commandeId))
-        )
-      );
-    } catch (cacheError) {
-      console.warn("Erreur nettoyage cache commandes :", cacheError);
-    }
-
-    return true;
-  } catch (error) {
-    console.warn("Erreur suppression commande :", error);
-    return false;
-  }
-};
+  };
 
   /* ============================
      ✅ DÉDOUBLONNAGE APRÈS PAIEMENT (résout Register manuel)
   ============================ */
 
   const supprimerDoublonsEnAttenteApresPaiement = useCallback(
-  async (paidCommandeId) => {
-    if (!paidCommandeId) return;
+    async (paidCommandeId) => {
+      if (!paidCommandeId) return;
 
-    // Sécurité : aucune commande Firestore n'est supprimée automatiquement.
-    // Les doublons éventuels restent conservés pour vérification.
-    if (__DEV__) console.log(
-      "🔒 Nettoyage automatique désactivé : commandes conservées.",
-      paidCommandeId
-    );
+      // Sécurité : aucune commande Firestore n'est supprimée automatiquement.
+      // Les doublons éventuels restent conservés pour vérification.
+      if (__DEV__)
+        console.log(
+          "🔒 Nettoyage automatique désactivé : commandes conservées.",
+          paidCommandeId,
+        );
 
-    return true;
-  },
-  []
-);
+      return true;
+    },
+    [],
+  );
 
   /* ============================
      GETTERS
@@ -1128,14 +1135,14 @@ const idsMasques = Array.isArray(listeMasquees)
   const getCommandesEnAttente = useCallback(() => {
     return commandes.filter((c) =>
       ["en_attente", "pending", "en attente", "non payé"].includes(
-        (c.statut ?? "").toLowerCase()
-      )
+        (c.statut ?? "").toLowerCase(),
+      ),
     );
   }, [commandes]);
 
   const getCommandesPayees = useCallback(() => {
     return commandes.filter((c) =>
-      ["payée", "paid", "payee"].includes((c.statut ?? "").toLowerCase())
+      ["payée", "paid", "payee"].includes((c.statut ?? "").toLowerCase()),
     );
   }, [commandes]);
 
@@ -1145,7 +1152,7 @@ const idsMasques = Array.isArray(listeMasquees)
       enAttente: getCommandesEnAttente().length,
       payees: getCommandesPayees().length,
     }),
-    [commandes, getCommandesEnAttente, getCommandesPayees]
+    [commandes, getCommandesEnAttente, getCommandesPayees],
   );
 
   const getCommandeById = useCallback(
@@ -1163,7 +1170,9 @@ const idsMasques = Array.isArray(listeMasquees)
             return {
               id: docSnap.id,
               ...docSnap.data(),
-              articles: formaterArticlesAvecContenance(docSnap.data().articles || []),
+              articles: formaterArticlesAvecContenance(
+                docSnap.data().articles || [],
+              ),
             };
           }
         } catch (error) {
@@ -1173,7 +1182,7 @@ const idsMasques = Array.isArray(listeMasquees)
 
       return null;
     },
-    [commandes, isGuest, user?.uid]
+    [commandes, isGuest, user?.uid],
   );
 
   const marquerCommandePayee = async (id) => {
@@ -1183,16 +1192,17 @@ const idsMasques = Array.isArray(listeMasquees)
     });
   };
 
-
-
   const annulerCommande = async (commandeId) => {
     try {
       const cmd = commandes.find((c) => c.id === commandeId);
       if (!cmd) return false;
 
-      const isEnAttente = ["en_attente", "pending", "en attente", "non payé"].includes(
-        (cmd.statut || "").toLowerCase()
-      );
+      const isEnAttente = [
+        "en_attente",
+        "pending",
+        "en attente",
+        "non payé",
+      ].includes((cmd.statut || "").toLowerCase());
       if (!isEnAttente) return false;
 
       return await supprimerCommande(commandeId);
@@ -1203,82 +1213,86 @@ const idsMasques = Array.isArray(listeMasquees)
   };
 
   const supprimerArticleDeCommande = useCallback(
-  async (commandeId, articleId) => {
-    if (!commandeId || !articleId) return false;
+    async (commandeId, articleId) => {
+      if (!commandeId || !articleId) return false;
 
-    try {
-      const commandeLocale = commandes.find(
-        (c) => String(c.id) === String(commandeId)
-      );
+      try {
+        const commandeLocale = commandes.find(
+          (c) => String(c.id) === String(commandeId),
+        );
 
-      if (!commandeLocale) {
-        console.warn("Suppression article : commande introuvable.");
+        if (!commandeLocale) {
+          console.warn("Suppression article : commande introuvable.");
+          return false;
+        }
+
+        const statut = String(commandeLocale.statut || "").toLowerCase();
+        const estEnAttente = [
+          "en_attente",
+          "pending",
+          "en attente",
+          "non payé",
+        ].includes(statut);
+
+        if (!estEnAttente) {
+          console.warn(
+            "Suppression article refusée : commande non en attente.",
+          );
+          return false;
+        }
+
+        if (
+          commandeLocale.stripePaymentIntentId ||
+          commandeLocale.stripePaymentStatus ||
+          commandeLocale.datePaiement
+        ) {
+          console.warn("Suppression article refusée : paiement déjà associé.");
+          return false;
+        }
+
+        const articles = Array.isArray(commandeLocale.articles)
+          ? commandeLocale.articles
+          : [];
+
+        if (articles.length <= 1) {
+          console.warn(
+            "Suppression article refusée : il faut au moins un article.",
+          );
+          return false;
+        }
+
+        const nouveauxArticles = articles.filter((a) => {
+          const id =
+            a.cartItemId || a.id || a.productId || `${a.nom}_${a.contenance}`;
+          return String(id) !== String(articleId);
+        });
+
+        if (nouveauxArticles.length === articles.length) {
+          console.warn("Suppression article : article non trouvé.");
+          return false;
+        }
+
+        const nouveauTotal = nouveauxArticles.reduce(
+          (sum, a) =>
+            sum +
+            (Number(a.prix || a.price || 0) || 0) *
+              (Number(a.quantite || a.quantity || 1) || 1),
+          0,
+        );
+
+        const success = await mettreAJourCommande(commandeId, {
+          articles: nouveauxArticles,
+          total: nouveauTotal,
+        });
+
+        return success;
+      } catch (error) {
+        console.warn("Erreur suppression article :", error);
         return false;
       }
-
-      const statut = String(commandeLocale.statut || "").toLowerCase();
-      const estEnAttente = [
-        "en_attente",
-        "pending",
-        "en attente",
-        "non payé",
-      ].includes(statut);
-
-      if (!estEnAttente) {
-        console.warn("Suppression article refusée : commande non en attente.");
-        return false;
-      }
-
-      if (
-        commandeLocale.stripePaymentIntentId ||
-        commandeLocale.stripePaymentStatus ||
-        commandeLocale.datePaiement
-      ) {
-        console.warn("Suppression article refusée : paiement déjà associé.");
-        return false;
-      }
-
-      const articles = Array.isArray(commandeLocale.articles)
-        ? commandeLocale.articles
-        : [];
-
-      if (articles.length <= 1) {
-        console.warn("Suppression article refusée : il faut au moins un article.");
-        return false;
-      }
-
-      const nouveauxArticles = articles.filter((a) => {
-        const id =
-          a.cartItemId || a.id || a.productId || `${a.nom}_${a.contenance}`;
-        return String(id) !== String(articleId);
-      });
-
-      if (nouveauxArticles.length === articles.length) {
-        console.warn("Suppression article : article non trouvé.");
-        return false;
-      }
-
-      const nouveauTotal = nouveauxArticles.reduce(
-        (sum, a) =>
-          sum +
-          (Number(a.prix || a.price || 0) || 0) *
-            (Number(a.quantite || a.quantity || 1) || 1),
-        0
-      );
-
-      const success = await mettreAJourCommande(commandeId, {
-        articles: nouveauxArticles,
-        total: nouveauTotal,
-      });
-
-      return success;
-    } catch (error) {
-      console.warn("Erreur suppression article :", error);
-      return false;
-    }
-  },
-  [commandes, mettreAJourCommande]
-);
+    },
+    [commandes, mettreAJourCommande],
+  );
 
   /* ============================
      PROVIDER
@@ -1294,7 +1308,7 @@ const idsMasques = Array.isArray(listeMasquees)
         annulerCommande,
         marquerCommandePayee,
         supprimerCommande,
-		supprimerArticleDeCommande,
+        supprimerArticleDeCommande,
         rechargerCommandes,
         getCommandesEnAttente,
         getCommandesPayees,

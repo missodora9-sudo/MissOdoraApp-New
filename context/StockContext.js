@@ -38,11 +38,11 @@ export const StockProvider = ({ children }) => {
       console.warn("❌ Erreur récupération prix Firestore:", err);
     }
 
-    return contenances.map(c => ({
+    return contenances.map((c) => ({
       contenance: c,
       stock: Infinity, // Stock infini
       disponible: true,
-      prix: prixParContenance[c] ?? produit.prix ?? 49.99
+      prix: prixParContenance[c] ?? produit.prix ?? 49.99,
     }));
   };
 
@@ -68,7 +68,7 @@ export const StockProvider = ({ children }) => {
     produitId,
     disponible: true,
     stockInfini: true,
-    message: "Produit toujours disponible"
+    message: "Produit toujours disponible",
   });
 
   /* =========================
@@ -96,13 +96,11 @@ export const StockProvider = ({ children }) => {
     getStockContenance,
     loading,
     stockInitialise: true,
-    message: "✅ Tous les produits sont disponibles"
+    message: "✅ Tous les produits sont disponibles",
   };
 
   return (
-    <StockContext.Provider value={valeur}>
-      {children}
-    </StockContext.Provider>
+    <StockContext.Provider value={valeur}>{children}</StockContext.Provider>
   );
 };
 
@@ -113,10 +111,12 @@ export const useProductAvailability = (produit) => {
   const stockContext = useStock();
   return {
     disponible: true,
-    contenancesDisponibles: produit ? stockContext.getContenancesAvecStock(produit) : [],
+    contenancesDisponibles: produit
+      ? stockContext.getContenancesAvecStock(produit)
+      : [],
     peutAjouterAuPanier: () => true,
     messageDisponibilite: "✅ Disponible immédiatement",
-    iconeDisponibilite: "✓"
+    iconeDisponibilite: "✓",
   };
 };
 
@@ -124,5 +124,5 @@ export const useAvailabilityBadge = (produitId) => ({
   badgeText: "DISPONIBLE",
   badgeColor: "#28a745",
   badgeIcon: "✓",
-  showBadge: true
+  showBadge: true,
 });

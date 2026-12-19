@@ -12,9 +12,9 @@ export const ProduitsProvider = ({ children }) => {
   const fetchProduits = async () => {
     try {
       const snapshot = await getDocs(collection(db, "produits"));
-      const data = snapshot.docs.map(doc => ({
+      const data = snapshot.docs.map((doc) => ({
         id: doc.id,
-        ...doc.data()
+        ...doc.data(),
       }));
       setProduits(data);
     } catch (err) {

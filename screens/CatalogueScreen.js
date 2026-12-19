@@ -10,14 +10,17 @@ import {
   Dimensions,
   Alert,
   TextInput,
-  StatusBar
+  StatusBar,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Icon from "react-native-vector-icons/MaterialIcons";
 import { usePanier } from "../context/PanierContext";
 import { useAppTranslation } from "../hooks/useAppTranslation";
-import { getPrixByProduitEtContenance, getPrixMinimum } from "../data/prixParContenance";
+import {
+  getPrixByProduitEtContenance,
+  getPrixMinimum,
+} from "../data/prixParContenance";
 import { produitsParMarque } from "../data/produitsData";
 import BrandButton from "../src/ui/BrandButton";
 import { brandConfig } from "../src/ui/theme";
@@ -48,8 +51,8 @@ const getCollectionColors = (marque) => {
     "CRÈME & SOINS": ["#FFE4E1", "#FFB6C1"],
     "COLLECTION DIVERS": ["#2F4F4F", "#696969"],
     "EAU DE MILKY": ["#F0E68C", "#FFFACD"],
-    "COFFRETS": ["#DAA520", "#FFD700"],
-    "BRUMES": ["#87CEEB", "#ADD8E6"],
+    COFFRETS: ["#DAA520", "#FFD700"],
+    BRUMES: ["#87CEEB", "#ADD8E6"],
     "AIR FRESHENERS": ["#20B2AA", "#40E0D0"],
   };
   return map[marque] || ["#0c2461", "#FFD700"];
@@ -111,64 +114,62 @@ export default function CatalogueScreen({ route, navigation }) {
   const formattedProducts = formatDataForGrid(filteredProduits, NUM_COLUMNS);
 
   const handleAddToCart = (produit) => {
-  const contenance = produit.contenances?.[0] || "100ml";
+    const contenance = produit.contenances?.[0] || "100ml";
 
-  const prixOfficiel = getPrixByProduitEtContenance(
-    produit.nom,
-    contenance
-  );
+    const prixOfficiel = getPrixByProduitEtContenance(produit.nom, contenance);
 
-  const prixProduit =
-    Number(prixOfficiel) > 0
-      ? Number(prixOfficiel)
-      : contenance === "100ml"
-        ? Number(produit.prix) || 0
-        : 0;
+    const prixProduit =
+      Number(prixOfficiel) > 0
+        ? Number(prixOfficiel)
+        : contenance === "100ml"
+          ? Number(produit.prix) || 0
+          : 0;
 
-  if (prixProduit <= 0) {
+    if (prixProduit <= 0) {
+      Alert.alert(
+        "Prix indisponible",
+        `Le prix de ${produit.nom} en ${contenance} n'est pas renseigné.`,
+      );
+      return;
+    }
+
+    const articlePanier = {
+      id: `${produit.id}-${contenance}`,
+      productId: String(produit.id),
+      nom: produit.nom,
+      nomComplet: `${produit.nom} - ${contenance}`,
+      nomAffichage: produit.nom,
+      image: produit.image,
+      contenance,
+      prix: prixProduit,
+      price: prixProduit,
+      quantite: 1,
+      quantity: 1,
+      stockInfini: true,
+      collection: produit.collection,
+      type: produit.type,
+      origine: produit.origine,
+      status: produit.status,
+      notes:
+        produit.notes && produit.notes.trim() !== ""
+          ? produit.notes
+          : t("perfumeDubai"),
+      prixParContenance: {},
+      estVenteFlash: false,
+      ancienPrix: null,
+    };
+
+    ajouterAuPanier(articlePanier);
+
     Alert.alert(
-      "Prix indisponible",
-      `Le prix de ${produit.nom} en ${contenance} n'est pas renseigné.`
+      t("addedToCart"),
+      `${produit.nom} (${contenance})\n${prixProduit.toFixed(2)} €`,
+      [
+        { text: t("continueShopping"), style: "cancel" },
+        { text: t("viewCart"), onPress: () => navigation.navigate("Panier") },
+      ],
     );
-    return;
-  }
-
-  const articlePanier = {
-    id: `${produit.id}-${contenance}`,
-    productId: String(produit.id),
-    nom: produit.nom,
-    nomComplet: `${produit.nom} - ${contenance}`,
-    nomAffichage: produit.nom,
-    image: produit.image,
-    contenance,
-    prix: prixProduit,
-    price: prixProduit,
-    quantite: 1,
-    quantity: 1,
-    stockInfini: true,
-    collection: produit.collection,
-    type: produit.type,
-    origine: produit.origine,
-    status: produit.status,
-    notes: produit.notes && produit.notes.trim() !== ""
-      ? produit.notes
-      : t("perfumeDubai"),
-    prixParContenance: {},
-    estVenteFlash: false,
-    ancienPrix: null,
   };
-
-  ajouterAuPanier(articlePanier);
-
-  Alert.alert(
-    t("addedToCart"),
-    `${produit.nom} (${contenance})\n${prixProduit.toFixed(2)} €`,
-    [
-      { text: t("continueShopping"), style: "cancel" },
-      { text: t("viewCart"), onPress: () => navigation.navigate("Panier") }
-    ]
-  );
-};
 
   const handleImageError = (id) => {
     setImageErrors((prev) => ({ ...prev, [id]: true }));
@@ -180,13 +181,16 @@ export default function CatalogueScreen({ route, navigation }) {
         ...item,
         imageUrl: item.image,
         description: item.description,
-        notes: item.notes && item.notes.trim() !== "" ? item.notes : t("perfumeDubai"),
+        notes:
+          item.notes && item.notes.trim() !== ""
+            ? item.notes
+            : t("perfumeDubai"),
         stockInfini: true,
         estVenteFlash: false,
         contenances: item.contenances || ["50ml", "100ml"],
         prixParContenance: {},
-        collection: item.collection
-      }
+        collection: item.collection,
+      },
     });
   };
 
@@ -228,10 +232,15 @@ export default function CatalogueScreen({ route, navigation }) {
         >
           {imageFailed ? (
             <View style={styles.imageWrapper}>
-              <View style={[styles.imageBackground, { backgroundColor: imageBackground }]}>
+              <View
+                style={[
+                  styles.imageBackground,
+                  { backgroundColor: imageBackground },
+                ]}
+              >
                 <Image
                   source={{
-                    uri: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png"
+                    uri: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/default.png",
                   }}
                   style={styles.productImage}
                   resizeMode="contain"
@@ -240,7 +249,12 @@ export default function CatalogueScreen({ route, navigation }) {
             </View>
           ) : (
             <View style={styles.imageWrapper}>
-              <View style={[styles.imageBackground, { backgroundColor: imageBackground }]}>
+              <View
+                style={[
+                  styles.imageBackground,
+                  { backgroundColor: imageBackground },
+                ]}
+              >
                 <Image
                   source={{ uri: imageUri }}
                   style={styles.productImage}
@@ -257,12 +271,12 @@ export default function CatalogueScreen({ route, navigation }) {
                 {item.status === "LIMITÉ"
                   ? t("limited")
                   : item.status === "EXCLUSIF"
-                  ? t("exclusive")
-                  : item.status === "NOUVEAU"
-                  ? t("new")
-                  : item.status === "POPULAIRE"
-                  ? t("popular")
-                  : item.status}
+                    ? t("exclusive")
+                    : item.status === "NOUVEAU"
+                      ? t("new")
+                      : item.status === "POPULAIRE"
+                        ? t("popular")
+                        : item.status}
               </Text>
             </View>
           )}
@@ -292,7 +306,11 @@ export default function CatalogueScreen({ route, navigation }) {
 
           {item.contenances && item.contenances.length > 0 && (
             <View style={styles.contenancesRow}>
-              <Icon name="straighten" size={12} color="rgba(255, 255, 255, 0.6)" />
+              <Icon
+                name="straighten"
+                size={12}
+                color="rgba(255, 255, 255, 0.6)"
+              />
               <Text style={styles.contenancesText}>
                 {item.contenances.join(" • ")}
               </Text>
@@ -318,7 +336,10 @@ export default function CatalogueScreen({ route, navigation }) {
               />
             ) : (
               <TouchableOpacity
-                style={[styles.addButton, { backgroundColor: currentColors[1] }]}
+                style={[
+                  styles.addButton,
+                  { backgroundColor: currentColors[1] },
+                ]}
                 onPress={() => handleAddToCart(item)}
                 activeOpacity={0.8}
               >
@@ -368,7 +389,6 @@ export default function CatalogueScreen({ route, navigation }) {
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <StatusBar barStyle="light-content" backgroundColor="#0c0f2e" />
       <View style={styles.container}>
-
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backButton}
@@ -404,7 +424,11 @@ export default function CatalogueScreen({ route, navigation }) {
         </View>
 
         <LinearGradient
-          colors={couleur1 && couleur2 ? [couleur1, couleur2] : getCollectionColors(marque)}
+          colors={
+            couleur1 && couleur2
+              ? [couleur1, couleur2]
+              : getCollectionColors(marque)
+          }
           style={styles.collectionBanner}
         >
           <Text style={styles.bannerTitle}>{marque} 🏺</Text>

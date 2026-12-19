@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   View,
   Text,
@@ -7,11 +13,11 @@ import {
   Dimensions,
   TouchableOpacity,
   Image,
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { getAllProduits } from '../data/produitsData';
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { getAllProduits } from "../data/produitsData";
 
-const { width } = Dimensions.get('window');
+const { width } = Dimensions.get("window");
 
 const CONTAINER_HORIZONTAL = 20;
 const ITEM_SPACING = 24;
@@ -21,63 +27,63 @@ const AUTO_SCROLL_DELAY = 4000;
 
 const serviceBanners = [
   {
-    id: 'service-1',
-    type: 'service',
-    title: 'Vente Flash',
-    subtitle: 'Offres limitées à ne pas manquer',
-    route: 'VenteFlash',
+    id: "service-1",
+    type: "service",
+    title: "Vente Flash",
+    subtitle: "Offres limitées à ne pas manquer",
+    route: "VenteFlash",
     image:
-      'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond7.png',
-    colors: ['rgba(255,99,71,0.93)', 'rgba(255,140,0,0.92)'],
-    badge: 'FLASH',
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond7.png",
+    colors: ["rgba(255,99,71,0.93)", "rgba(255,140,0,0.92)"],
+    badge: "FLASH",
   },
   {
-    id: 'service-2',
-    type: 'service',
-    title: 'Nouveautés',
-    subtitle: 'Découvrez les tendances du moment',
-    route: 'Nouveautes',
+    id: "service-2",
+    type: "service",
+    title: "Nouveautés",
+    subtitle: "Découvrez les tendances du moment",
+    route: "Nouveautes",
     image:
-      'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond6.png',
-    colors: ['rgba(155,89,182,0.92)', 'rgba(142,68,173,0.92)'],
-    badge: '2026',
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond6.png",
+    colors: ["rgba(155,89,182,0.92)", "rgba(142,68,173,0.92)"],
+    badge: "2026",
   },
 ];
 
 const getProductBadge = (product) => {
   if (product.status) return product.status;
-  if (product.prix >= 100) return 'LUXE';
-  if (product.prix <= 15) return 'PETIT PRIX';
-  return 'CATALOGUE';
+  if (product.prix >= 100) return "LUXE";
+  if (product.prix <= 15) return "PETIT PRIX";
+  return "CATALOGUE";
 };
 
 const getProductColors = (product) => {
-  const collection = (product.collection || '').toLowerCase();
+  const collection = (product.collection || "").toLowerCase();
 
-  if (collection.includes('oud')) {
-    return ['rgba(45,55,72,0.94)', 'rgba(90,62,43,0.92)'];
+  if (collection.includes("oud")) {
+    return ["rgba(45,55,72,0.94)", "rgba(90,62,43,0.92)"];
   }
 
-  if (collection.includes('gold')) {
-    return ['rgba(212,175,55,0.94)', 'rgba(184,134,11,0.92)'];
+  if (collection.includes("gold")) {
+    return ["rgba(212,175,55,0.94)", "rgba(184,134,11,0.92)"];
   }
 
-  if (collection.includes('musk')) {
-    return ['rgba(106,137,204,0.92)', 'rgba(91,124,138,0.92)'];
+  if (collection.includes("musk")) {
+    return ["rgba(106,137,204,0.92)", "rgba(91,124,138,0.92)"];
   }
 
-  if (collection.includes('yara') || collection.includes('ameerat')) {
-    return ['rgba(214,51,132,0.92)', 'rgba(255,133,162,0.90)'];
+  if (collection.includes("yara") || collection.includes("ameerat")) {
+    return ["rgba(214,51,132,0.92)", "rgba(255,133,162,0.90)"];
   }
 
-  if (collection.includes('gulf orchid')) {
-    return ['rgba(142,68,173,0.92)', 'rgba(155,89,182,0.92)'];
+  if (collection.includes("gulf orchid")) {
+    return ["rgba(142,68,173,0.92)", "rgba(155,89,182,0.92)"];
   }
 
-  return ['rgba(58,80,107,0.92)', 'rgba(74,100,145,0.92)'];
+  return ["rgba(58,80,107,0.92)", "rgba(74,100,145,0.92)"];
 };
 
-const formatPrice = (price) => `${Number(price).toFixed(2).replace('.', ',')}€`;
+const formatPrice = (price) => `${Number(price).toFixed(2).replace(".", ",")}€`;
 
 export default function PromoCarousel({ navigation }) {
   const scrollRef = useRef(null);
@@ -91,21 +97,21 @@ export default function PromoCarousel({ navigation }) {
     const allProducts = getAllProduits();
 
     const selectedProducts = [
-      allProducts.find((p) => p.id === '101'),
-      allProducts.find((p) => p.id === '201'),
-      allProducts.find((p) => p.id === '401'),
-      allProducts.find((p) => p.id === '501'),
-      allProducts.find((p) => p.id === '1001'),
-      allProducts.find((p) => p.id === '1304'),
+      allProducts.find((p) => p.id === "101"),
+      allProducts.find((p) => p.id === "201"),
+      allProducts.find((p) => p.id === "401"),
+      allProducts.find((p) => p.id === "501"),
+      allProducts.find((p) => p.id === "1001"),
+      allProducts.find((p) => p.id === "1304"),
     ].filter(Boolean);
 
     const productBanners = selectedProducts.map((product) => ({
       id: `product-${product.id}`,
-      type: 'product',
+      type: "product",
       title: product.nom,
       subtitle: product.type,
       price: formatPrice(product.prix),
-      route: 'Produit',
+      route: "Produit",
       image: product.image,
       colors: getProductColors(product),
       badge: getProductBadge(product),
@@ -154,12 +160,15 @@ export default function PromoCarousel({ navigation }) {
     return stopAutoScroll;
   }, [startAutoScroll, stopAutoScroll]);
 
-  const handleScrollEnd = useCallback((event) => {
-    const x = event.nativeEvent.contentOffset.x;
-    const index = Math.round(x / SNAP_INTERVAL);
-    updateActiveIndex(index);
-    setIsInteracting(false);
-  }, [updateActiveIndex]);
+  const handleScrollEnd = useCallback(
+    (event) => {
+      const x = event.nativeEvent.contentOffset.x;
+      const index = Math.round(x / SNAP_INTERVAL);
+      updateActiveIndex(index);
+      setIsInteracting(false);
+    },
+    [updateActiveIndex],
+  );
 
   const handleTouchStart = useCallback(() => {
     setIsInteracting(true);
@@ -171,18 +180,21 @@ export default function PromoCarousel({ navigation }) {
     }, 500);
   }, []);
 
-  const handlePress = useCallback((item) => {
-    if (!navigation?.navigate) return;
+  const handlePress = useCallback(
+    (item) => {
+      if (!navigation?.navigate) return;
 
-    if (item.type === 'product' && item.product) {
-      navigation.navigate('Produit', { produit: item.product });
-      return;
-    }
+      if (item.type === "product" && item.product) {
+        navigation.navigate("Produit", { produit: item.product });
+        return;
+      }
 
-    if (item.route) {
-      navigation.navigate(item.route);
-    }
-  }, [navigation]);
+      if (item.route) {
+        navigation.navigate(item.route);
+      }
+    },
+    [navigation],
+  );
 
   if (!banners.length) return null;
 
@@ -210,7 +222,9 @@ export default function PromoCarousel({ navigation }) {
               accessibilityLabel={`${item.title}, ${item.subtitle}`}
               style={[
                 styles.slide,
-                { marginRight: index === banners.length - 1 ? 0 : ITEM_SPACING },
+                {
+                  marginRight: index === banners.length - 1 ? 0 : ITEM_SPACING,
+                },
               ]}
               onPress={() => handlePress(item)}
             >
@@ -231,7 +245,7 @@ export default function PromoCarousel({ navigation }) {
                     {item.subtitle}
                   </Text>
 
-                  {item.type === 'product' ? (
+                  {item.type === "product" ? (
                     <>
                       <Text style={styles.collection} numberOfLines={1}>
                         {item.collection}
@@ -272,16 +286,16 @@ export default function PromoCarousel({ navigation }) {
 
 const styles = StyleSheet.create({
   outer: {
-    width: '100%',
-    alignItems: 'center',
-    overflow: 'hidden',
+    width: "100%",
+    alignItems: "center",
+    overflow: "hidden",
   },
   viewport: {
     width,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   scrollView: {
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   scrollContent: {
     paddingLeft: CONTAINER_HORIZONTAL,
@@ -291,16 +305,16 @@ const styles = StyleSheet.create({
     width: BANNER_WIDTH,
   },
   banner: {
-    width: '100%',
+    width: "100%",
     height: 140,
     borderRadius: 28,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingLeft: 18,
     paddingRight: 14,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.16,
     shadowRadius: 12,
@@ -311,11 +325,11 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   badge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    color: '#fff',
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(255,255,255,0.22)",
+    color: "#fff",
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: "800",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
@@ -323,67 +337,67 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   title: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: "800",
     marginBottom: 4,
   },
   subtitle: {
-    color: 'rgba(255,255,255,0.92)',
+    color: "rgba(255,255,255,0.92)",
     fontSize: 13,
     marginBottom: 6,
   },
   collection: {
-    color: 'rgba(255,255,255,0.82)',
+    color: "rgba(255,255,255,0.82)",
     fontSize: 12,
     marginBottom: 8,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   priceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
   },
   price: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   discoverText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: "700",
     opacity: 0.95,
   },
   imageContainer: {
     width: 100,
     height: 100,
     borderRadius: 22,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.14)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   productImage: {
-    width: '100%',
-    height: '100%',
+    width: "100%",
+    height: "100%",
   },
   dotsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     marginTop: 10,
-    flexWrap: 'wrap',
+    flexWrap: "wrap",
     paddingHorizontal: 20,
   },
   dot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: "rgba(255,255,255,0.45)",
     marginHorizontal: 4,
     marginVertical: 2,
   },
   activeDot: {
-    backgroundColor: '#FFD700',
+    backgroundColor: "#FFD700",
     width: 18,
   },
 });

@@ -13,7 +13,7 @@ const produits = [
     marque: "Chanel",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 89.9 }, "100ml": { prix: 129.9 } }
+    contenances: { "50ml": { prix: 89.9 }, "100ml": { prix: 129.9 } },
   },
   {
     id: 2,
@@ -23,7 +23,7 @@ const produits = [
     marque: "Chanel",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 95.5 }, "100ml": { prix: 139.9 } }
+    contenances: { "50ml": { prix: 95.5 }, "100ml": { prix: 139.9 } },
   },
   {
     id: 3,
@@ -33,7 +33,7 @@ const produits = [
     marque: "Dior",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 92.0 }, "100ml": { prix: 135.0 } }
+    contenances: { "50ml": { prix: 92.0 }, "100ml": { prix: 135.0 } },
   },
   {
     id: 4,
@@ -43,7 +43,7 @@ const produits = [
     marque: "Dior",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 87.5 }, "100ml": { prix: 124.0 } }
+    contenances: { "50ml": { prix: 87.5 }, "100ml": { prix: 124.0 } },
   },
   {
     id: 5,
@@ -53,7 +53,7 @@ const produits = [
     marque: "Versace",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 78.0 }, "100ml": { prix: 112.0 } }
+    contenances: { "50ml": { prix: 78.0 }, "100ml": { prix: 112.0 } },
   },
   {
     id: 6,
@@ -63,7 +63,7 @@ const produits = [
     marque: "Versace",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 82.0 }, "100ml": { prix: 118.0 } }
+    contenances: { "50ml": { prix: 82.0 }, "100ml": { prix: 118.0 } },
   },
   {
     id: 7,
@@ -73,7 +73,7 @@ const produits = [
     marque: "Dior",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 92.5 }, "100ml": { prix: 138.0 } }
+    contenances: { "50ml": { prix: 92.5 }, "100ml": { prix: 138.0 } },
   },
   {
     id: 8,
@@ -83,7 +83,7 @@ const produits = [
     marque: "Parfum Dubai",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 65.0 }, "100ml": { prix: 95.0 } }
+    contenances: { "50ml": { prix: 65.0 }, "100ml": { prix: 95.0 } },
   },
   {
     id: 9,
@@ -93,7 +93,7 @@ const produits = [
     marque: "Lacoste",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 55.0 }, "100ml": { prix: 78.0 } }
+    contenances: { "50ml": { prix: 55.0 }, "100ml": { prix: 78.0 } },
   },
   {
     id: 10,
@@ -103,7 +103,7 @@ const produits = [
     marque: "Hugo Boss",
     stockInfini: true,
     imageUrl: "",
-    contenances: { "50ml": { prix: 72.0 }, "100ml": { prix: 105.0 } }
+    contenances: { "50ml": { prix: 72.0 }, "100ml": { prix: 105.0 } },
   },
 
   // ------------------------ COLLECTION DUBAI ------------------------
@@ -115,8 +115,9 @@ const produits = [
     description: "Un parfum oriental luxueux aux notes d'oud authentique...",
     marque: "OUD DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-oud-royal.png",
-    contenances: { "50ml": { prix: 149.99 }, "100ml": { prix: 199.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-oud-royal.png",
+    contenances: { "50ml": { prix: 149.99 }, "100ml": { prix: 199.99 } },
   },
   {
     id: 102,
@@ -125,8 +126,9 @@ const produits = [
     description: "Oud noir intense pour les nuits mystérieuses...",
     marque: "OUD DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-midnight-oud.png",
-    contenances: { "50ml": { prix: 159.99 }, "100ml": { prix: 219.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-midnight-oud.png",
+    contenances: { "50ml": { prix: 159.99 }, "100ml": { prix: 219.99 } },
   },
   {
     id: 103,
@@ -135,8 +137,9 @@ const produits = [
     description: "Capte l'essence pure du désert...",
     marque: "OUD DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-oud-sahara.png",
-    contenances: { "50ml": { prix: 139.99 }, "100ml": { prix: 189.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-oud-sahara.png",
+    contenances: { "50ml": { prix: 139.99 }, "100ml": { prix: 189.99 } },
   },
   {
     id: 104,
@@ -145,8 +148,9 @@ const produits = [
     description: "L'oud le plus précieux du Golfe, vieilli pendant 10 ans...",
     marque: "OUD DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-al-khaleej-oud.png",
-    contenances: { "50ml": { prix: 249.99 }, "100ml": { prix: 349.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-al-khaleej-oud.png",
+    contenances: { "50ml": { prix: 249.99 }, "100ml": { prix: 349.99 } },
   },
 
   // GOLD DE DUBAI
@@ -157,8 +161,9 @@ const produits = [
     description: "Parfum doré aux notes ambrées et épicées...",
     marque: "GOLD DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-gold-elixir.png",
-    contenances: { "50ml": { prix: 179.99 }, "100ml": { prix: 249.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-gold-elixir.png",
+    contenances: { "50ml": { prix: 179.99 }, "100ml": { prix: 249.99 } },
   },
   {
     id: 202,
@@ -167,8 +172,9 @@ const produits = [
     description: "Une fragrance audacieuse...",
     marque: "GOLD DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-burj-khalifa-gold.png",
-    contenances: { "50ml": { prix: 199.99 }, "100ml": { prix: 279.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-burj-khalifa-gold.png",
+    contenances: { "50ml": { prix: 199.99 }, "100ml": { prix: 279.99 } },
   },
   {
     id: 203,
@@ -177,8 +183,9 @@ const produits = [
     description: "L'or du désert capturé dans un flacon...",
     marque: "GOLD DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-desert-gold.png",
-    contenances: { "50ml": { prix: 169.99 }, "100ml": { prix: 229.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-desert-gold.png",
+    contenances: { "50ml": { prix: 169.99 }, "100ml": { prix: 229.99 } },
   },
 
   // DESERT DE DUBAI
@@ -189,8 +196,9 @@ const produits = [
     description: "Capte l'essence mystérieuse du désert la nuit...",
     marque: "DESERT DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-desert-night.png",
-    contenances: { "50ml": { prix: 155.5 }, "100ml": { prix: 210.0 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-desert-night.png",
+    contenances: { "50ml": { prix: 155.5 }, "100ml": { prix: 210.0 } },
   },
   {
     id: 302,
@@ -199,8 +207,9 @@ const produits = [
     description: "Les vents chauds du Sahara...",
     marque: "DESERT DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-sahara-winds.png",
-    contenances: { "50ml": { prix: 134.99 }, "100ml": { prix: 189.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-sahara-winds.png",
+    contenances: { "50ml": { prix: 134.99 }, "100ml": { prix: 189.99 } },
   },
   {
     id: 303,
@@ -209,8 +218,9 @@ const produits = [
     description: "La fraîcheur cachée d'une oasis...",
     marque: "DESERT DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-oasis-secret.png",
-    contenances: { "50ml": { prix: 149.99 }, "100ml": { prix: 205.0 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-oasis-secret.png",
+    contenances: { "50ml": { prix: 149.99 }, "100ml": { prix: 205.0 } },
   },
 
   // ROYAL DE DUBAI
@@ -221,8 +231,9 @@ const produits = [
     description: "Un bouquet floral royal et envoûtant...",
     marque: "ROYAL DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-royal-bouquet.png",
-    contenances: { "50ml": { prix: 192.99 }, "100ml": { prix: 259.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-royal-bouquet.png",
+    contenances: { "50ml": { prix: 192.99 }, "100ml": { prix: 259.99 } },
   },
   {
     id: 402,
@@ -231,8 +242,9 @@ const produits = [
     description: "Une création exclusive...",
     marque: "ROYAL DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-emiri.png",
-    contenances: { "50ml": { prix: 299.99 }, "100ml": { prix: 399.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-emiri.png",
+    contenances: { "50ml": { prix: 299.99 }, "100ml": { prix: 399.99 } },
   },
   {
     id: 403,
@@ -241,8 +253,9 @@ const produits = [
     description: "La fragrance du pouvoir et de la sagesse...",
     marque: "ROYAL DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-sheikh.png",
-    contenances: { "50ml": { prix: 189.99 }, "100ml": { prix: 259.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-sheikh.png",
+    contenances: { "50ml": { prix: 189.99 }, "100ml": { prix: 259.99 } },
   },
 
   // MODERN DUBAI
@@ -253,8 +266,9 @@ const produits = [
     description: "L'énergie moderne de Dubai Marina...",
     marque: "MODERN DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-marina.png",
-    contenances: { "50ml": { prix: 119.99 }, "100ml": { prix: 169.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-marina.png",
+    contenances: { "50ml": { prix: 119.99 }, "100ml": { prix: 169.99 } },
   },
   {
     id: 502,
@@ -263,8 +277,9 @@ const produits = [
     description: "L'élégance tropicale de l'île...",
     marque: "MODERN DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-palm-jumeirah.png",
-    contenances: { "50ml": { prix: 159.99 }, "100ml": { prix: 219.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-palm-jumeirah.png",
+    contenances: { "50ml": { prix: 159.99 }, "100ml": { prix: 219.99 } },
   },
   {
     id: 503,
@@ -273,8 +288,9 @@ const produits = [
     description: "La silhouette futuriste de la ville...",
     marque: "MODERN DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-skyline.png",
-    contenances: { "50ml": { prix: 139.99 }, "100ml": { prix: 199.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-skyline.png",
+    contenances: { "50ml": { prix: 139.99 }, "100ml": { prix: 199.99 } },
   },
 
   // HERITAGE DE DUBAI
@@ -285,8 +301,9 @@ const produits = [
     description: "Inspiré par le quartier historique de Bastakiya...",
     marque: "HERITAGE DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-bastakiya.png",
-    contenances: { "50ml": { prix: 129.99 }, "100ml": { prix: 189.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-bastakiya.png",
+    contenances: { "50ml": { prix: 129.99 }, "100ml": { prix: 189.99 } },
   },
   {
     id: 602,
@@ -295,8 +312,9 @@ const produits = [
     description: "L'essence des voyages en dhow...",
     marque: "HERITAGE DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-dhow.png",
-    contenances: { "50ml": { prix: 114.99 }, "100ml": { prix: 169.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-dhow.png",
+    contenances: { "50ml": { prix: 114.99 }, "100ml": { prix: 169.99 } },
   },
   {
     id: 603,
@@ -305,8 +323,9 @@ const produits = [
     description: "Hommage aux plongeurs de perles...",
     marque: "HERITAGE DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-pearl-diver.png",
-    contenances: { "50ml": { prix: 109.99 }, "100ml": { prix: 159.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-pearl-diver.png",
+    contenances: { "50ml": { prix: 109.99 }, "100ml": { prix: 159.99 } },
   },
 
   // EXCLUSIVE DE DUBAI
@@ -317,8 +336,9 @@ const produits = [
     description: "Aussi précieux qu'un diamant...",
     marque: "EXCLUSIVE DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-diamond.png",
-    contenances: { "50ml": { prix: 299.99 }, "100ml": { prix: 399.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-diamond.png",
+    contenances: { "50ml": { prix: 299.99 }, "100ml": { prix: 399.99 } },
   },
   {
     id: 702,
@@ -327,8 +347,9 @@ const produits = [
     description: "Inspiré par le célèbre hôtel Burj Al Arab...",
     marque: "EXCLUSIVE DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-seven-star.png",
-    contenances: { "50ml": { prix: 399.99 }, "100ml": { prix: 549.99 } }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-seven-star.png",
+    contenances: { "50ml": { prix: 399.99 }, "100ml": { prix: 549.99 } },
   },
   {
     id: 703,
@@ -337,9 +358,10 @@ const produits = [
     description: "Exclusivement créé pour les membres du club...",
     marque: "EXCLUSIVE DE DUBAI",
     stockInfini: true,
-    imageUrl: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-millionaire.png",
-    contenances: { "50ml": { prix: 249.99 }, "100ml": { prix: 349.99 } }
-  }
+    imageUrl:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/dubai-millionaire.png",
+    contenances: { "50ml": { prix: 249.99 }, "100ml": { prix: 349.99 } },
+  },
 ];
 
 // --- Fonction d'ajout dans Firestore ---

@@ -1,6 +1,6 @@
 // services/firebaseService.js
-import { db } from './src/firebaseConfig';
-import { collection, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from "./src/firebaseConfig";
+import { collection, doc, setDoc, serverTimestamp } from "firebase/firestore";
 
 /**
  * Enregistre une commande dans Firestore
@@ -10,11 +10,13 @@ import { collection, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 export const enregistrerCommandeFirebase = async (commande, user) => {
   try {
     if (!user?.uid) {
-      console.warn('Utilisateur non défini, impossible d’enregistrer la commande.');
+      console.warn(
+        "Utilisateur non défini, impossible d’enregistrer la commande.",
+      );
       return;
     }
 
-    const docRef = doc(db, 'commandes', commande.id || `${Date.now()}`);
+    const docRef = doc(db, "commandes", commande.id || `${Date.now()}`);
 
     await setDoc(docRef, {
       ...commande,
@@ -22,8 +24,8 @@ export const enregistrerCommandeFirebase = async (commande, user) => {
       createdAt: serverTimestamp(),
     });
 
-    console.log('Commande enregistrée sur Firebase');
+    console.log("Commande enregistrée sur Firebase");
   } catch (err) {
-    console.error('Erreur enregistrement commande Firebase :', err);
+    console.error("Erreur enregistrement commande Firebase :", err);
   }
 };

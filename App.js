@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   View,
   Text,
@@ -10,57 +10,60 @@ import {
   Easing,
   Modal,
   ActivityIndicator,
-} from 'react-native';
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { StripeProvider } from '@stripe/stripe-react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useVideoPlayer, VideoView } from 'expo-video';
+} from "react-native";
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+} from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { StripeProvider } from "@stripe/stripe-react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useVideoPlayer, VideoView } from "expo-video";
 import {
   SafeAreaProvider,
   SafeAreaInsetsContext,
   SafeAreaFrameContext,
   useSafeAreaInsets,
-  useSafeAreaFrame
-} from 'react-native-safe-area-context';
-import { I18nextProvider } from 'react-i18next';
-import i18n from './i18n';
-import * as SplashScreen from 'expo-splash-screen';
+  useSafeAreaFrame,
+} from "react-native-safe-area-context";
+import { I18nextProvider } from "react-i18next";
+import i18n from "./i18n";
+import * as SplashScreen from "expo-splash-screen";
 
 // Désactiver l'agrandissement automatique des polices
 Text.defaultProps = Text.defaultProps || {};
 Text.defaultProps.allowFontScaling = false;
 
 // Contexts
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { ProduitsProvider } from './context/ProduitsContext';
-import { PanierProvider } from './context/PanierContext';
-import { CommandesProvider } from './context/CommandesContext';
-import { StockProvider } from './context/StockContext';
-import { LanguageProvider, LanguageContext } from './context/LanguageContext';
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ProduitsProvider } from "./context/ProduitsContext";
+import { PanierProvider } from "./context/PanierContext";
+import { CommandesProvider } from "./context/CommandesContext";
+import { StockProvider } from "./context/StockContext";
+import { LanguageProvider, LanguageContext } from "./context/LanguageContext";
 
 // Screens
-import BienvenueScreen from './screens/BienvenueScreen';
-import EmailVerificationScreen from './screens/EmailVerificationScreen';
-import RegisterScreen from './src/screens/auth/RegisterScreen';
-import LoginScreen from './screens/auth/LoginScreen';
-import ResetPasswordScreen from './src/screens/auth/ResetPasswordScreen';
-import MarquesScreen from './screens/MarquesScreen';
-import HommeScreen from './screens/HommeScreen';
-import FemmeScreen from './screens/FemmeScreen';
-import CatalogueScreen from './screens/CatalogueScreen';
-import NouveautesScreen from './screens/NouveautesScreen';
-import PanierScreen from './screens/PanierScreen';
-import PaiementScreen from './screens/PaiementScreen';
-import MesCommandesScreen from './screens/MesCommandesScreen';
-import ProduitScreen from './screens/ProduitScreen';
-import DetailCommandeScreen from './screens/DetailCommandeScreen';
-import CloneCatalogueScreen from './screens/CloneCatalogueScreen';
-import ProfilEditScreen from './screens/ProfilEditScreen';
-import VenteFlashScreen from './screens/VenteFlashScreen';
-import DiverseScreen from './screens/DiverseScreen';
-import AccueilScreen from './screens/AccueilScreen';
-import AdminScreen from './screens/AdminScreen';
+import BienvenueScreen from "./screens/BienvenueScreen";
+import EmailVerificationScreen from "./screens/EmailVerificationScreen";
+import RegisterScreen from "./src/screens/auth/RegisterScreen";
+import LoginScreen from "./screens/auth/LoginScreen";
+import ResetPasswordScreen from "./src/screens/auth/ResetPasswordScreen";
+import MarquesScreen from "./screens/MarquesScreen";
+import HommeScreen from "./screens/HommeScreen";
+import FemmeScreen from "./screens/FemmeScreen";
+import CatalogueScreen from "./screens/CatalogueScreen";
+import NouveautesScreen from "./screens/NouveautesScreen";
+import PanierScreen from "./screens/PanierScreen";
+import PaiementScreen from "./screens/PaiementScreen";
+import MesCommandesScreen from "./screens/MesCommandesScreen";
+import ProduitScreen from "./screens/ProduitScreen";
+import DetailCommandeScreen from "./screens/DetailCommandeScreen";
+import CloneCatalogueScreen from "./screens/CloneCatalogueScreen";
+import ProfilEditScreen from "./screens/ProfilEditScreen";
+import VenteFlashScreen from "./screens/VenteFlashScreen";
+import DiverseScreen from "./screens/DiverseScreen";
+import AccueilScreen from "./screens/AccueilScreen";
+import AdminScreen from "./screens/AdminScreen";
 
 const Stack = createNativeStackNavigator();
 const navigationRef = createNavigationContainerRef();
@@ -68,18 +71,18 @@ const navigationRef = createNavigationContainerRef();
 const navTheme = {
   dark: true,
   colors: {
-    primary: '#FFD700',
-    background: 'transparent',
-    card: 'transparent',
-    text: '#ffffff',
-    border: 'transparent',
-    notification: '#FFD700',
+    primary: "#FFD700",
+    background: "transparent",
+    card: "transparent",
+    text: "#ffffff",
+    border: "transparent",
+    notification: "#FFD700",
   },
 };
 
 LogBox.ignoreLogs([
-  'SafeAreaView has been deprecated',
-  'ViewPropTypes will be removed',
+  "SafeAreaView has been deprecated",
+  "ViewPropTypes will be removed",
 ]);
 
 function SafeAreaWithNoBottom({ children }) {
@@ -87,7 +90,7 @@ function SafeAreaWithNoBottom({ children }) {
   const frame = useSafeAreaFrame();
   const insetsNoBottom = React.useMemo(
     () => ({ ...insets, bottom: 0 }),
-    [insets]
+    [insets],
   );
 
   return (
@@ -109,20 +112,20 @@ function CustomLoader() {
         duration: 1800,
         easing: Easing.inOut(Easing.ease),
         useNativeDriver: false,
-      })
+      }),
     ).start();
   }, [progress]);
 
   const progressWidth = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: ['10%', '88%'],
+    outputRange: ["10%", "88%"],
   });
 
   return (
     <View style={styles.loaderContainer}>
       <View style={styles.logoOuter}>
         <Image
-          source={require('./assets/MissOdoraLogo.png')}
+          source={require("./assets/MissOdoraLogo.png")}
           style={styles.loaderLogo}
           resizeMode="cover"
         />
@@ -131,7 +134,9 @@ function CustomLoader() {
       <Text style={styles.loaderTitle}>Chargement...</Text>
 
       <View style={styles.progressTrack}>
-        <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
+        <Animated.View
+          style={[styles.progressFill, { width: progressWidth }]}
+        />
       </View>
     </View>
   );
@@ -140,22 +145,32 @@ function CustomLoader() {
 // 🎬 Vidéo de bienvenue affichée après connexion
 const getLoginVideoUri = (lang) => {
   const baseUrl =
-    'https://raw.githubusercontent.com/missodora9-sudo/missodora-backend/main/assets/';
+    "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend/main/assets/";
   switch (lang) {
-    case 'en': return `${baseUrl}bienvenue_en.mp4`;
-    case 'ar': return `${baseUrl}bienvenue_ar.mp4`;
-    case 'de': return `${baseUrl}bienvenue_de.mp4`;
-    case 'es': return `${baseUrl}bienvenue_es.mp4`;
-    case 'it': return `${baseUrl}bienvenue_it.mp4`;
-    case 'pt': return `${baseUrl}bienvenue_pt.mp4`;
-    case 'tr': return `${baseUrl}bienvenue_tr.mp4`;
-    case 'fa': return `${baseUrl}bienvenue_fa.mp4`;
-    case 'zh': return `${baseUrl}bienvenue_zh.mp4`;
-    case 'ru': return `${baseUrl}bienvenue_ru.mp4`;
-    default: return `${baseUrl}bienvenue_fr.mp4`;
+    case "en":
+      return `${baseUrl}bienvenue_en.mp4`;
+    case "ar":
+      return `${baseUrl}bienvenue_ar.mp4`;
+    case "de":
+      return `${baseUrl}bienvenue_de.mp4`;
+    case "es":
+      return `${baseUrl}bienvenue_es.mp4`;
+    case "it":
+      return `${baseUrl}bienvenue_it.mp4`;
+    case "pt":
+      return `${baseUrl}bienvenue_pt.mp4`;
+    case "tr":
+      return `${baseUrl}bienvenue_tr.mp4`;
+    case "fa":
+      return `${baseUrl}bienvenue_fa.mp4`;
+    case "zh":
+      return `${baseUrl}bienvenue_zh.mp4`;
+    case "ru":
+      return `${baseUrl}bienvenue_ru.mp4`;
+    default:
+      return `${baseUrl}bienvenue_fr.mp4`;
   }
 };
-
 
 function LoginVideoOverlay() {
   const { showLoginVideo, dismissLoginVideo } = useAuth();
@@ -171,7 +186,7 @@ function LoginVideoOverlay() {
   const player = useVideoPlayer(null, (player) => {
     player.muted = false;
     player.volume = 1;
-    player.audioMixingMode = 'doNotMix';
+    player.audioMixingMode = "doNotMix";
     player.preservesPitch = true;
   });
 
@@ -190,7 +205,7 @@ function LoginVideoOverlay() {
   finishVideoRef.current = finishVideo;
 
   const handleVideoError = (error) => {
-    console.warn('Erreur chargement vidéo bienvenue:', error);
+    console.warn("Erreur chargement vidéo bienvenue:", error);
 
     setHasError(true);
     setIsVideoLoading(false);
@@ -205,17 +220,17 @@ function LoginVideoOverlay() {
   };
 
   React.useEffect(() => {
-    const endSubscription = player.addListener('playToEnd', () => {
+    const endSubscription = player.addListener("playToEnd", () => {
       finishVideoRef.current?.();
     });
 
     const statusSubscription = player.addListener(
-      'statusChange',
+      "statusChange",
       ({ status, error }) => {
-        if (status === 'error') {
+        if (status === "error") {
           handleVideoError(error);
         }
-      }
+      },
     );
 
     return () => {
@@ -242,7 +257,8 @@ function LoginVideoOverlay() {
       clearTimeout(errorTimerRef.current);
     }
 
-    player.replaceAsync(getLoginVideoUri(language))
+    player
+      .replaceAsync(getLoginVideoUri(language))
       .then(() => {
         if (!finishedRef.current) {
           player.play();
@@ -267,13 +283,13 @@ function LoginVideoOverlay() {
     >
       <View style={styles.videoOverlayContainer}>
         <VideoView
-  player={player}
-  style={styles.videoPlayer}
-  contentFit="cover"
-  nativeControls={false}
-  fullscreenOptions={{ enable: false }}
-  onFirstFrameRender={() => setIsVideoLoading(false)}
-/>
+          player={player}
+          style={styles.videoPlayer}
+          contentFit="cover"
+          nativeControls={false}
+          fullscreenOptions={{ enable: false }}
+          onFirstFrameRender={() => setIsVideoLoading(false)}
+        />
 
         <TouchableOpacity
           style={styles.videoCloseButton}
@@ -292,18 +308,10 @@ function LoginVideoOverlay() {
 
         {hasError && (
           <View style={styles.videoErrorOverlay}>
-            <Ionicons
-              name="alert-circle-outline"
-              size={48}
-              color="#FFD700"
-            />
-            <Text style={styles.videoErrorText}>
-              Vidéo indisponible
-            </Text>
+            <Ionicons name="alert-circle-outline" size={48} color="#FFD700" />
+            <Text style={styles.videoErrorText}>Vidéo indisponible</Text>
           </View>
         )}
-
-        
       </View>
     </Modal>
   );
@@ -352,13 +360,12 @@ function NavContainer({ navigationRef }) {
   );
 }
 
-
 function AuthStack() {
   return (
     <Stack.Navigator
       screenOptions={{
-		headerShown: false,
-        contentStyle: { backgroundColor: 'transparent', flex: 1 },
+        headerShown: false,
+        contentStyle: { backgroundColor: "transparent", flex: 1 },
         navigationBarHidden: true,
       }}
     >
@@ -371,59 +378,45 @@ function AuthStack() {
   );
 }
 
-
-
- 
 function AppStack() {
-  const {
-    emailVerificationRequired,
-    redirectAfterLogin,
-    pendingCommande,
-  } = useAuth();
+  const { emailVerificationRequired, redirectAfterLogin, pendingCommande } =
+    useAuth();
 
   const hasPendingPayment =
-    redirectAfterLogin === 'Paiement' && !!pendingCommande;
+    redirectAfterLogin === "Paiement" && !!pendingCommande;
 
   const mustVerifyBeforePayment =
     emailVerificationRequired && hasPendingPayment;
-	
-	
 
   const appScreens = [
-    { name: 'Accueil', component: AccueilScreen },
-    { name: 'Homme', component: HommeScreen },
-    { name: 'Femme', component: FemmeScreen },
-    { name: 'Register', component: RegisterScreen },
-    { name: 'Login', component: LoginScreen },
-    { name: 'ResetPassword', component: ResetPasswordScreen },
-    { name: 'Marques', component: MarquesScreen },
-    { name: 'Catalogue', component: CatalogueScreen },
-    { name: 'Nouveautes', component: NouveautesScreen },
-    { name: 'VenteFlash', component: VenteFlashScreen },
-    { name: 'Diverse', component: DiverseScreen },
-    { name: 'Panier', component: PanierScreen },
-    { name: 'MesCommandes', component: MesCommandesScreen },
-    { name: 'Profil', component: ProfilEditScreen },
-    { name: 'Produit', component: ProduitScreen },
-    { name: 'DetailCommande', component: DetailCommandeScreen },
-    { name: 'CloneCatalogue', component: CloneCatalogueScreen },
-    { name: 'Paiement', component: PaiementScreen },
-    { name: 'Admin', component: AdminScreen },
+    { name: "Accueil", component: AccueilScreen },
+    { name: "Homme", component: HommeScreen },
+    { name: "Femme", component: FemmeScreen },
+    { name: "Register", component: RegisterScreen },
+    { name: "Login", component: LoginScreen },
+    { name: "ResetPassword", component: ResetPasswordScreen },
+    { name: "Marques", component: MarquesScreen },
+    { name: "Catalogue", component: CatalogueScreen },
+    { name: "Nouveautes", component: NouveautesScreen },
+    { name: "VenteFlash", component: VenteFlashScreen },
+    { name: "Diverse", component: DiverseScreen },
+    { name: "Panier", component: PanierScreen },
+    { name: "MesCommandes", component: MesCommandesScreen },
+    { name: "Profil", component: ProfilEditScreen },
+    { name: "Produit", component: ProduitScreen },
+    { name: "DetailCommande", component: DetailCommandeScreen },
+    { name: "CloneCatalogue", component: CloneCatalogueScreen },
+    { name: "Paiement", component: PaiementScreen },
+    { name: "Admin", component: AdminScreen },
   ];
 
-  
   return (
-      <Stack.Navigator
-  initialRouteName={
-    mustVerifyBeforePayment
-      ? 'Profil'
-      : 'Accueil'
-  }
+    <Stack.Navigator
+      initialRouteName={mustVerifyBeforePayment ? "Profil" : "Accueil"}
       screenOptions={{
-
         headerShown: false,
         contentStyle: {
-          backgroundColor: 'transparent',
+          backgroundColor: "transparent",
           flex: 1,
         },
         navigationBarHidden: true,
@@ -435,9 +428,9 @@ function AppStack() {
           name={screen.name}
           component={screen.component}
           initialParams={
-            screen.name === 'Paiement' && hasPendingPayment
+            screen.name === "Paiement" && hasPendingPayment
               ? { commande: pendingCommande }
-              : screen.name === 'Profil' && mustVerifyBeforePayment
+              : screen.name === "Profil" && mustVerifyBeforePayment
                 ? { showVerificationGuide: true }
                 : undefined
           }
@@ -463,15 +456,15 @@ function RootNavigator() {
 
   const isAuthenticated = !!user || isGuest;
   const sessionIdentity = !user?.uid
-    ? 'none'
-    : isGuest || user.isGuest === true || String(user.uid).startsWith('guest_')
+    ? "none"
+    : isGuest || user.isGuest === true || String(user.uid).startsWith("guest_")
       ? `guest:${user.uid}`
       : `user:${user.uid}`;
   const sessionIdentityRef = React.useRef(sessionIdentity);
   sessionIdentityRef.current = sessionIdentity;
 
   const hasPendingPayment =
-    redirectAfterLogin === 'Paiement' && !!pendingCommande;
+    redirectAfterLogin === "Paiement" && !!pendingCommande;
 
   const mustVerifyBeforePayment =
     emailVerificationRequired && hasPendingPayment;
@@ -527,10 +520,10 @@ function RootNavigator() {
 
       verificationNavigationDone.current = true;
 
-      if (__DEV__) console.log('🔐 REDIRECTION AUTOMATIQUE VERS PROFIL');
+      if (__DEV__) console.log("🔐 REDIRECTION AUTOMATIQUE VERS PROFIL");
 
-      navigationRef.navigate('App', {
-        screen: 'Profil',
+      navigationRef.navigate("App", {
+        screen: "Profil",
         params: {
           showVerificationGuide: true,
         },
@@ -539,67 +532,74 @@ function RootNavigator() {
 
     timer = setTimeout(attempt, 300);
     return () => clearTimeout(timer);
-  }, [mustVerifyBeforePayment, isAuthenticated, sessionIdentity, showLoader, loading, languageReady]);
-  
+  }, [
+    mustVerifyBeforePayment,
+    isAuthenticated,
+    sessionIdentity,
+    showLoader,
+    loading,
+    languageReady,
+  ]);
+
   // 💳 Reprise automatique du paiement après la connexion et la vidéo
-React.useEffect(() => {
-  if (
-    !isAuthenticated ||
-    isGuest ||
-    showLoginVideo ||
-    loading ||
-    !hasPendingPayment ||
-    mustVerifyBeforePayment
-  ) {
-    paymentNavigationDone.current = false;
-    return;
-  }
-
-  if (paymentNavigationDone.current) return;
-
-  if (showLoader || loading || !languageReady) return;
-
-  const scheduledIdentity = sessionIdentity;
-  let timer = 0;
-  let retried = false;
-  const attempt = () => {
-    if (scheduledIdentity !== sessionIdentityRef.current) return;
-    if (paymentNavigationDone.current) return;
-    if (!navigationRef.isReady()) {
-      if (!retried) {
-        retried = true;
-        timer = setTimeout(attempt, 500);
-      }
+  React.useEffect(() => {
+    if (
+      !isAuthenticated ||
+      isGuest ||
+      showLoginVideo ||
+      loading ||
+      !hasPendingPayment ||
+      mustVerifyBeforePayment
+    ) {
+      paymentNavigationDone.current = false;
       return;
     }
-    if (scheduledIdentity !== sessionIdentityRef.current) return;
 
-    paymentNavigationDone.current = true;
+    if (paymentNavigationDone.current) return;
 
-    if (__DEV__) console.log('💳 REDIRECTION AUTOMATIQUE VERS PAIEMENT');
+    if (showLoader || loading || !languageReady) return;
 
-    navigationRef.navigate('App', {
-      screen: 'Paiement',
-      params: {
-        commande: pendingCommande,
-      },
-    });
-  };
+    const scheduledIdentity = sessionIdentity;
+    let timer = 0;
+    let retried = false;
+    const attempt = () => {
+      if (scheduledIdentity !== sessionIdentityRef.current) return;
+      if (paymentNavigationDone.current) return;
+      if (!navigationRef.isReady()) {
+        if (!retried) {
+          retried = true;
+          timer = setTimeout(attempt, 500);
+        }
+        return;
+      }
+      if (scheduledIdentity !== sessionIdentityRef.current) return;
 
-  timer = setTimeout(attempt, 500);
-  return () => clearTimeout(timer);
-}, [
-  isAuthenticated,
-  isGuest,
-  showLoginVideo,
-  loading,
-  hasPendingPayment,
-  mustVerifyBeforePayment,
-  pendingCommande,
-  sessionIdentity,
-  showLoader,
-  languageReady,
-]);
+      paymentNavigationDone.current = true;
+
+      if (__DEV__) console.log("💳 REDIRECTION AUTOMATIQUE VERS PAIEMENT");
+
+      navigationRef.navigate("App", {
+        screen: "Paiement",
+        params: {
+          commande: pendingCommande,
+        },
+      });
+    };
+
+    timer = setTimeout(attempt, 500);
+    return () => clearTimeout(timer);
+  }, [
+    isAuthenticated,
+    isGuest,
+    showLoginVideo,
+    loading,
+    hasPendingPayment,
+    mustVerifyBeforePayment,
+    pendingCommande,
+    sessionIdentity,
+    showLoader,
+    languageReady,
+  ]);
 
   if (showLoader || loading || !languageReady) {
     return <CustomLoader />;
@@ -611,14 +611,18 @@ React.useEffect(() => {
         screenOptions={{
           headerShown: false,
           contentStyle: {
-            backgroundColor: 'transparent',
+            backgroundColor: "transparent",
             flex: 1,
           },
           navigationBarHidden: true,
         }}
       >
         {isAuthenticated ? (
-          <Stack.Screen name="App" component={AppStack} navigationKey={sessionIdentity} />
+          <Stack.Screen
+            name="App"
+            component={AppStack}
+            navigationKey={sessionIdentity}
+          />
         ) : (
           <Stack.Screen name="Auth" component={AuthStack} />
         )}
@@ -629,62 +633,63 @@ React.useEffect(() => {
   );
 }
 
-
-
 const styles = StyleSheet.create({
-  appContainer: { flex: 1, backgroundColor: 'transparent' },
+  appContainer: { flex: 1, backgroundColor: "transparent" },
 
   loaderContainer: {
     flex: 1,
-    backgroundColor: '#0c0f2e',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "#0c0f2e",
+    justifyContent: "center",
+    alignItems: "center",
     paddingHorizontal: 28,
   },
   logoOuter: {
     width: 180,
     height: 180,
     borderRadius: 90,
-    overflow: 'hidden',
-    backgroundColor: '#ffffff',
-    justifyContent: 'center',
-    alignItems: 'center',
+    overflow: "hidden",
+    backgroundColor: "#ffffff",
+    justifyContent: "center",
+    alignItems: "center",
     marginBottom: 28,
-    shadowColor: '#FFD700',
+    shadowColor: "#FFD700",
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.18,
     shadowRadius: 18,
     elevation: 8,
   },
-  loaderLogo: { width: '100%', height: '100%', borderRadius: 90 },
+  loaderLogo: { width: "100%", height: "100%", borderRadius: 90 },
   loaderTitle: {
-    color: '#FFD700',
+    color: "#FFD700",
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: "700",
     marginBottom: 18,
     letterSpacing: 0.4,
   },
   progressTrack: {
-    width: '72%',
+    width: "72%",
     height: 12,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    overflow: 'hidden',
+    backgroundColor: "rgba(255,255,255,0.12)",
+    overflow: "hidden",
     borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.45)',
+    borderColor: "rgba(255,215,0,0.45)",
   },
-  progressFill: { height: '100%', borderRadius: 999, backgroundColor: '#FFD700' },
-
+  progressFill: {
+    height: "100%",
+    borderRadius: 999,
+    backgroundColor: "#FFD700",
+  },
 
   // 🎬 Vidéo
   videoOverlayContainer: {
     flex: 1,
-    backgroundColor: '#000',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "#000",
+    justifyContent: "center",
+    alignItems: "center",
   },
   videoCloseButton: {
-    position: 'absolute',
+    position: "absolute",
     top: 45,
     right: 20,
     zIndex: 9999,
@@ -692,51 +697,51 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: 'rgba(0,0,0,0.75)',
+    backgroundColor: "rgba(0,0,0,0.75)",
     borderWidth: 1,
-    borderColor: '#FFD700',
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderColor: "#FFD700",
+    justifyContent: "center",
+    alignItems: "center",
   },
-  videoPlayer: { width: '100%', height: '100%' },
+  videoPlayer: { width: "100%", height: "100%" },
   videoLoadingOverlay: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "center",
+    alignItems: "center",
     gap: 16,
   },
   videoLoadingText: {
-    color: '#FFD700',
+    color: "#FFD700",
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: "600",
     letterSpacing: 0.5,
   },
   videoErrorOverlay: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#0c0f2e',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "#0c0f2e",
+    justifyContent: "center",
+    alignItems: "center",
     gap: 16,
   },
-  videoErrorText: { color: '#FFD700', fontSize: 16, fontWeight: '600' },
+  videoErrorText: { color: "#FFD700", fontSize: 16, fontWeight: "600" },
   videoBottomGradient: {
-    position: 'absolute',
+    position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
     paddingVertical: 32,
     paddingHorizontal: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   videoBottomLogo: { width: 80, height: 80, opacity: 0.9 },
 });

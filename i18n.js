@@ -1,16 +1,16 @@
-import i18n from 'i18next';
-import { initReactI18next } from 'react-i18next';
-import fr from './assets/i18n/fr.json';
-import en from './assets/i18n/en.json';
-import ar from './assets/i18n/ar.json';
-import de from './assets/i18n/de.json';
-import ru from './assets/i18n/ru.json';
-import it from './assets/i18n/it.json';
-import es from './assets/i18n/es.json';
-import pt from './assets/i18n/pt.json';
-import tr from './assets/i18n/tr.json';
-import fa from './assets/i18n/fa.json';
-import zh from './assets/i18n/zh.json';
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
+import fr from "./assets/i18n/fr.json";
+import en from "./assets/i18n/en.json";
+import ar from "./assets/i18n/ar.json";
+import de from "./assets/i18n/de.json";
+import ru from "./assets/i18n/ru.json";
+import it from "./assets/i18n/it.json";
+import es from "./assets/i18n/es.json";
+import pt from "./assets/i18n/pt.json";
+import tr from "./assets/i18n/tr.json";
+import fa from "./assets/i18n/fa.json";
+import zh from "./assets/i18n/zh.json";
 
 const resources = {
   fr: { translation: fr },
@@ -27,7 +27,7 @@ const resources = {
 };
 
 // --- Outils pour détecter et loguer les traductions manquantes par langue ---
-const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
 
 // { fr: Set(['welcome', 'home.title']), de: Set([...]), ... }
 const missingTranslationsByLang = {};
@@ -41,7 +41,7 @@ const recordMissingKey = (lang, keyPath) => {
 
 // Parcourt l'objet anglais et copie les clés manquantes dans les autres langues
 // en enregistrant la liste des clés à traduire.
-const fillMissingKeys = (from, to, basePath = '', lang) => {
+const fillMissingKeys = (from, to, basePath = "", lang) => {
   const target = isObject(to) ? { ...to } : {};
   Object.keys(from || {}).forEach((k) => {
     const fv = from[k];
@@ -55,7 +55,7 @@ const fillMissingKeys = (from, to, basePath = '', lang) => {
         // Clé manquante pour cette langue : on copie la valeur anglaise
         // et on l'enregistre pour les logs.
         target[k] = fv;
-        if (lang && lang !== 'en') {
+        if (lang && lang !== "en") {
           recordMissingKey(lang, currentPath);
         }
       }
@@ -65,12 +65,12 @@ const fillMissingKeys = (from, to, basePath = '', lang) => {
 };
 
 Object.keys(resources).forEach((code) => {
-  if (code === 'en') return;
+  if (code === "en") return;
   resources[code].translation = fillMissingKeys(
     resources.en.translation,
     resources[code].translation,
-    '',
-    code
+    "",
+    code,
   );
 });
 
@@ -79,7 +79,7 @@ Object.keys(missingTranslationsByLang).forEach((lang) => {
   const keys = Array.from(missingTranslationsByLang[lang]);
   if (keys.length > 0) {
     console.log(
-      `[i18n] ${keys.length} clé(s) manquante(s) pour la langue "${lang}" (valeur anglaise utilisée):`
+      `[i18n] ${keys.length} clé(s) manquante(s) pour la langue "${lang}" (valeur anglaise utilisée):`,
     );
     console.log(keys);
   }
@@ -87,10 +87,22 @@ Object.keys(missingTranslationsByLang).forEach((lang) => {
 
 i18n.use(initReactI18next).init({
   resources,
-  lng: 'fr',
-  fallbackLng: 'fr',
-  supportedLngs: ['fr', 'en', 'ar', 'de', 'ru', 'it', 'es', 'pt', 'tr', 'fa', 'zh'],
-  compatibilityJSON: 'v3',
+  lng: "fr",
+  fallbackLng: "fr",
+  supportedLngs: [
+    "fr",
+    "en",
+    "ar",
+    "de",
+    "ru",
+    "it",
+    "es",
+    "pt",
+    "tr",
+    "fa",
+    "zh",
+  ],
+  compatibilityJSON: "v3",
   interpolation: { escapeValue: false },
   react: { useSuspense: false },
   debug: false,

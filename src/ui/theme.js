@@ -1,22 +1,22 @@
 ﻿export const palette = {
-  baseBg: '#0c0f2e',
-  gold: '#FFD700',
-  goldDeep: '#D4AF37',
-  goldSoft: '#C9A86A',
-  blueDark: '#0c2461',
-  blueMid: '#1e3799',
-  blueLight: '#4a69bd',
-  white: '#FFFFFF',
-  black: '#000000',
-  textPrimary: 'rgba(255,255,255,0.95)',
-  textSecondary: 'rgba(255,255,255,0.80)',
-  shadow: 'rgba(0,0,0,0.2)',
+  baseBg: "#0c0f2e",
+  gold: "#FFD700",
+  goldDeep: "#D4AF37",
+  goldSoft: "#C9A86A",
+  blueDark: "#0c2461",
+  blueMid: "#1e3799",
+  blueLight: "#4a69bd",
+  white: "#FFFFFF",
+  black: "#000000",
+  textPrimary: "rgba(255,255,255,0.95)",
+  textSecondary: "rgba(255,255,255,0.80)",
+  shadow: "rgba(0,0,0,0.2)",
 };
 
 export const gradient = {
-  primaryGold: [palette.gold, '#FFC400', palette.goldDeep],
+  primaryGold: [palette.gold, "#FFC400", palette.goldDeep],
   primaryBlue: [palette.blueDark, palette.blueMid, palette.blueLight],
-  subtleGold: ['rgba(201,168,106,0.1)', 'rgba(212,180,131,0.05)'],
+  subtleGold: ["rgba(201,168,106,0.1)", "rgba(212,180,131,0.05)"],
 };
 
 export const radius = {
@@ -54,8 +54,11 @@ export const shadow = {
 export const brandConfig = {
   enabled: true,
   backgrounds: {
-    diversScreen: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond8.png",
-    hommeScreen: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond6.png",
-    nouveautesScreen: "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond3.png",
+    diversScreen:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond8.png",
+    hommeScreen:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond6.png",
+    nouveautesScreen:
+      "https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/fond3.png",
   },
 };

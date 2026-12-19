@@ -59,15 +59,15 @@ const getFrenchHolidays = (year) => {
     new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() + n);
 
   const list = [
-    new Date(year, 0, 1),   // Jour de l'An
-    plusDays(1),            // Lundi de Pâques
-    new Date(year, 4, 1),   // Fête du Travail
-    new Date(year, 4, 8),   // Victoire 1945
-    plusDays(39),           // Ascension
-    plusDays(50),           // Lundi de Pentecôte
-    new Date(year, 6, 14),  // Fête nationale
-    new Date(year, 7, 15),  // Assomption
-    new Date(year, 10, 1),  // Toussaint
+    new Date(year, 0, 1), // Jour de l'An
+    plusDays(1), // Lundi de Pâques
+    new Date(year, 4, 1), // Fête du Travail
+    new Date(year, 4, 8), // Victoire 1945
+    plusDays(39), // Ascension
+    plusDays(50), // Lundi de Pentecôte
+    new Date(year, 6, 14), // Fête nationale
+    new Date(year, 7, 15), // Assomption
+    new Date(year, 10, 1), // Toussaint
     new Date(year, 10, 11), // Armistice 1918
     new Date(year, 11, 25), // Noël
   ];
@@ -134,7 +134,8 @@ export default function AccueilScreen({ navigation }) {
 
         if (res.ok) {
           lastWarmupRef.current = Date.now();
-          if (__DEV__) console.log(`🔥 Warm-up backend OK (${Date.now() - start}ms)`);
+          if (__DEV__)
+            console.log(`🔥 Warm-up backend OK (${Date.now() - start}ms)`);
           return true;
         }
 
@@ -209,21 +210,21 @@ export default function AccueilScreen({ navigation }) {
   };
 
   const openSupportPopup = () => {
-  if (isGuest) {
-    Alert.alert(
-      t("support"),
-      "Pour communiquer avec notre service support, vous devez posséder un compte MissOdora. Seuls les membres inscrits peuvent contacter notre équipe."
-    );
-    return;
-  }
+    if (isGuest) {
+      Alert.alert(
+        t("support"),
+        "Pour communiquer avec notre service support, vous devez posséder un compte MissOdora. Seuls les membres inscrits peuvent contacter notre équipe.",
+      );
+      return;
+    }
 
-  Alert.alert(t("support"), t("supportContactChoice"), [
+    Alert.alert(t("support"), t("supportContactChoice"), [
       {
         text: t("sendEmail"),
         onPress: async () => {
           try {
             const emailUrl = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-              t("supportEmailSubject")
+              t("supportEmailSubject"),
             )}`;
             const supported = await Linking.canOpenURL(emailUrl);
             if (supported) {
@@ -262,49 +263,49 @@ export default function AccueilScreen({ navigation }) {
 
   const renderMainCards = () => {
     const mainCards = [
-  {
-    title: t("menCatalog"),
-    icon: "man",
-    color: ["#1A365D", "#2C5282"],
-    route: "Homme",
-    subtitle: t("menCollection"),
-  },
-  {
-    title: t("womenCatalog"),
-    icon: "woman",
-    color: ["#7B3F61", "#B5739C"],
-    route: "Femme",
-    subtitle: t("womenCollection"),
-  },
-  {
-    title: t("news"),
-    icon: "new-releases",
-    color: ["#FF6B6B", "#FF8E53"],
-    route: "Nouveautes",
-    subtitle: t("discover2026"),
-  },
-  {
-    title: t("flashSale"),
-    icon: "flash-on",
-    color: ["#3A506B", "#4A6491"],
-    route: "VenteFlash",
-    subtitle: t("limitedOffers"),
-  },
-  {
-    title: t("dubaiPerfumes"),
-    icon: "spa",
-    color: ["#2D3748", "#4A5568"],
-    route: "Marques",
-    subtitle: t("collections"),
-  },
-  {
-    title: t("misc"),
-    icon: "category",
-    color: ["#3A506B", "#5B7C8A"],
-    route: "Diverse",
-    subtitle: t("variedSelection"),
-  },
-];
+      {
+        title: t("menCatalog"),
+        icon: "man",
+        color: ["#1A365D", "#2C5282"],
+        route: "Homme",
+        subtitle: t("menCollection"),
+      },
+      {
+        title: t("womenCatalog"),
+        icon: "woman",
+        color: ["#7B3F61", "#B5739C"],
+        route: "Femme",
+        subtitle: t("womenCollection"),
+      },
+      {
+        title: t("news"),
+        icon: "new-releases",
+        color: ["#FF6B6B", "#FF8E53"],
+        route: "Nouveautes",
+        subtitle: t("discover2026"),
+      },
+      {
+        title: t("flashSale"),
+        icon: "flash-on",
+        color: ["#3A506B", "#4A6491"],
+        route: "VenteFlash",
+        subtitle: t("limitedOffers"),
+      },
+      {
+        title: t("dubaiPerfumes"),
+        icon: "spa",
+        color: ["#2D3748", "#4A5568"],
+        route: "Marques",
+        subtitle: t("collections"),
+      },
+      {
+        title: t("misc"),
+        icon: "category",
+        color: ["#3A506B", "#5B7C8A"],
+        route: "Diverse",
+        subtitle: t("variedSelection"),
+      },
+    ];
 
     return (
       <View style={styles.mainCardsGrid}>
@@ -385,7 +386,10 @@ export default function AccueilScreen({ navigation }) {
       if (isGuest) {
         Alert.alert(t("delivery"), t("createAccountToSeeDelivery"), [
           { text: t("cancel") },
-          { text: t("createAccount"), onPress: () => navigation.navigate("Register") },
+          {
+            text: t("createAccount"),
+            onPress: () => navigation.navigate("Register"),
+          },
         ]);
         return;
       }
@@ -396,12 +400,17 @@ export default function AccueilScreen({ navigation }) {
         const hasAddress =
           user &&
           user.adresse &&
-          (user.adresse.adresse || user.adresse.ville || user.adresse.codePostal);
+          (user.adresse.adresse ||
+            user.adresse.ville ||
+            user.adresse.codePostal);
 
         if (!hasAddress) {
           Alert.alert(t("delivery"), t("addressDescription"), [
             { text: t("cancel") },
-            { text: t("editProfile"), onPress: () => navigation.navigate("Profil") },
+            {
+              text: t("editProfile"),
+              onPress: () => navigation.navigate("Profil"),
+            },
           ]);
           return;
         }
@@ -417,7 +426,7 @@ export default function AccueilScreen({ navigation }) {
 
         const tryGeocode = async (text) => {
           const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
-            text
+            text,
           )}`;
           const res = await fetch(url, {
             headers: { Accept: "application/json" },
@@ -437,7 +446,9 @@ export default function AccueilScreen({ navigation }) {
         }
 
         if (coords) {
-          km = Math.round(haversineKm(lyonLat, lyonLon, coords.lat, coords.lon));
+          km = Math.round(
+            haversineKm(lyonLat, lyonLon, coords.lat, coords.lon),
+          );
           const days = estimateDays(km);
           const eta = addBusinessDays(new Date(), days);
           dateStr = eta.toLocaleDateString(currentLocale, {
@@ -457,15 +468,20 @@ export default function AccueilScreen({ navigation }) {
         }
 
         const distanceLine =
-          km !== null ? t("distanceFromLyon", { km }) : t("distanceUnavailable");
+          km !== null
+            ? t("distanceFromLyon", { km })
+            : t("distanceUnavailable");
 
         Alert.alert(
           t("delivery"),
           `${t("deliveryAddressTitle")}: ${user.adresse.adresse || ""} ${
             user.adresse.codePostal || ""
-          } ${user.adresse.ville || ""}\n\n${distanceLine}\n${t("estimatedDate", {
-            date: dateStr,
-          })}`
+          } ${user.adresse.ville || ""}\n\n${distanceLine}\n${t(
+            "estimatedDate",
+            {
+              date: dateStr,
+            },
+          )}`,
         );
       } catch (e) {
         const eta = addBusinessDays(new Date(), 3);
@@ -515,7 +531,7 @@ export default function AccueilScreen({ navigation }) {
             );
           }
 
-                    return (
+          return (
             <View key={index} style={styles.benefitItem}>
               <View style={styles.benefitIconContainer}>
                 <Icon name={benefit.icon} size={22 * SCALE} color="#E8CC96" />
@@ -556,7 +572,11 @@ export default function AccueilScreen({ navigation }) {
         </>
       )}
 
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <StatusBar
+        barStyle="dark-content"
+        backgroundColor="transparent"
+        translucent
+      />
 
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <ScrollView
@@ -594,24 +614,28 @@ export default function AccueilScreen({ navigation }) {
             </View>
 
             {user && (
-  <View style={styles.headerActions}>
-    <TouchableOpacity
-      onPress={() => navigation.navigate("Profil")}
-      style={styles.profileButton}
-      activeOpacity={0.8}
-    >
-      <Icon name="person-outline" size={22 * SCALE} color="#E8CC96" />
-    </TouchableOpacity>
+              <View style={styles.headerActions}>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate("Profil")}
+                  style={styles.profileButton}
+                  activeOpacity={0.8}
+                >
+                  <Icon
+                    name="person-outline"
+                    size={22 * SCALE}
+                    color="#E8CC96"
+                  />
+                </TouchableOpacity>
 
-    <TouchableOpacity
-      onPress={handleLogout}
-      style={styles.logoutButton}
-      activeOpacity={0.8}
-    >
-      <Icon name="logout" size={20 * SCALE} color="#E8CC96" />
-    </TouchableOpacity>
-  </View>
-)}
+                <TouchableOpacity
+                  onPress={handleLogout}
+                  style={styles.logoutButton}
+                  activeOpacity={0.8}
+                >
+                  <Icon name="logout" size={20 * SCALE} color="#E8CC96" />
+                </TouchableOpacity>
+              </View>
+            )}
           </Animated.View>
 
           {user && (
@@ -642,9 +666,7 @@ export default function AccueilScreen({ navigation }) {
             <PromoCarousel navigation={navigation} />
           </Animated.View>
 
-          <View style={styles.section}>
-            {renderMainCards()}
-          </View>
+          <View style={styles.section}>{renderMainCards()}</View>
 
           <View style={styles.section}>
             <Animated.View
@@ -663,21 +685,29 @@ export default function AccueilScreen({ navigation }) {
               >
                 <View style={styles.orderCardContent}>
                   <View style={styles.orderIconContainer}>
-                    <Icon name="shopping-bag" size={24 * SCALE} color="#E8CC96" />
+                    <Icon
+                      name="shopping-bag"
+                      size={24 * SCALE}
+                      color="#E8CC96"
+                    />
                   </View>
                   <View style={styles.orderCardTexts}>
-                    <Text style={styles.orderCardTitle}>{t("followOrders")}</Text>
+                    <Text style={styles.orderCardTitle}>
+                      {t("followOrders")}
+                    </Text>
                     <Text style={styles.orderCardDesc}>{t("seeHistory")}</Text>
                   </View>
-                  <Icon name="chevron-right" size={20 * SCALE} color="#718096" />
+                  <Icon
+                    name="chevron-right"
+                    size={20 * SCALE}
+                    color="#718096"
+                  />
                 </View>
               </TouchableOpacity>
             </Animated.View>
           </View>
 
-          <View style={styles.section}>
-            {renderBenefits()}
-          </View>
+          <View style={styles.section}>{renderBenefits()}</View>
 
           <LinearGradient
             colors={[
@@ -704,7 +734,6 @@ export default function AccueilScreen({ navigation }) {
     </View>
   );
 }
-
 
 const styles = StyleSheet.create({
   container: {
@@ -813,21 +842,21 @@ const styles = StyleSheet.create({
   },
 
   headerActions: {
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 10 * SCALE,
-},
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10 * SCALE,
+  },
 
-profileButton: {
-  width: 42 * SCALE,
-  height: 42 * SCALE,
-  borderRadius: 21 * SCALE,
-  backgroundColor: "rgba(198, 161, 107, 0.18)",
-  justifyContent: "center",
-  alignItems: "center",
-  borderWidth: 1,
-  borderColor: "#C6A16B",
-},
+  profileButton: {
+    width: 42 * SCALE,
+    height: 42 * SCALE,
+    borderRadius: 21 * SCALE,
+    backgroundColor: "rgba(198, 161, 107, 0.18)",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#C6A16B",
+  },
 
   logoutButton: {
     width: 42 * SCALE,

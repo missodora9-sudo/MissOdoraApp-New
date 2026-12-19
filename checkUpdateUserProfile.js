@@ -8,7 +8,7 @@ const projectDir = path.resolve(__dirname); // Racine du projet
 const targetFunction = "updateUserProfile";
 
 function walkDir(dir, callback) {
-  fs.readdirSync(dir).forEach(file => {
+  fs.readdirSync(dir).forEach((file) => {
     const fullPath = path.join(dir, file);
     if (fs.statSync(fullPath).isDirectory()) {
       walkDir(fullPath, callback);
@@ -30,7 +30,7 @@ walkDir(projectDir, (file) => {
         unsafeCalls.push({
           file,
           line: index + 1,
-          code: line.trim()
+          code: line.trim(),
         });
       }
     }
@@ -38,8 +38,10 @@ walkDir(projectDir, (file) => {
 });
 
 if (unsafeCalls.length > 0) {
-  console.log("⚠️  Appels potentiellement dangereux à updateUserProfile trouvés :\n");
-  unsafeCalls.forEach(call => {
+  console.log(
+    "⚠️  Appels potentiellement dangereux à updateUserProfile trouvés :\n",
+  );
+  unsafeCalls.forEach((call) => {
     console.log(`Fichier: ${call.file}:${call.line}`);
     console.log(`  ${call.code}\n`);
   });
