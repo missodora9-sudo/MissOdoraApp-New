@@ -229,6 +229,40 @@ function messageReponseApi(response, data, secours) {
   return `${texte} (${response.status})`;
 }
 
+function nombreResultatSync(valeur) {
+  return Number.isSafeInteger(valeur) ? String(valeur) : "—";
+}
+
+function formaterResultatSyncProjections(data) {
+  const erreurs = Array.isArray(data?.erreurs) ? data.erreurs : [];
+  const lignes = [
+    `Campagnes examinées : ${nombreResultatSync(data?.examinees)}`,
+    `Projections créées : ${nombreResultatSync(data?.creees)}`,
+    `Projections mises à jour : ${nombreResultatSync(data?.actualisees)}`,
+    `Projections déjà à jour : ${nombreResultatSync(data?.inchangees)}`,
+    `Campagnes ignorées : ${nombreResultatSync(data?.ignorees)}`,
+  ];
+  if (erreurs.length > 0) {
+    lignes.push("Erreurs :");
+    for (const erreur of erreurs) {
+      const identifiant =
+        typeof erreur?.campaignId === "string" && erreur.campaignId.trim()
+          ? erreur.campaignId.trim()
+          : "campagne inconnue";
+      const code =
+        typeof erreur?.code === "string" && erreur.code.trim()
+          ? erreur.code.trim()
+          : "sans code";
+      const message =
+        typeof erreur?.message === "string" && erreur.message.trim()
+          ? erreur.message.trim()
+          : "erreur non détaillée";
+      lignes.push(`${identifiant} : ${code} : ${message}`);
+    }
+  }
+  return lignes.join("\n");
+}
+
 function campagneBrouillonNonPubliee(data) {
   return (
     data?.published === false &&
@@ -309,6 +343,13 @@ export default function AdminScreen({ navigation }) {
   const [avertissementReconciliation, setAvertissementReconciliation] =
     useState("");
   const [flashCreationEnCours, setFlashCreationEnCours] = useState(false);
+  const [flashSyncProjectionsEnCours, setFlashSyncProjectionsEnCours] =
+    useState(false);
+  const [flashSyncProjectionsPhase, setFlashSyncProjectionsPhase] =
+    useState("");
+  const [flashSyncProjectionsResultat, setFlashSyncProjectionsResultat] =
+    useState("");
+  const verrouSyncProjectionsFlash = useRef(false);
   const [flashDuree, setFlashDuree] = useState("24");
   const [flashProductId, setFlashProductId] = useState("");
   const [flashContenance, setFlashContenance] = useState("");
@@ -982,6 +1023,93 @@ export default function AdminScreen({ navigation }) {
     } finally {
       setFlashCreationEnCours(false);
     }
+  };
+
+  const synchroniserStocksFlash = () => {
+    if (verrouSyncProjectionsFlash.current) return;
+    verrouSyncProjectionsFlash.current = true;
+    setFlashSyncProjectionsEnCours(true);
+    setFlashSyncProjectionsPhase("confirmation");
+
+    const libererVerrou = () => {
+      verrouSyncProjectionsFlash.current = false;
+      setFlashSyncProjectionsEnCours(false);
+      setFlashSyncProjectionsPhase("");
+    };
+    let demandeLancee = false;
+
+    Alert.alert(
+      "Synchroniser les stocks flash",
+      "Cette action met à jour les projections publiques du stock flash à partir des campagnes canoniques. Les réservations, commandes et paiements restent inchangés. Continuer ?",
+      [
+        { text: "Annuler", style: "cancel", onPress: libererVerrou },
+        {
+          text: "Synchroniser",
+          onPress: async () => {
+            demandeLancee = true;
+            setFlashSyncProjectionsPhase("requete");
+            try {
+              const token = await getAdminToken();
+              const response = await fetch(
+                `${API_URL}/admin/flash-campaigns/reconcile-projections`,
+                {
+                  method: "POST",
+                  headers: { Authorization: `Bearer ${token}` },
+                },
+              );
+              const data = await response.json().catch(() => ({}));
+              const resume = formaterResultatSyncProjections(data);
+
+              if (
+                response.status === 200 &&
+                data?.success === true &&
+                data?.complete === true
+              ) {
+                setFlashSyncProjectionsResultat(resume);
+                Alert.alert("Synchronisation terminée", resume);
+                return;
+              }
+
+              if (
+                response.status === 207 &&
+                data?.success === false &&
+                data?.complete === false &&
+                Array.isArray(data?.erreurs) &&
+                data.erreurs.length > 0
+              ) {
+                setFlashSyncProjectionsResultat(resume);
+                Alert.alert("Synchronisation partielle", resume);
+                return;
+              }
+
+              setFlashSyncProjectionsResultat("");
+
+              throw new Error(
+                messageReponseApi(
+                  response,
+                  data,
+                  "La synchronisation des stocks flash a échoué.",
+                ),
+              );
+            } catch (err) {
+              Alert.alert(
+                "Erreur",
+                err?.message ||
+                  "La synchronisation des stocks flash a échoué.",
+              );
+            } finally {
+              libererVerrou();
+            }
+          },
+        },
+      ],
+      {
+        cancelable: true,
+        onDismiss: () => {
+          if (!demandeLancee) libererVerrou();
+        },
+      },
+    );
   };
 
   const closeFlashCampaign = (campagne) => {
@@ -2013,6 +2141,36 @@ export default function AdminScreen({ navigation }) {
             />
           }
         >
+          <View style={styles.formCard}>
+            <Text style={styles.sectionTitle}>Stocks flash</Text>
+            <Text style={styles.detail}>
+              Action temporaire : synchronise les projections publiques à
+              partir du stock canonique. Les réservations, commandes et
+              paiements ne sont pas modifiés.
+            </Text>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={synchroniserStocksFlash}
+              disabled={flashSyncProjectionsEnCours}
+            >
+              <Text style={styles.primaryButtonText}>
+                {flashSyncProjectionsPhase === "requete"
+                  ? "Synchronisation..."
+                  : flashSyncProjectionsPhase === "confirmation"
+                    ? "Confirmation..."
+                    : "Synchroniser les stocks flash"}
+              </Text>
+            </TouchableOpacity>
+            {flashSyncProjectionsPhase === "requete" && (
+              <ActivityIndicator
+                color="#d4af37"
+                style={{ marginTop: 12 }}
+              />
+            )}
+            {!!flashSyncProjectionsResultat && (
+              <Text style={styles.detail}>{flashSyncProjectionsResultat}</Text>
+            )}
+          </View>
           {flashCampagnesLoading ? (
             <View style={styles.center}>
               <ActivityIndicator size="large" color="#d4af37" />

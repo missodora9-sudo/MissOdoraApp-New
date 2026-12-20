@@ -17,7 +17,14 @@ import {
   identifiantProduitDisponibilite,
   useDisponibilite,
 } from "../context/DisponibiliteContext";
+import {
+  cleStockFlash,
+  messageStockInsuffisant,
+  quantiteFlashDansListe,
+  useStockFlash,
+} from "../context/StockFlashContext";
 import { useCommandes } from "../context/CommandesContext";
+import { decisionCommanderCommandeExistante } from "../context/reservationCommandeFlash";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useAuth } from "../context/AuthContext";
 import { useAppTranslation } from "../hooks/useAppTranslation";
@@ -45,6 +52,30 @@ function genererCleUniqueArticle(article) {
       ? article.campaignId.trim()
       : "flash-sans-campagne";
   return `${base}_${campaignId}`;
+}
+
+function controlerQuotaListe(articles, carte) {
+  const messages = [];
+  const vus = new Set();
+  for (const item of articles || []) {
+    if (item?.estVenteFlash !== true) continue;
+    const cle = cleStockFlash(item);
+    if (!cle) return { ok: false, inconnu: true };
+    if (vus.has(cle)) continue;
+    vus.add(cle);
+    const reste = Object.prototype.hasOwnProperty.call(carte || {}, cle)
+      ? carte[cle]
+      : 0;
+    if (!Number.isSafeInteger(reste) || reste < 0) {
+      return { ok: false, inconnu: true };
+    }
+    const demande = quantiteFlashDansListe(articles, item);
+    if (demande > reste) {
+      messages.push(messageStockInsuffisant(item, reste));
+    }
+  }
+  if (messages.length > 0) return { ok: false, messages };
+  return { ok: true };
 }
 
 function messageErreurEnregistrementCommande(error) {
@@ -77,8 +108,17 @@ export default function PanierScreen() {
     supprimerDuPanier,
   } = usePanier();
   const { rafraichir, statutProduit, messageBlocage } = useDisponibilite();
-  const { ajouterCommande, mettreAJourCommande, getCommandesEnAttente } =
-    useCommandes();
+  const {
+    rafraichir: rafraichirStockFlash,
+    resteLigne,
+    erreur: erreurStockFlash,
+  } = useStockFlash();
+  const {
+    ajouterCommande,
+    mettreAJourCommande,
+    getCommandesEnAttente,
+    lireCommandeCanonique,
+  } = useCommandes();
   const navigation = useNavigation();
 
   const { user, isGuest } = useAuth();
@@ -88,7 +128,8 @@ export default function PanierScreen() {
   useFocusEffect(
     React.useCallback(() => {
       rafraichir();
-    }, [rafraichir]),
+      rafraichirStockFlash();
+    }, [rafraichir, rafraichirStockFlash]),
   );
 
   const fusionnerArticles = (articlesExistants, nouveauxArticles) => {
@@ -123,6 +164,86 @@ export default function PanierScreen() {
   };
 
   const handleCommander = async () => {
+    if (!panier || panier.length === 0) {
+      Alert.alert(t("emptyCart"), t("emptyCartMessage"), [
+        {
+          text: t("exploreCollections"),
+          onPress: () => navigation.navigate("Marques"),
+        },
+      ]);
+      return;
+    }
+
+    let commandeActive = null;
+
+    try {
+      const commandesEnAttente = getCommandesEnAttente() || [];
+
+      commandeActive = commandesEnAttente.find((c) => {
+        // Invité : reprendre uniquement ses commandes temporaires.
+        if (isGuest || !user?.uid) {
+          return c.temp === true && !c.userId;
+        }
+
+        // Client connecté : reprendre uniquement ses propres commandes.
+        return c.userId === user.uid && c.temp !== true;
+      });
+
+      if (commandeActive) {
+        const lectureCanonique = await lireCommandeCanonique(commandeActive.id);
+        if (!lectureCanonique?.ok) {
+          Alert.alert(
+            "Réservation flash non confirmée",
+            "Le statut réel de la commande en attente n'a pas pu être vérifié. La commande n'a pas été modifiée et le panier est conservé.",
+          );
+          return;
+        }
+        commandeActive = {
+          ...commandeActive,
+          ...lectureCanonique.commande,
+          articles: Array.isArray(lectureCanonique.commande?.articles)
+            ? lectureCanonique.commande.articles
+            : commandeActive.articles,
+        };
+        const decisionCommande = decisionCommanderCommandeExistante(commandeActive);
+        if (decisionCommande === "echec_sur") {
+          Alert.alert(
+            "Réservation flash non confirmée",
+            "Le statut de réservation de la commande en attente est incomplet. La commande n'a pas été modifiée et le panier est conservé.",
+          );
+          return;
+        }
+        if (decisionCommande === "reprendre_sans_fusion") {
+          Alert.alert(
+            "Paiement déjà engagé",
+            "Cette commande a déjà réservé son quota. Elle n'a pas été modifiée et le panier est conservé. Tu peux reprendre le paiement existant.",
+            [
+              {
+                text: t("continueShopping"),
+                style: "cancel",
+              },
+              {
+                text: t("payNow"),
+                onPress: () => {
+                  navigation.navigate("Paiement", {
+                    commande: commandeActive,
+                  });
+                },
+              },
+            ],
+          );
+          return;
+        }
+      }
+    } catch (error) {
+      console.error("Erreur lors de la vérification de la commande en attente :", error);
+      Alert.alert(
+        "Réservation flash non confirmée",
+        "Le statut réel de la commande en attente n'a pas pu être vérifié. La commande n'a pas été modifiée et le panier est conservé.",
+      );
+      return;
+    }
+
     const disponibiliteConfirmee = await rafraichir();
     if (!disponibiliteConfirmee?.ok) {
       Alert.alert(
@@ -147,17 +268,6 @@ export default function PanierScreen() {
       );
       return;
     }
-    if (!panier || panier.length === 0) {
-      Alert.alert(t("emptyCart"), t("emptyCartMessage"), [
-        {
-          text: t("exploreCollections"),
-          onPress: () => navigation.navigate("Marques"),
-        },
-      ]);
-      return;
-    }
-
-    let commandeActive = null;
 
     try {
       const articlesPanier = panier.map((item) => ({
@@ -189,17 +299,36 @@ export default function PanierScreen() {
         return;
       }
 
-      const commandesEnAttente = getCommandesEnAttente() || [];
-
-      commandeActive = commandesEnAttente.find((c) => {
-        // Invité : reprendre uniquement ses commandes temporaires.
-        if (isGuest || !user?.uid) {
-          return c.temp === true && !c.userId;
+      const articlesAControler = commandeActive
+        ? fusionnerArticles(commandeActive.articles || [], articlesPanier)
+        : articlesPanier;
+      const articlesFlash = articlesAControler.filter(
+        (item) => item?.estVenteFlash === true,
+      );
+      if (articlesFlash.length > 0) {
+        const stockFlashConfirme = await rafraichirStockFlash();
+        if (!stockFlashConfirme?.ok) {
+          Alert.alert(
+            "Stock flash non confirmé",
+            erreurStockFlash ||
+              "Le stock des ventes flash n'a pas pu être vérifié. La commande n'a pas été créée.",
+          );
+          return;
         }
-
-        // Client connecté : reprendre uniquement ses propres commandes.
-        return c.userId === user.uid && c.temp !== true;
-      });
+        const controleQuota = controlerQuotaListe(
+          articlesAControler,
+          stockFlashConfirme.carte,
+        );
+        if (!controleQuota.ok) {
+          Alert.alert(
+            controleQuota.inconnu ? "Stock flash non confirmé" : "Stock insuffisant",
+            controleQuota.inconnu
+              ? "Le stock restant d'une vente flash n'a pas pu être confirmé. La commande n'a pas été créée et le panier est conservé."
+              : `${controleQuota.messages.join("\n\n")} Le panier est conservé.`,
+          );
+          return;
+        }
+      }
 
       if (commandeActive) {
         const articlesCommande = Array.isArray(commandeActive.articles)
@@ -330,6 +459,13 @@ export default function PanierScreen() {
     );
   };
 
+  const incrementFlashBloque = (item) => {
+    if (item?.estVenteFlash !== true) return false;
+    const reste = resteLigne(item);
+    if (!Number.isSafeInteger(reste)) return true;
+    return quantiteFlashDansListe(panier, item) >= reste;
+  };
+
   const handleDecrement = (item) => {
     if (!item?.id || !item?.contenance) return;
     decrementQuantity(
@@ -448,13 +584,15 @@ export default function PanierScreen() {
             <TouchableOpacity
               style={[
                 styles.qtyButton,
-                statutProduit(identifiantProduitDisponibilite(item)) !==
-                  "disponible" && styles.qtyButtonDisabled,
+                (statutProduit(identifiantProduitDisponibilite(item)) !==
+                  "disponible" ||
+                  incrementFlashBloque(item)) &&
+                  styles.qtyButtonDisabled,
               ]}
               onPress={() => handleIncrement(item)}
               disabled={
                 statutProduit(identifiantProduitDisponibilite(item)) !==
-                "disponible"
+                  "disponible" || incrementFlashBloque(item)
               }
             >
               <Text style={styles.qtyText}>+</Text>

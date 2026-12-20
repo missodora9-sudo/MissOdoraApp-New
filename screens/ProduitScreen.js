@@ -17,6 +17,12 @@ import {
   identifiantProduitDisponibilite,
   useDisponibilite,
 } from "../context/DisponibiliteContext";
+import {
+  cleStockFlash,
+  lireQuantiteDisponible,
+  quantiteFlashDansListe,
+  useStockFlash,
+} from "../context/StockFlashContext";
 import { useFocusEffect } from "@react-navigation/native";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import Icon from "react-native-vector-icons/MaterialIcons";
@@ -200,13 +206,16 @@ const getTranslatedDescription = (produitData, t, i18n) => {
 
 export default function ProduitScreen({ route, navigation }) {
   const { t, i18n } = useAppTranslation();
-  const { ajouterAuPanier } = usePanier();
+  const { ajouterAuPanier, panier } = usePanier();
   const { statutProduit, rafraichir } = useDisponibilite();
+  const { resteLigne, rafraichir: rafraichirStockFlash, erreur: erreurStockFlash } =
+    useStockFlash();
 
   useFocusEffect(
     useCallback(() => {
       rafraichir();
-    }, [rafraichir]),
+      rafraichirStockFlash();
+    }, [rafraichir, rafraichirStockFlash]),
   );
 
   const produitBrut = route?.params?.produit ?? {};
@@ -309,9 +318,44 @@ export default function ProduitScreen({ route, navigation }) {
   );
 
   const [quantite, setQuantite] = useState(1);
+  const venteFlashProduit = produitBrut.estVenteFlash === true;
+  const resteFlash = venteFlashProduit
+    ? resteLigne({
+        campaignId: produitBrut.campaignId,
+        productId: produitBrut.productId || produitBrut.id,
+        contenance: produitBrut.contenance,
+      })
+    : null;
+  const quantiteDejaPanier = venteFlashProduit
+    ? (panier || []).reduce((total, item) => {
+        if (item?.estVenteFlash !== true) return total;
+        const memeCampagne =
+          String(item.campaignId || "").trim() ===
+          String(produitBrut.campaignId || "").trim();
+        const memeProduit =
+          String(item.productId || item.id || "").replace(/-\d+ml$/i, "") ===
+          String(produitBrut.productId || produitBrut.id || "").replace(/-\d+ml$/i, "");
+        const memeContenance = item.contenance === produitBrut.contenance;
+        if (!memeCampagne || !memeProduit || !memeContenance) return total;
+        return total + Number(item.quantite || 1);
+      }, 0)
+    : 0;
+  const plafondFlash =
+    venteFlashProduit && Number.isSafeInteger(resteFlash)
+      ? Math.max(0, resteFlash - quantiteDejaPanier)
+      : null;
   const [imageError, setImageError] = useState(false);
   const [imageLoading, setImageLoading] = useState(true);
   const [descriptionModalVisible, setDescriptionModalVisible] = useState(false);
+
+  useEffect(() => {
+    if (!venteFlashProduit || plafondFlash === null) return;
+    if (plafondFlash <= 0) {
+      setQuantite(1);
+      return;
+    }
+    setQuantite((prev) => (prev > plafondFlash ? plafondFlash : prev));
+  }, [venteFlashProduit, plafondFlash]);
 
   const getCollectionColors = () => {
     const collection = produit.collection || "";
@@ -344,7 +388,7 @@ export default function ProduitScreen({ route, navigation }) {
   const colors = getCollectionColors();
   const headerColor = colors[0];
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (
       !contenanceActuelle ||
       !contenanceActuelle.prix ||
@@ -374,6 +418,43 @@ export default function ProduitScreen({ route, navigation }) {
         fin <= Date.now()
       ) {
         Alert.alert(t("error"), t("flashSaleExpired"));
+        return;
+      }
+      const lectureStock = await rafraichirStockFlash();
+      if (!lectureStock?.ok) {
+        Alert.alert(
+          "Stock flash non confirmé",
+          erreurStockFlash ||
+            "Le stock restant de cette vente flash n'a pas pu être confirmé.",
+        );
+        return;
+      }
+      const articleStock = {
+        campaignId,
+        productId: produitBrut.productId || produitBrut.id,
+        contenance: produitBrut.contenance,
+      };
+      const cle = cleStockFlash(articleStock);
+      const resteLu = Object.prototype.hasOwnProperty.call(lectureStock.carte, cle)
+        ? lectureStock.carte[cle]
+        : 0;
+      if (!cle || !Number.isSafeInteger(resteLu) || resteLu < 0) {
+        Alert.alert(
+          "Stock flash non confirmé",
+          "Le stock restant de cette vente flash n'a pas pu être confirmé.",
+        );
+        return;
+      }
+      const dejaPanier = quantiteFlashDansListe(panier, articleStock);
+      if (resteLu <= 0 || dejaPanier + quantite > resteLu) {
+        Alert.alert(
+          "Stock insuffisant",
+          resteLu <= 0
+            ? "ÉPUISÉ : ce produit n'a plus d'unité disponible en vente flash."
+            : `Stock insuffisant : il ne reste que ${resteLu} exemplaire${
+                resteLu > 1 ? "s" : ""
+              } de ce produit en vente flash. Veuillez modifier votre quantité.`,
+        );
         return;
       }
     }
@@ -413,7 +494,7 @@ export default function ProduitScreen({ route, navigation }) {
     };
     if (venteFlash) articlePanier.campaignId = campaignId;
 
-    if (ajouterAuPanier(articlePanier) === false) return;
+    if ((await ajouterAuPanier(articlePanier)) === false) return;
 
     const totalPrix = (contenanceActuelle.prix * quantite).toFixed(2);
 
@@ -784,7 +865,19 @@ export default function ProduitScreen({ route, navigation }) {
                   styles.quantityButton,
                   { backgroundColor: headerColor },
                 ]}
-                onPress={() => setQuantite((prev) => prev + 1)}
+                onPress={() =>
+                  setQuantite((prev) => {
+                    if (venteFlashProduit && plafondFlash !== null) {
+                      return Math.min(plafondFlash, prev + 1);
+                    }
+                    if (venteFlashProduit) return prev;
+                    return prev + 1;
+                  })
+                }
+                disabled={
+                  venteFlashProduit &&
+                  (plafondFlash === null || quantite >= plafondFlash)
+                }
               >
                 <Text style={[styles.quantityButtonText, { color: "#fff" }]}>
                   +
@@ -811,6 +904,16 @@ export default function ProduitScreen({ route, navigation }) {
             </Text>
           )}
 
+          {venteFlashProduit ? (
+            <Text style={{ color: "#d4af37", marginBottom: 8 }}>
+              {plafondFlash === null
+                ? "Stock flash non confirmé"
+                : resteFlash === 0
+                  ? "ÉPUISÉ"
+                  : `${resteFlash} restant${resteFlash > 1 ? "s" : ""}`}
+            </Text>
+          ) : null}
+
           {brandConfig.enabled ? (
             <BrandButton
               title={t("addToCart")}
@@ -825,7 +928,8 @@ export default function ProduitScreen({ route, navigation }) {
                     productId: produitBrut.id || produit.id,
                     id: produitBrut.id || produit.id,
                   }),
-                ) !== "disponible"
+                ) !== "disponible" ||
+                (venteFlashProduit && (plafondFlash === null || plafondFlash <= 0))
               }
               style={styles.buyButton}
               textStyle={styles.buyButtonBrandText}
@@ -848,7 +952,8 @@ export default function ProduitScreen({ route, navigation }) {
                     productId: produitBrut.id || produit.id,
                     id: produitBrut.id || produit.id,
                   }),
-                ) !== "disponible"
+                ) !== "disponible" ||
+                (venteFlashProduit && (plafondFlash === null || plafondFlash <= 0))
               }
               activeOpacity={0.9}
             >

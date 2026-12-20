@@ -122,7 +122,7 @@ export default function CatalogueScreen({ route, navigation }) {
 
   const formattedProducts = formatDataForGrid(filteredProduits, NUM_COLUMNS);
 
-  const handleAddToCart = (produit) => {
+  const handleAddToCart = async (produit) => {
     const contenance = produit.contenances?.[0] || "100ml";
 
     const prixOfficiel = getPrixByProduitEtContenance(produit.nom, contenance);
@@ -168,7 +168,7 @@ export default function CatalogueScreen({ route, navigation }) {
       ancienPrix: null,
     };
 
-    if (ajouterAuPanier(articlePanier) === false) return;
+    if ((await ajouterAuPanier(articlePanier)) === false) return;
 
     Alert.alert(
       t("addedToCart"),

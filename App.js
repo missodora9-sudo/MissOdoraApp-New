@@ -39,6 +39,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ProduitsProvider } from "./context/ProduitsContext";
 import { PanierProvider } from "./context/PanierContext";
 import { DisponibiliteProvider } from "./context/DisponibiliteContext";
+import { StockFlashProvider } from "./context/StockFlashContext";
 import { CommandesProvider } from "./context/CommandesContext";
 import { StockProvider } from "./context/StockContext";
 import { LanguageProvider, LanguageContext } from "./context/LanguageContext";
@@ -337,6 +338,7 @@ export default function App() {
               <AuthProvider>
                 <ProduitsProvider>
                   <DisponibiliteProvider>
+                  <StockFlashProvider>
                   <PanierProvider>
                     <StockProvider>
                       <CommandesProvider>
@@ -344,6 +346,7 @@ export default function App() {
                       </CommandesProvider>
                     </StockProvider>
                   </PanierProvider>
+                  </StockFlashProvider>
                   </DisponibiliteProvider>
                 </ProduitsProvider>
               </AuthProvider>

@@ -1191,6 +1191,42 @@ export const CommandesProvider = ({ children }) => {
     [commandes, isGuest, user?.uid],
   );
 
+  const lireCommandeCanonique = useCallback(
+    async (id) => {
+      if (!id) return { ok: false, raison: "identifiant" };
+
+      if (!isGuest && user?.uid) {
+        try {
+          const docRef = doc(db, "commandes", id);
+          const docSnap = await getDoc(docRef);
+          if (!docSnap.exists()) {
+            return { ok: false, raison: "introuvable" };
+          }
+          const data = docSnap.data() || {};
+          if (String(data.userId || "") !== String(user.uid)) {
+            return { ok: false, raison: "non_autorisee" };
+          }
+          return {
+            ok: true,
+            commande: {
+              id: docSnap.id,
+              ...data,
+              articles: formaterArticlesAvecContenance(data.articles || []),
+            },
+          };
+        } catch (error) {
+          console.error("❌ Erreur lecture canonique commande:", error);
+          return { ok: false, raison: "lecture" };
+        }
+      }
+
+      const commandeLocale = commandes.find((c) => c.id === id);
+      if (!commandeLocale) return { ok: false, raison: "introuvable" };
+      return { ok: true, commande: commandeLocale, source: "locale" };
+    },
+    [commandes, isGuest, user?.uid],
+  );
+
   const marquerCommandePayee = async (id) => {
     await mettreAJourCommande(id, {
       statut: "payée",
@@ -1320,6 +1356,7 @@ export const CommandesProvider = ({ children }) => {
         getCommandesPayees,
         getStatistiquesCommandes,
         getCommandeById,
+        lireCommandeCanonique,
         getNomAffichageArticle,
         fusionnerCommandesInvité,
         getCommandeByGuestOrderId,

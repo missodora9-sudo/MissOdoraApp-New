@@ -60,8 +60,8 @@ export default function DiversScreen({ navigation }) {
     setRefreshKey((prev) => prev + 1);
   }, [i18n.language]);
 
-  const handleAjouterPanier = (produit) => {
-    ajouterAuPanier({
+  const handleAjouterPanier = async (produit) => {
+    await ajouterAuPanier({
       ...produit,
       nomComplet: `${produit.nom} - 100ml`,
       contenance: "100ml",

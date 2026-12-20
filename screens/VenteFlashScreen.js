@@ -24,6 +24,10 @@ import {
   identifiantProduitDisponibilite,
   useDisponibilite,
 } from "../context/DisponibiliteContext";
+import {
+  lireQuantiteDisponible,
+  useStockFlash,
+} from "../context/StockFlashContext";
 import { useFocusEffect } from "@react-navigation/native";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -133,6 +137,7 @@ function preparerProduitsFlash(documentFlash, catalogue, grillePourNom) {
       ancienPrix: officiel.prixNormal,
       prixNormal: officiel.prixNormal,
       image: produitCatalogue.image || produitCatalogue.imageUrl,
+      quantiteDisponible: lireQuantiteDisponible(detail?.quantiteDisponible),
     });
   });
 
@@ -184,6 +189,7 @@ export default function VenteFlashScreen({ navigation }) {
   const { t, i18n } = useAppTranslation();
   const { ajouterAuPanier } = usePanier();
   const { statutProduit, rafraichir } = useDisponibilite();
+  const { rafraichir: rafraichirStockFlash } = useStockFlash();
 
   useFocusEffect(
     useCallback(() => {
@@ -293,6 +299,7 @@ export default function VenteFlashScreen({ navigation }) {
       );
       setCampagnesBrutes(selection);
       setMaintenant(Date.now());
+      rafraichirStockFlash();
     } catch (error) {
       if (ticket !== lectureRef.current) return;
       console.error("❌ Erreur récupération Firebase:", error);
@@ -300,7 +307,7 @@ export default function VenteFlashScreen({ navigation }) {
     } finally {
       if (ticket === lectureRef.current) setLoading(false);
     }
-  }, []);
+  }, [rafraichirStockFlash]);
 
   useEffect(() => {
     chargerCampagnes();
@@ -326,6 +333,12 @@ export default function VenteFlashScreen({ navigation }) {
     return () => sub.remove();
   }, [chargerCampagnes]);
 
+  useFocusEffect(
+    useCallback(() => {
+      chargerCampagnes();
+    }, [chargerCampagnes]),
+  );
+
   const formatTime = useCallback((seconds) => {
     if (seconds <= 0) return "00:00:00";
     const h = Math.floor(seconds / 3600);
@@ -336,7 +349,7 @@ export default function VenteFlashScreen({ navigation }) {
   }, []);
 
   const handleAjouterPanier = useCallback(
-    (produit) => {
+    async (produit) => {
       const fin = finCampagne(produit);
       if (fin === null || fin <= Date.now()) {
         alert(t("flashSaleExpired"));
@@ -350,7 +363,19 @@ export default function VenteFlashScreen({ navigation }) {
         return;
       }
 
-      ajouterAuPanier({
+      const reste = lireQuantiteDisponible(produit.quantiteDisponible);
+      if (reste === null) {
+        alert(
+          "Le stock restant de cette vente flash n'a pas pu être confirmé. Aucun ajout n'a été fait.",
+        );
+        return;
+      }
+      if (reste <= 0) {
+        alert("ÉPUISÉ : ce produit n'a plus d'unité disponible en vente flash.");
+        return;
+      }
+
+      await ajouterAuPanier({
         id: String(produit.id),
         productId: String(produit.productId || produit.id),
         campaignId,
@@ -412,6 +437,7 @@ export default function VenteFlashScreen({ navigation }) {
           contenance: produit.contenance,
           prixFlash: produit.prixFlash,
           endTimestamp: produit.endTimestamp,
+          quantiteDisponible: produit.quantiteDisponible,
           estVenteFlash: true,
         },
       });
@@ -432,8 +458,13 @@ export default function VenteFlashScreen({ navigation }) {
       const discountPercentage = calculateDiscount(item.ancienPrix, item.prix);
       const fin = finCampagne(item);
       const isExpired = fin === null || fin <= Date.now();
+      const reste = lireQuantiteDisponible(item.quantiteDisponible);
+      const stockEpuise = reste === 0;
+      const stockInconnu = reste === null;
       const achatBloque =
         isExpired ||
+        stockEpuise ||
+        stockInconnu ||
         statutProduit(identifiantProduitDisponibilite(item)) !== "disponible";
 
       return (
@@ -509,6 +540,23 @@ export default function VenteFlashScreen({ navigation }) {
             </Text>
           </View>
 
+          {!isExpired ? (
+            <Text
+              style={{
+                color: stockEpuise || stockInconnu ? "#d4af37" : "#ffffff",
+                fontSize: 11,
+                marginBottom: 4,
+                fontWeight: "700",
+              }}
+            >
+              {stockInconnu
+                ? "Stock non confirmé"
+                : stockEpuise
+                  ? "ÉPUISÉ"
+                  : `${reste} restant${reste > 1 ? "s" : ""}`}
+            </Text>
+          ) : null}
+
           {/* Bouton Ajouter plus petit avec icône + texte */}
           {statutProduit(identifiantProduitDisponibilite(item)) !== "disponible" && (
             <Text style={{ color: "#d4af37", fontSize: 11, marginBottom: 4 }}>
@@ -537,7 +585,11 @@ export default function VenteFlashScreen({ navigation }) {
               style={styles.addButtonIcon}
             />
             <Text style={styles.addButtonText}>
-              {isExpired ? t("expired") : t("addToCart")}
+              {isExpired
+                ? t("expired")
+                : stockEpuise
+                  ? "ÉPUISÉ"
+                  : t("addToCart")}
             </Text>
           </TouchableOpacity>
         </TouchableOpacity>

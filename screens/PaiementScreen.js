@@ -103,6 +103,8 @@ const CODES_REFUS_AVANT_CREATION_STRIPE = new Set([
   "RESERVATION_FLASH_ABSENTE",
   "PRODUCT_UNAVAILABLE",
   "DISPONIBILITE_INDISPONIBLE",
+  "QUOTA_INSUFFISANT",
+  "CAMPAGNE_EPUISEE",
 ]);
 function normaliserStatutStripe(statutBrut) {
   if (typeof statutBrut !== "string" || !statutBrut.trim()) {
@@ -2174,8 +2176,20 @@ useEffect(() => {
           return;
         }
 
+        const paymentIntentDejaPresent =
+          Boolean(String(corpsPaiement?.paymentIntentId || "").trim()) ||
+          Boolean(String(corpsPaiement?.clientSecret || "").trim()) ||
+          corpsPaiement?.paymentIntentCreated === true;
+        const refusQuotaAvantStripe =
+          (codeErreur === "QUOTA_INSUFFISANT" ||
+            codeErreur === "CAMPAGNE_EPUISEE") &&
+          corpsPaiement?.paymentIntentCreated === false &&
+          !paymentIntentDejaPresent;
         const refusAvantStripe =
-          CODES_REFUS_AVANT_CREATION_STRIPE.has(codeErreur) ||
+          (CODES_REFUS_AVANT_CREATION_STRIPE.has(codeErreur) &&
+            codeErreur !== "QUOTA_INSUFFISANT" &&
+            codeErreur !== "CAMPAGNE_EPUISEE") ||
+          refusQuotaAvantStripe ||
           response.status === 503;
 
         if (refusAvantStripe) {
@@ -2186,15 +2200,22 @@ useEffect(() => {
               ? "Produit indisponible"
               : codeErreur === "DISPONIBILITE_INDISPONIBLE"
                 ? "Disponibilité non confirmée"
-                : "Paiement refusé",
+                : codeErreur === "QUOTA_INSUFFISANT" ||
+                    codeErreur === "CAMPAGNE_EPUISEE"
+                  ? "Stock insuffisant"
+                  : "Paiement refusé",
             codeErreur === "PRODUCT_UNAVAILABLE"
               ? corpsPaiement?.message ||
                 "Un produit de cette commande n'est plus disponible. Aucun paiement n'a été lancé."
               : codeErreur === "DISPONIBILITE_INDISPONIBLE"
                 ? corpsPaiement?.message ||
                   "La disponibilité des produits n'a pas pu être vérifiée. Aucun paiement n'a été lancé."
-                : corpsPaiement?.message ||
-                  "Le serveur a refusé la demande avant la création du paiement Stripe.",
+                : codeErreur === "QUOTA_INSUFFISANT" ||
+                    codeErreur === "CAMPAGNE_EPUISEE"
+                  ? corpsPaiement?.message ||
+                    "Le quota de cette vente flash est insuffisant. Aucun paiement n'a été lancé."
+                  : corpsPaiement?.message ||
+                    "Le serveur a refusé la demande avant la création du paiement Stripe.",
           );
           return;
         }

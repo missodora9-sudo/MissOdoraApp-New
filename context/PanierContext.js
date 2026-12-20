@@ -14,6 +14,11 @@ import {
   identifiantProduitDisponibilite,
   useDisponibilite,
 } from "./DisponibiliteContext";
+import {
+  messageStockInsuffisant,
+  quantiteFlashDansListe,
+  useStockFlash,
+} from "./StockFlashContext";
 
 function campaignIdFlash(valeur) {
   if (typeof valeur !== "string") return null;
@@ -218,8 +223,12 @@ export const usePanier = () => useContext(PanierContext);
 export const PanierProvider = ({ children }) => {
   const { user, isGuest } = useAuth();
   const { peutAcheter, messageBlocage } = useDisponibilite();
+  const { rafraichir: rafraichirStockFlash, erreur: erreurStockFlash } =
+    useStockFlash();
   const [panier, setPanier] = useState([]);
   const [hydratedUid, setHydratedUid] = useState(null);
+  const panierRef = useRef([]);
+  panierRef.current = panier;
 
   const realUid =
     user?.uid && !isGuest && !String(user.uid).startsWith("guest_")
@@ -288,7 +297,41 @@ export const PanierProvider = ({ children }) => {
   }, [panier, realUid, hydratedUid]);
 
   /* ===================== AJOUT AU PANIER ===================== */
-  const ajouterAuPanier = useCallback((produit) => {
+  const controlerQuotaFlash = useCallback(
+    async (article, quantiteApres) => {
+      if (article?.estVenteFlash !== true) return { ok: true };
+      const lecture = await rafraichirStockFlash();
+      if (!lecture?.ok) {
+        Alert.alert(
+          "Stock flash non confirmé",
+          erreurStockFlash ||
+            "Le stock des ventes flash n'a pas pu être vérifié. Aucun nouvel achat flash n'est possible pour le moment.",
+        );
+        return { ok: false };
+      }
+      const cle = `${campaignIdFlash(article.campaignId) || ""}::${identifiantProduitDisponibilite(article)}::${
+        typeof article.contenance === "string" ? article.contenance.trim() : ""
+      }`;
+      const reste = Object.prototype.hasOwnProperty.call(lecture.carte, cle)
+        ? lecture.carte[cle]
+        : 0;
+      if (!Number.isSafeInteger(reste) || reste < 0) {
+        Alert.alert(
+          "Stock flash non confirmé",
+          "Le stock restant de cette vente flash n'a pas pu être confirmé. Aucun nouvel achat flash n'est possible pour le moment.",
+        );
+        return { ok: false };
+      }
+      if (quantiteApres > reste) {
+        Alert.alert("Stock insuffisant", messageStockInsuffisant(article, reste));
+        return { ok: false };
+      }
+      return { ok: true, reste };
+    },
+    [rafraichirStockFlash, erreurStockFlash],
+  );
+
+  const ajouterAuPanier = useCallback(async (produit) => {
     if (!produit) return false;
     const productId = identifiantProduitDisponibilite(produit);
     if (!peutAcheter(productId)) {
@@ -304,6 +347,19 @@ export const PanierProvider = ({ children }) => {
     if (estVenteFlash && !campaignId) {
       Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
       return false;
+    }
+
+    if (estVenteFlash) {
+      const quantiteAjoutee = Number(produit.quantite || 1);
+      const deja = quantiteFlashDansListe(panierRef.current, {
+        ...produit,
+        campaignId,
+      });
+      const controle = await controlerQuotaFlash(
+        { ...produit, campaignId },
+        deja + quantiteAjoutee,
+      );
+      if (!controle.ok) return false;
     }
 
     if (__DEV__)
@@ -323,7 +379,7 @@ export const PanierProvider = ({ children }) => {
       ajoutsHydratationRef.current.push(produit);
     }
     return true;
-  }, [peutAcheter, messageBlocage]);
+  }, [peutAcheter, messageBlocage, controlerQuotaFlash]);
 
   /* ===================== QUANTITÉS ===================== */
   const cibleQuantite = (
@@ -343,18 +399,32 @@ export const PanierProvider = ({ children }) => {
   });
 
   const incrementQuantity = useCallback(
-    (id, contenance, collection, estVenteFlash, flashId, campaignId) => {
-      const ligne = panier.find(
+    async (id, contenance, collection, estVenteFlash, flashId, campaignId) => {
+      const ligne = panierRef.current.find(
         (article) =>
           article.id === id &&
           article.contenance === contenance &&
           (article.collection || "") === (collection || "") &&
-          Boolean(article.estVenteFlash) === Boolean(estVenteFlash),
+          Boolean(article.estVenteFlash) === Boolean(estVenteFlash) &&
+          (estVenteFlash !== true ||
+            (article.campaignId || null) === (campaignId || null)),
       );
       const productId = identifiantProduitDisponibilite(ligne || { id, productId: id });
       if (!peutAcheter(productId)) {
         Alert.alert("Produit indisponible", messageBlocage(productId));
         return;
+      }
+      if (estVenteFlash === true || ligne?.estVenteFlash === true) {
+        const cibleFlash = ligne || {
+          id,
+          productId: id,
+          contenance,
+          campaignId,
+          estVenteFlash: true,
+        };
+        const deja = quantiteFlashDansListe(panierRef.current, cibleFlash);
+        const controle = await controlerQuotaFlash(cibleFlash, deja + 1);
+        if (!controle.ok) return;
       }
       const resultat = modifierQuantitePanier(
         [],
@@ -388,7 +458,7 @@ export const PanierProvider = ({ children }) => {
           ).panier,
       );
     },
-    [panier, peutAcheter, messageBlocage],
+    [peutAcheter, messageBlocage, controlerQuotaFlash],
   );
 
   const decrementQuantity = useCallback(
@@ -429,7 +499,7 @@ export const PanierProvider = ({ children }) => {
   );
 
   const setQuantity = useCallback(
-    (
+    async (
       id,
       contenance,
       nouvelleQuantite,
@@ -440,12 +510,14 @@ export const PanierProvider = ({ children }) => {
     ) => {
       const mode = nouvelleQuantite < 1 ? "supprimer" : "fixer";
       if (mode === "fixer") {
-        const ligne = panier.find(
+        const ligne = panierRef.current.find(
           (article) =>
             article.id === id &&
             article.contenance === contenance &&
             (article.collection || "") === (collection || "") &&
-            Boolean(article.estVenteFlash) === Boolean(estVenteFlash),
+            Boolean(article.estVenteFlash) === Boolean(estVenteFlash) &&
+            (estVenteFlash !== true ||
+              (article.campaignId || null) === (campaignId || null)),
         );
         const quantiteActuelle = Number(ligne?.quantite || ligne?.quantity || 1);
         if (Number(nouvelleQuantite) > quantiteActuelle) {
@@ -455,6 +527,23 @@ export const PanierProvider = ({ children }) => {
           if (!peutAcheter(productId)) {
             Alert.alert("Produit indisponible", messageBlocage(productId));
             return;
+          }
+          if (estVenteFlash === true || ligne?.estVenteFlash === true) {
+            const cibleFlash = ligne || {
+              id,
+              productId: id,
+              contenance,
+              campaignId,
+              estVenteFlash: true,
+            };
+            const autres =
+              quantiteFlashDansListe(panierRef.current, cibleFlash) -
+              quantiteActuelle;
+            const controle = await controlerQuotaFlash(
+              cibleFlash,
+              autres + Number(nouvelleQuantite),
+            );
+            if (!controle.ok) return;
           }
         }
       }
@@ -492,7 +581,7 @@ export const PanierProvider = ({ children }) => {
           ).panier,
       );
     },
-    [panier, peutAcheter, messageBlocage],
+    [peutAcheter, messageBlocage, controlerQuotaFlash],
   );
 
   /* ===================== SUPPRESSION ===================== */

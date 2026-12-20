@@ -129,7 +129,7 @@ export default function NouveautesScreen({ navigation }) {
     );
   }, [nouveauxProduits, searchQuery]);
 
-  const handleAddToCart = (produit) => {
+  const handleAddToCart = async (produit) => {
     const contenance = produit.contenances?.[0] || "100ml";
 
     const prixOfficiel = getPrixByProduitEtContenance(produit.nom, contenance);
@@ -172,7 +172,7 @@ export default function NouveautesScreen({ navigation }) {
       notes: produit.notes || t("newPerfumeNotes"),
     };
 
-    if (ajouterAuPanier(articlePanier) === false) return;
+    if ((await ajouterAuPanier(articlePanier)) === false) return;
 
     Alert.alert(
       t("addedToCart"),
