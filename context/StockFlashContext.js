@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import { AppState } from "react-native";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, onSnapshot } from "firebase/firestore";
 import { db } from "../src/firebaseConfig";
 
 const StockFlashContext = createContext(null);
@@ -130,8 +130,24 @@ export function StockFlashProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    rafraichir();
-  }, [rafraichir]);
+    const arreter = onSnapshot(
+      collection(db, "flash_sales"),
+      (snapshot) => {
+        const documents = snapshot.docs.map((documentFlash) => documentFlash.data());
+        setCarte(construireCarteStockFlash(documents, Date.now()));
+        setEtat("pret");
+        setErreur("");
+      },
+      () => {
+        setCarte({});
+        setEtat("erreur");
+        setErreur(
+          "Le stock des ventes flash n'a pas pu être vérifié. Aucun nouvel achat flash n'est possible pour le moment.",
+        );
+      },
+    );
+    return () => arreter();
+  }, []);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {

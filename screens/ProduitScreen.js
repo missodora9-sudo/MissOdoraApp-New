@@ -904,16 +904,6 @@ export default function ProduitScreen({ route, navigation }) {
             </Text>
           )}
 
-          {venteFlashProduit ? (
-            <Text style={{ color: "#d4af37", marginBottom: 8 }}>
-              {plafondFlash === null
-                ? "Stock flash non confirmé"
-                : resteFlash === 0
-                  ? "ÉPUISÉ"
-                  : `${resteFlash} restant${resteFlash > 1 ? "s" : ""}`}
-            </Text>
-          ) : null}
-
           {brandConfig.enabled ? (
             <BrandButton
               title={t("addToCart")}

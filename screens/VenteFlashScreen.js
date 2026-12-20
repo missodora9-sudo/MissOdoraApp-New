@@ -4,7 +4,6 @@ import React, {
   useState,
   useMemo,
   useCallback,
-  useRef,
 } from "react";
 import {
   View,
@@ -15,7 +14,6 @@ import {
   TouchableOpacity,
   Dimensions,
   TextInput,
-  AppState,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Icon from "react-native-vector-icons/MaterialIcons";
@@ -33,7 +31,7 @@ import { useAppTranslation } from "../hooks/useAppTranslation";
 import { SafeAreaView } from "react-native-safe-area-context";
 import TopToolbar from "../src/ui/TopToolbar";
 import { db } from "../src/firebaseConfig";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, onSnapshot } from "firebase/firestore";
 import { getAllProduits } from "../data/produitsData";
 import { getPrixParContenance } from "../data/prixParContenance";
 
@@ -200,8 +198,6 @@ export default function VenteFlashScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [campagnesBrutes, setCampagnesBrutes] = useState([]);
   const [maintenant, setMaintenant] = useState(() => Date.now());
-  const appState = useRef(AppState.currentState);
-  const lectureRef = useRef(0);
   const [imageError, setImageError] = useState(false);
 
   const campagnesPreparees = useMemo(() => {
@@ -283,61 +279,40 @@ export default function VenteFlashScreen({ navigation }) {
     0,
   );
 
-  const chargerCampagnes = useCallback(async () => {
-    const ticket = lectureRef.current + 1;
-    lectureRef.current = ticket;
-    try {
-      setLoading(true);
-      const snapshot = await getDocs(collection(db, "flash_sales"));
-      if (ticket !== lectureRef.current) return;
-      const documents = snapshot.docs.map((documentFlash) => ({
-        ...documentFlash.data(),
-        __docId: documentFlash.id,
-      }));
-      const selection = selectionnerCampagnesFlash(documents, Date.now()).map(
-        ({ __docId, ...campagne }) => campagne,
-      );
-      setCampagnesBrutes(selection);
-      setMaintenant(Date.now());
-      rafraichirStockFlash();
-    } catch (error) {
-      if (ticket !== lectureRef.current) return;
-      console.error("❌ Erreur récupération Firebase:", error);
-      setCampagnesBrutes([]);
-    } finally {
-      if (ticket === lectureRef.current) setLoading(false);
-    }
-  }, [rafraichirStockFlash]);
+  const appliquerDocumentsFlash = useCallback((documents) => {
+    const selection = selectionnerCampagnesFlash(documents, Date.now()).map(
+      ({ __docId, ...campagne }) => campagne,
+    );
+    setCampagnesBrutes(selection);
+    setMaintenant(Date.now());
+  }, []);
 
   useEffect(() => {
-    chargerCampagnes();
-    const refreshInterval = setInterval(chargerCampagnes, 5 * 60 * 1000);
-    return () => clearInterval(refreshInterval);
-  }, [chargerCampagnes]);
+    setLoading(true);
+    const arreter = onSnapshot(
+      collection(db, "flash_sales"),
+      (snapshot) => {
+        const documents = snapshot.docs.map((documentFlash) => ({
+          ...documentFlash.data(),
+          __docId: documentFlash.id,
+        }));
+        appliquerDocumentsFlash(documents);
+        rafraichirStockFlash();
+        setLoading(false);
+      },
+      (error) => {
+        console.error("❌ Erreur récupération Firebase:", error);
+        setCampagnesBrutes([]);
+        setLoading(false);
+      },
+    );
+    return () => arreter();
+  }, [appliquerDocumentsFlash, rafraichirStockFlash]);
 
   useEffect(() => {
     const horloge = setInterval(() => setMaintenant(Date.now()), 1000);
     return () => clearInterval(horloge);
   }, []);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (nextState) => {
-      if (
-        appState.current.match(/inactive|background/) &&
-        nextState === "active"
-      ) {
-        chargerCampagnes();
-      }
-      appState.current = nextState;
-    });
-    return () => sub.remove();
-  }, [chargerCampagnes]);
-
-  useFocusEffect(
-    useCallback(() => {
-      chargerCampagnes();
-    }, [chargerCampagnes]),
-  );
 
   const formatTime = useCallback((seconds) => {
     if (seconds <= 0) return "00:00:00";
@@ -469,7 +444,11 @@ export default function VenteFlashScreen({ navigation }) {
 
       return (
         <TouchableOpacity
-          style={[styles.productCard, isExpired && styles.productCardExpired]}
+          style={[
+            styles.productCard,
+            isExpired && styles.productCardExpired,
+            stockEpuise && !isExpired && styles.productCardEpuise,
+          ]}
           onPress={() => handleVoirProduit(item)}
           activeOpacity={0.9}
           disabled={isExpired}
@@ -489,7 +468,11 @@ export default function VenteFlashScreen({ navigation }) {
           <View style={styles.imageContainer}>
             <Image
               source={{ uri: item.image }}
-              style={[styles.image, isExpired && styles.imageExpired]}
+              style={[
+                styles.image,
+                isExpired && styles.imageExpired,
+                stockEpuise && !isExpired && styles.imageEpuise,
+              ]}
               resizeMode="contain"
               onError={() => {
                 if (__DEV__) console.log(`⚠️ Erreur image: ${item.nom}`);
@@ -498,21 +481,30 @@ export default function VenteFlashScreen({ navigation }) {
           </View>
 
           <Text
-            style={[styles.productName, isExpired && styles.textExpired]}
+            style={[
+              styles.productName,
+              (isExpired || stockEpuise) && styles.textExpired,
+            ]}
             numberOfLines={2}
           >
             {item.nom}
           </Text>
 
           <Text
-            style={[styles.collectionText, isExpired && styles.textExpired]}
+            style={[
+              styles.collectionText,
+              (isExpired || stockEpuise) && styles.textExpired,
+            ]}
             numberOfLines={1}
           >
             {item.collection}
           </Text>
 
           <Text
-            style={[styles.productType, isExpired && styles.textExpired]}
+            style={[
+              styles.productType,
+              (isExpired || stockEpuise) && styles.textExpired,
+            ]}
             numberOfLines={1}
           >
             {item.type}
@@ -530,31 +522,49 @@ export default function VenteFlashScreen({ navigation }) {
           </View>
 
           <View style={styles.priceContainer}>
-            <Text style={[styles.oldPrice, isExpired && styles.textExpired]}>
+            <Text
+              style={[
+                styles.oldPrice,
+                (isExpired || stockEpuise) && styles.textExpired,
+              ]}
+            >
               {item.ancienPrix.toFixed(2)} €
             </Text>
             <Text
-              style={[styles.currentPrice, isExpired && styles.textExpired]}
+              style={[
+                styles.currentPrice,
+                (isExpired || stockEpuise) && styles.textExpired,
+              ]}
             >
               {item.prix.toFixed(2)} €
             </Text>
           </View>
 
           {!isExpired ? (
-            <Text
-              style={{
-                color: stockEpuise || stockInconnu ? "#d4af37" : "#ffffff",
-                fontSize: 11,
-                marginBottom: 4,
-                fontWeight: "700",
-              }}
+            <View
+              style={[
+                styles.stockBadge,
+                stockEpuise && styles.stockBadgeEpuise,
+                reste === 1 && styles.stockBadgeDerniere,
+                stockInconnu && styles.stockBadgeInconnu,
+              ]}
             >
-              {stockInconnu
-                ? "Stock non confirmé"
-                : stockEpuise
-                  ? "ÉPUISÉ"
-                  : `${reste} restant${reste > 1 ? "s" : ""}`}
-            </Text>
+              <Text
+                style={[
+                  styles.stockBadgeText,
+                  stockEpuise && styles.stockBadgeTextEpuise,
+                  reste === 1 && styles.stockBadgeTextDerniere,
+                ]}
+              >
+                {stockInconnu
+                  ? "Stock non confirmé"
+                  : stockEpuise
+                    ? "ÉPUISÉ"
+                    : reste === 1
+                      ? "Dernière unité"
+                      : `${reste} unités restantes`}
+              </Text>
+            </View>
           ) : null}
 
           {/* Bouton Ajouter plus petit avec icône + texte */}
@@ -569,6 +579,7 @@ export default function VenteFlashScreen({ navigation }) {
             style={[
               styles.addButton,
               isExpired && styles.addButtonExpired,
+              stockEpuise && !isExpired && styles.addButtonExpired,
               achatBloque && !isExpired && { opacity: 0.45 },
             ]}
             onPress={(e) => {
@@ -976,6 +987,40 @@ const styles = StyleSheet.create({
     fontStyle: "italic",
     marginBottom: 8 * SCALE,
   },
+  stockBadge: {
+    alignSelf: "center",
+    backgroundColor: "rgba(12, 36, 97, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(184, 134, 11, 0.55)",
+    borderRadius: 10 * SCALE,
+    paddingHorizontal: 8 * SCALE,
+    paddingVertical: 4 * SCALE,
+    marginBottom: 8 * SCALE,
+  },
+  stockBadgeDerniere: {
+    backgroundColor: "rgba(255, 59, 48, 0.1)",
+    borderColor: "#FF3B30",
+  },
+  stockBadgeEpuise: {
+    backgroundColor: "rgba(139, 37, 37, 0.12)",
+    borderColor: "#8b2525",
+  },
+  stockBadgeInconnu: {
+    backgroundColor: "rgba(212, 175, 55, 0.16)",
+    borderColor: "#d4af37",
+  },
+  stockBadgeText: {
+    color: "#0c2461",
+    fontSize: 11 * SCALE,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  stockBadgeTextDerniere: {
+    color: "#FF3B30",
+  },
+  stockBadgeTextEpuise: {
+    color: "#8b2525",
+  },
   priceContainer: {
     alignItems: "center",
     marginBottom: 10 * SCALE,
@@ -1091,6 +1136,13 @@ const styles = StyleSheet.create({
   productCardExpired: {
     opacity: 0.7,
     backgroundColor: "rgba(200, 200, 200, 0.95)",
+  },
+  productCardEpuise: {
+    opacity: 0.72,
+    backgroundColor: "rgba(210, 210, 210, 0.95)",
+  },
+  imageEpuise: {
+    opacity: 0.45,
   },
   imageExpired: {
     opacity: 0.5,
