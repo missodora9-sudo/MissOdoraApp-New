@@ -296,8 +296,10 @@ export default function AdminScreen({ navigation }) {
   const [flashFermeturePhase, setFlashFermeturePhase] = useState("");
   const [flashPublicationId, setFlashPublicationId] = useState("");
   const [flashPublicationPhase, setFlashPublicationPhase] = useState("");
+  const [flashArchiveHistoriqueId, setFlashArchiveHistoriqueId] = useState("");
   const verrouPublicationFlash = useRef("");
   const verrouFermetureFlash = useRef("");
+  const verrouArchiveHistoriqueFlash = useRef("");
   const chargementFlashRef = useRef({
     enCours: false,
     relancer: false,
@@ -1071,6 +1073,95 @@ export default function AdminScreen({ navigation }) {
     );
   };
 
+  const supprimerCampagneHistorique = (campagne) => {
+    const campaignId = String(campagne?.campaignId || "").trim();
+    if (!campaignId) {
+      Alert.alert("Erreur", "Identifiant de campagne manquant.");
+      return;
+    }
+    if (
+      verrouPublicationFlash.current ||
+      verrouFermetureFlash.current ||
+      verrouArchiveHistoriqueFlash.current
+    ) {
+      return;
+    }
+    verrouArchiveHistoriqueFlash.current = campaignId;
+    setFlashArchiveHistoriqueId(campaignId);
+
+    const libererVerrou = () => {
+      if (verrouArchiveHistoriqueFlash.current === campaignId) {
+        verrouArchiveHistoriqueFlash.current = "";
+      }
+      setFlashArchiveHistoriqueId((actuel) =>
+        actuel === campaignId ? "" : actuel,
+      );
+    };
+    let demandeLancee = false;
+
+    Alert.alert(
+      "Supprimer de l'historique",
+      `Retirer la campagne ${campaignId} de l'historique ? Les commandes, paiements, factures et réservations seront conservés.`,
+      [
+        { text: "Annuler", style: "cancel", onPress: libererVerrou },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: async () => {
+            demandeLancee = true;
+            try {
+              const token = await getAdminToken();
+              const response = await fetch(
+                `${API_URL}/admin/flash-campaigns/${encodeURIComponent(campaignId)}/archive-historique`,
+                {
+                  method: "POST",
+                  headers: { Authorization: `Bearer ${token}` },
+                },
+              );
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok) {
+                throw new Error(
+                  messageReponseApi(response, data, "Opération impossible."),
+                );
+              }
+              if (
+                data.success !== true ||
+                data.historyArchived !== true ||
+                data.campagne?.historyArchived !== true
+              ) {
+                throw new Error(
+                  "Le serveur n'a pas confirmé le retrait de l'historique.",
+                );
+              }
+              setFlashCampagnes((precedentes) =>
+                precedentes.filter(
+                  (item) => String(item?.campaignId || "") !== campaignId,
+                ),
+              );
+              Alert.alert(
+                "MissOdora",
+                data.dejaArchivee === true
+                  ? "Cette campagne était déjà retirée de l'historique."
+                  : "Campagne retirée de l'historique. Les données associées sont conservées.",
+              );
+              await loadFlashCampaigns();
+            } catch (err) {
+              Alert.alert("Erreur", err.message);
+            } finally {
+              libererVerrou();
+            }
+          },
+        },
+      ],
+      {
+        cancelable: true,
+        onDismiss: () => {
+          if (!demandeLancee) libererVerrou();
+        },
+      },
+    );
+  };
+
   const publishFlashCampaign = (campagne) => {
     const campaignId = String(campagne?.campaignId || "").trim();
     if (
@@ -1396,8 +1487,9 @@ export default function AdminScreen({ navigation }) {
   const campagnesHistorique = trierCampagnesHistorique(
     flashCampagnes.filter(
       (campagne) =>
-        campagne?.presentation?.espace === "historique" ||
-        brouillonFerme(campagne),
+        campagne?.historyArchived !== true &&
+        (campagne?.presentation?.espace === "historique" ||
+          brouillonFerme(campagne)),
     ),
   );
   const nombreCampagnesNonClassees = flashCampagnes.filter((campagne) => {
@@ -1469,6 +1561,20 @@ export default function AdminScreen({ navigation }) {
             </Text>
           ))
         )}
+        <TouchableOpacity
+          style={[
+            styles.primaryButton,
+            { backgroundColor: "#8b2525", marginTop: 12 },
+          ]}
+          onPress={() => supprimerCampagneHistorique(campagne)}
+          disabled={flashArchiveHistoriqueId !== ""}
+        >
+          <Text style={styles.primaryButtonText}>
+            {flashArchiveHistoriqueId === campagne?.campaignId
+              ? "Suppression..."
+              : "Supprimer"}
+          </Text>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -2194,8 +2300,9 @@ export default function AdminScreen({ navigation }) {
         >
           <Text style={styles.sectionTitle}>Historique des ventes flash</Text>
           <Text style={styles.detail}>
-            Consultation uniquement. Cet onglet ne publie, ne ferme et ne
-            supprime aucune campagne.
+            Les campagnes terminées peuvent être retirées de cette liste. Les
+            données de commande, paiement, facture et réservation sont
+            conservées.
           </Text>
           {flashCampagnesLoading ? (
             <View style={styles.center}>
