@@ -1015,7 +1015,13 @@ export default function ProfilEditScreen({ navigation, route }) {
         <View style={styles.topHeader}>
           <TouchableOpacity
             style={styles.backIconButton}
-            onPress={() => navigation?.goBack?.()}
+            onPress={() => {
+              if (navigation?.canGoBack?.()) {
+                navigation.goBack();
+                return;
+              }
+              navigation?.navigate?.("Accueil");
+            }}
             activeOpacity={0.8}
           >
             <Ionicons

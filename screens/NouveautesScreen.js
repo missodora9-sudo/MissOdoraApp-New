@@ -1,5 +1,5 @@
 // screens/NouveautesScreen.js - VERSION SIMPLIFIÉE (sans description)
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -16,6 +16,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Icon from "react-native-vector-icons/MaterialIcons";
 import { usePanier } from "../context/PanierContext";
+import { useDisponibilite } from "../context/DisponibiliteContext";
+import { useFocusEffect } from "@react-navigation/native";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import { produitsParMarque } from "../data/produitsData";
 import { getPrixByProduitEtContenance } from "../data/prixParContenance";
@@ -31,7 +33,14 @@ const NEWS_BG =
 export default function NouveautesScreen({ navigation }) {
   const { t, i18n } = useAppTranslation();
   const { ajouterAuPanier } = usePanier();
+  const { statutProduit, rafraichir } = useDisponibilite();
   const [imageErrors, setImageErrors] = useState({});
+
+  useFocusEffect(
+    useCallback(() => {
+      rafraichir();
+    }, [rafraichir]),
+  );
   const [searchQuery, setSearchQuery] = useState("");
 
   // Filtrer les nouveaux produits
@@ -163,7 +172,7 @@ export default function NouveautesScreen({ navigation }) {
       notes: produit.notes || t("newPerfumeNotes"),
     };
 
-    ajouterAuPanier(articlePanier);
+    if (ajouterAuPanier(articlePanier) === false) return;
 
     Alert.alert(
       t("addedToCart"),
@@ -291,9 +300,20 @@ export default function NouveautesScreen({ navigation }) {
           </View>
 
           {/* Bouton ajouter plus petit avec icône chariot */}
+          {statutProduit(item.id) !== "disponible" && (
+            <Text style={{ color: "#d4af37", fontSize: 11, marginBottom: 4 }}>
+              {statutProduit(item.id) === "indisponible"
+                ? "Indisponible"
+                : "Disponibilité non confirmée"}
+            </Text>
+          )}
           <TouchableOpacity
-            style={styles.addButton}
+            style={[
+              styles.addButton,
+              statutProduit(item.id) !== "disponible" && { opacity: 0.45 },
+            ]}
             onPress={() => handleAddToCart(item)}
+            disabled={statutProduit(item.id) !== "disponible"}
             activeOpacity={0.8}
           >
             <Icon

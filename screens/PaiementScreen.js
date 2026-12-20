@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -8,13 +8,15 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  BackHandler,
 } from "react-native";
 import { useCommandes } from "../context/CommandesContext";
 import { useAuth } from "../context/AuthContext";
-import { auth } from "../src/firebaseConfig";
+import { auth, db } from "../src/firebaseConfig";
+import { doc, getDoc } from "firebase/firestore";
 import { prixParContenance } from "../data/prixParContenance";
 import { produitsParMarque } from "../data/produitsData";
-import { useNavigation, useRoute } from "@react-navigation/native";
+import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 import * as MailComposer from "expo-mail-composer";
 import * as FileSystem from "expo-file-system/legacy";
 import { CardField, useStripe } from "@stripe/stripe-react-native";
@@ -35,6 +37,8 @@ const MESSAGE_PAIEMENT_INCERTAIN =
   "Le résultat du paiement est incertain. Ne lancez pas un second paiement.";
 const MESSAGE_PAIEMENT_NON_CONFIRME =
   "Le paiement n'est pas confirmé. Vous pouvez réessayer.";
+const MESSAGE_VERIFICATION_MANUELLE =
+  "Le paiement précédent doit être vérifié manuellement. Aucun nouveau paiement n'a été lancé.";
 
 const MESSAGES_STATUT_STRIPE = {
   requires_payment_method:
@@ -97,6 +101,8 @@ const CODES_REFUS_AVANT_CREATION_STRIPE = new Set([
   "MONTANT_ARTICLE_INVALIDE",
   "MONTANT_COMMANDE_INVALIDE",
   "RESERVATION_FLASH_ABSENTE",
+  "PRODUCT_UNAVAILABLE",
+  "DISPONIBILITE_INDISPONIBLE",
 ]);
 function normaliserStatutStripe(statutBrut) {
   if (typeof statutBrut !== "string" || !statutBrut.trim()) {
@@ -112,6 +118,14 @@ function normaliserStatutStripe(statutBrut) {
 
 function statutStripe(paymentIntent) {
   return normaliserStatutStripe(paymentIntent?.status);
+}
+
+function statutTentativeCommande(commande) {
+  return String(commande?.paymentCreationAttempt?.status || "").trim();
+}
+
+function identifiantPaymentIntentCommande(commande) {
+  return String(commande?.stripePaymentIntentId || "").trim();
 }
 
 function classeErreurSdk(error) {
@@ -492,6 +506,8 @@ export default function PaiementScreen() {
   const route = useRoute();
   const { commande } = route.params;
   const [commandeAffichee, setCommandeAffichee] = useState(commande);
+  const commandeAfficheeRef = useRef(commande);
+  commandeAfficheeRef.current = commandeAffichee;
   const [messagePrixFlash, setMessagePrixFlash] = useState("");
   const [paiementInterrompu, setPaiementInterrompu] = useState("");
   const { mettreAJourCommande, commandes, getCommandeByGuestOrderId } = useCommandes();
@@ -524,6 +540,36 @@ useEffect(() => {
   const commandeIdValidePaiementRef = useRef("");
   const commandeRouteId = commande?.id ? String(commande.id) : "";
   const commandeRouteIdPrecedentRef = useRef(commandeRouteId);
+  const ecranMonteRef = useRef(true);
+  const saisieFacturationRef = useRef(false);
+  const uidPrefillRef = useRef("");
+  const ouverturePrefillRef = useRef(0);
+  const nettoyageSortieFaitRef = useRef(false);
+  const loadingRef = useRef(false);
+  const factureEnCoursRef = useRef(false);
+  const guestOrderIdPaiementRef = useRef("");
+  const commandeRouteIdGuestRef = useRef(commandeRouteId);
+  const resolutionCommandeRef = useRef(null);
+  const commandeIdRepriseRef = useRef("");
+  const paymentIntentIdRepriseRef = useRef("");
+
+  const memoriserGuestOrderId = (valeur) => {
+    const identifiant = String(valeur || "");
+    if (!identifiant || guestOrderIdPaiementRef.current) return;
+    if (identifiant.startsWith("CMD-") && !identifiant.startsWith("DUBAI-CMD-")) {
+      return;
+    }
+    guestOrderIdPaiementRef.current = identifiant;
+  };
+
+  if (commandeRouteIdGuestRef.current !== commandeRouteId) {
+    commandeRouteIdGuestRef.current = commandeRouteId;
+    guestOrderIdPaiementRef.current = "";
+  }
+  memoriserGuestOrderId(commande?.guestOrderId);
+  memoriserGuestOrderId(commandeAffichee?.guestOrderId);
+  memoriserGuestOrderId(commande?.id);
+  memoriserGuestOrderId(commandeAffichee?.id);
 
   useEffect(() => {
     if (commandeRouteIdPrecedentRef.current === commandeRouteId) return;
@@ -541,8 +587,26 @@ useEffect(() => {
   const [reduction, setReduction] = useState(0);
   const [verifyingPromo, setVerifyingPromo] = useState(false);
   const [cardFieldFocused, setCardFieldFocused] = useState(false);
+  const cardFieldRef = useRef(null);
+  const [cleChampCarte, setCleChampCarte] = useState(
+    commande?.id ? String(commande.id) : "carte",
+  );
+  const commandeAchatPrecedentRef = useRef(
+    commande?.id ? String(commande.id) : "",
+  );
   const [verrouPaiement, setVerrouPaiement] = useState("");
   const [messageVerification, setMessageVerification] = useState("");
+  const [ouverturePaiement, setOuverturePaiement] = useState(0);
+  const [repriseAchat, setRepriseAchat] = useState(0);
+
+  const demanderRepriseAchat = () => {
+    setRepriseAchat((actuelle) => actuelle + 1);
+  };
+
+  const definirChargement = (enCours) => {
+    loadingRef.current = enCours;
+    setLoading(enCours);
+  };
 
   const montant = calculerMontantCommeServeur(commandeAffichee, reduction);
   const reductionCentimes = montant.ok
@@ -558,6 +622,50 @@ useEffect(() => {
       "incertain",
     ].includes(verrou);
   };
+
+  // Un nouvel identifiant de commande dans la route indique un nouvel achat.
+  // La migration invité → compte conserve le même achat et ne doit pas vider la carte.
+  useEffect(() => {
+    if (!commandeRouteId || commandeAchatPrecedentRef.current === commandeRouteId) {
+      return;
+    }
+
+    const affichee = commandeAfficheeRef.current;
+    const memeAchat =
+      String(affichee?.id || "") === commandeRouteId ||
+      String(affichee?.guestOrderId || "") === commandeRouteId;
+    if (memeAchat) {
+      commandeAchatPrecedentRef.current = commandeRouteId;
+      return;
+    }
+
+    if (
+      loadingRef.current ||
+      confirmationEnCoursRef.current ||
+      factureEnCoursRef.current ||
+      verrouRef.current === "en_cours" ||
+      verrouRef.current === "incertain"
+    ) {
+      return;
+    }
+
+    commandeAchatPrecedentRef.current = commandeRouteId;
+    commandeIdValidePaiementRef.current = "";
+    paymentConfirmedRef.current = false;
+    paymentProcessingRef.current = false;
+    secretReutilisableRef.current = "";
+    definirVerrou("");
+    setMessageVerification("");
+    setCommandeAffichee(commande);
+    setCardDetails(null);
+    setCardFieldFocused(false);
+    setCodePromo("");
+    setCodePromoAccepte("");
+    setReduction(0);
+    setPaiementInterrompu("");
+    setMessagePrixFlash("");
+    setCleChampCarte(commandeRouteId);
+  }, [commandeRouteId, commande, loading, verrouPaiement, repriseAchat]);
 
   const parametresConfirmation = () => ({
     paymentMethodType: "Card",
@@ -577,22 +685,199 @@ useEffect(() => {
     },
   });
 
+  const commandeEnregistreePourUtilisateur = (commandeLue) => {
+    const uidFirebase = auth.currentUser?.uid ? String(auth.currentUser.uid) : "";
+    if (!commandeLue?.id || !user?.uid || !uidFirebase) return false;
+    if (String(user.uid) !== uidFirebase) return false;
+    if (String(commandeLue.userId || "") !== uidFirebase) return false;
+    if (commandeLue.temp !== false) return false;
+    return true;
+  };
+
+  const lireCommandeFirestore = async (commandeId) => {
+    const snap = await getDoc(doc(db, "commandes", String(commandeId)));
+    if (!snap.exists()) return { existe: false, commande: null };
+    return {
+      existe: true,
+      commande: {
+        ...snap.data(),
+        id: snap.id,
+      },
+    };
+  };
+
+  const lectureRefuseeParPermission = (erreur) =>
+    erreur?.code === "permission-denied" ||
+    String(erreur?.message || "").includes("insufficient permissions");
+
   const resoudreCommandePayable = async () => {
-    const idAffiche = commandeAffichee?.id;
-    if (!idAffiche) return null;
-    if (!String(idAffiche).startsWith("DUBAI-CMD-")) {
-      return commandeAffichee;
+    if (resolutionCommandeRef.current) {
+      return resolutionCommandeRef.current;
     }
-    const migree = await getCommandeByGuestOrderId(idAffiche);
-    if (!migree?.id || migree.userId !== user?.uid) return null;
-    if (String(migree.id).startsWith("DUBAI-CMD-")) return null;
-    setCommandeAffichee(migree);
-    return migree;
+
+    const resolution = (async () => {
+      const idAffiche = commandeAffichee?.id ? String(commandeAffichee.id) : "";
+      const uidFirebase = auth.currentUser?.uid
+        ? String(auth.currentUser.uid)
+        : "";
+      if (!idAffiche || !user?.uid || isGuest) return null;
+      if (!uidFirebase || uidFirebase !== String(user.uid)) {
+        console.error("[PAIEMENT] Session ou UID incohérent");
+        return null;
+      }
+
+      memoriserGuestOrderId(commandeAffichee?.guestOrderId);
+      memoriserGuestOrderId(commande?.guestOrderId);
+      const guestOrderIdConserve = String(guestOrderIdPaiementRef.current || "");
+      const proprietaireAffiche = String(
+        commandeAffichee?.userId || commande?.userId || "",
+      );
+      const ancienIdentifiantInvite =
+        idAffiche.startsWith("DUBAI-CMD-") &&
+        (proprietaireAffiche.startsWith("guest_") ||
+          (proprietaireAffiche !== uidFirebase &&
+            commandeAffichee?.temp !== false));
+
+      let lectureDirecte = null;
+      if (!ancienIdentifiantInvite) {
+        try {
+          lectureDirecte = await lireCommandeFirestore(idAffiche);
+        } catch (erreur) {
+          const refusPermission = lectureRefuseeParPermission(erreur);
+          console.error(
+            refusPermission
+              ? "[PAIEMENT] Lecture directe refusée par les permissions:"
+              : "[PAIEMENT] Lecture directe de la commande impossible:",
+            idAffiche,
+            erreur,
+          );
+          const identifiantInvitePossible =
+            idAffiche.startsWith("DUBAI-CMD-") ||
+            idAffiche === guestOrderIdConserve;
+          if (!refusPermission || !identifiantInvitePossible) {
+            return null;
+          }
+        }
+      } else if (__DEV__) {
+        console.log(
+          "[PAIEMENT] Ancien identifiant invité non lu dans Firestore:",
+          idAffiche,
+        );
+      }
+
+      if (lectureDirecte?.existe) {
+        const commandeLue = lectureDirecte.commande;
+        if (!commandeEnregistreePourUtilisateur(commandeLue)) {
+          console.error(
+            "[PAIEMENT] Commande lue refusée : propriétaire ou statut temp incohérent",
+          );
+          return null;
+        }
+        if (
+          guestOrderIdConserve &&
+          commandeLue.guestOrderId &&
+          String(commandeLue.guestOrderId) !== guestOrderIdConserve
+        ) {
+          console.error(
+            "[PAIEMENT] guestOrderId incohérent sur la commande lue",
+          );
+          return null;
+        }
+        if (commandeLue.id !== commandeAffichee?.id) {
+          setCommandeAffichee(commandeLue);
+        }
+        return commandeLue;
+      }
+
+      if (lectureDirecte && !lectureDirecte.existe) {
+        console.log(
+          "[PAIEMENT] Document absent pour l'identifiant affiché:",
+          idAffiche,
+        );
+      }
+
+      const idRechercheInvite =
+        guestOrderIdConserve ||
+        (ancienIdentifiantInvite || idAffiche.startsWith("DUBAI-CMD-")
+          ? idAffiche
+          : "");
+      if (!idRechercheInvite) {
+        console.error(
+          "[PAIEMENT] Commande migrée introuvable : ancien identifiant invité indisponible",
+        );
+        return null;
+      }
+
+      let migree;
+      try {
+        migree = await getCommandeByGuestOrderId(idRechercheInvite);
+      } catch (erreur) {
+        console.error(
+          "[PAIEMENT] Recherche de la commande migrée impossible:",
+          erreur,
+        );
+        return null;
+      }
+
+      if (
+        !migree?.id ||
+        String(migree.id) === idRechercheInvite ||
+        String(migree.guestOrderId || "") !== idRechercheInvite
+      ) {
+        console.error("[PAIEMENT] Commande migrée introuvable");
+        return null;
+      }
+
+      let lectureMigree;
+      try {
+        lectureMigree = await lireCommandeFirestore(migree.id);
+      } catch (erreur) {
+        console.error(
+          lectureRefuseeParPermission(erreur)
+            ? "[PAIEMENT] Lecture de la commande migrée refusée par les permissions:"
+            : "[PAIEMENT] Lecture de la commande migrée impossible:",
+          migree.id,
+          erreur,
+        );
+        return null;
+      }
+
+      if (!lectureMigree.existe) {
+        console.error(
+          "[PAIEMENT] Document migré absent après relecture Firestore",
+        );
+        return null;
+      }
+
+      if (
+        !commandeEnregistreePourUtilisateur(lectureMigree.commande) ||
+        String(lectureMigree.commande.guestOrderId || "") !== idRechercheInvite
+      ) {
+        console.error(
+          "[PAIEMENT] Commande migrée refusée après relecture Firestore",
+        );
+        return null;
+      }
+
+      if (lectureMigree.commande.id !== commandeAffichee?.id) {
+        setCommandeAffichee(lectureMigree.commande);
+      }
+      return lectureMigree.commande;
+    })();
+
+    resolutionCommandeRef.current = resolution;
+    try {
+      return await resolution;
+    } finally {
+      if (resolutionCommandeRef.current === resolution) {
+        resolutionCommandeRef.current = null;
+      }
+    }
   };
 
   const enregistrerFacturation = async () => {
     const commandePayable = await resoudreCommandePayable();
-    if (!commandePayable?.id || String(commandePayable.id).startsWith("DUBAI-CMD-")) {
+    if (!commandeEnregistreePourUtilisateur(commandePayable)) {
       Alert.alert(
         "Erreur",
         "Votre commande est encore en cours de récupération. Aucun paiement n'a été lancé.",
@@ -640,7 +925,6 @@ useEffect(() => {
       paymentConfirmedRef.current = true;
       definirVerrou("confirme");
       setMessageVerification("");
-      resetAllFields();
 
       Alert.alert(
         "Paiement réussi ✅",
@@ -653,7 +937,13 @@ useEffect(() => {
           {
             text: "Recevoir la facture",
             onPress: async () => {
-              await envoyerFactureParMail();
+              factureEnCoursRef.current = true;
+              try {
+                await envoyerFactureParMail();
+              } finally {
+                factureEnCoursRef.current = false;
+                demanderRepriseAchat();
+              }
               navigation.navigate("MesCommandes");
             },
           },
@@ -690,6 +980,102 @@ useEffect(() => {
       decision.message,
     );
   };
+  const placerPaiementEnVerification = (
+    message,
+    titre = "Paiement à vérifier",
+  ) => {
+    secretReutilisableRef.current = "";
+    definirVerrou("incertain");
+    setMessageVerification(message || MESSAGE_PAIEMENT_INCERTAIN);
+    Alert.alert(titre, message || MESSAGE_PAIEMENT_INCERTAIN);
+  };
+
+  const obtenirJetonPaiement = async () => {
+    const utilisateur = auth.currentUser;
+    if (!utilisateur) return "";
+
+    try {
+      const idToken = await utilisateur.getIdToken();
+      return typeof idToken === "string" ? idToken.trim() : "";
+    } catch {
+      return "";
+    }
+  };
+
+  const demanderRecuperationPaiement = async (commandeId) => {
+    const idToken = await obtenirJetonPaiement();
+    if (!idToken) {
+      return {
+        ok: false,
+        authentification: false,
+        reseau: false,
+        data: null,
+      };
+    }
+
+    try {
+      let derniereReponse = null;
+
+      for (let tentative = 0; tentative < 3; tentative += 1) {
+        const response = await fetch(`${API_BASE_URL}/recover-payment-intent`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ commandeId }),
+        });
+        const data = lireCorpsJson(await response.text());
+        derniereReponse = {
+          ok: response.ok,
+          authentification: true,
+          reseau: false,
+          data,
+        };
+
+        if (
+          response.ok ||
+          data?.error !== "RECUPERATION_DEJA_EN_COURS_OU_TENTATIVE_MODIFIEE" ||
+          tentative === 2
+        ) {
+          return derniereReponse;
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+
+      return derniereReponse;
+    } catch (error) {
+      console.error("[Paiement] Récupération du paiement impossible:", error);
+      return {
+        ok: false,
+        authentification: true,
+        reseau: true,
+        data: null,
+      };
+    }
+  };
+
+  const relireCommandeApresRecuperation = async (
+    commandeId,
+    paymentIntentId,
+  ) => {
+    const commandeRelue = await resoudreCommandePayable();
+    if (
+      !commandeRelue?.id ||
+      String(commandeRelue.id) !== String(commandeId) ||
+      !commandeEnregistreePourUtilisateur(commandeRelue)
+    ) {
+      return null;
+    }
+
+    if (identifiantPaymentIntentCommande(commandeRelue) !== paymentIntentId) {
+      return null;
+    }
+
+    return commandeRelue;
+  };
+
   const confirmerSecretExistant = async () => {
     const secret = secretReutilisableRef.current;
 
@@ -700,23 +1086,144 @@ useEffect(() => {
     )
       return;
 
+    confirmationEnCoursRef.current = true;
     commandeIdValidePaiementRef.current = "";
-    setLoading(true);
+    definirChargement(true);
 
     try {
-      const commandeIdPaiement = await enregistrerFacturation();
+      const commandePayable = await resoudreCommandePayable();
+      const commandeIdPaiement = commandePayable?.id
+        ? String(commandePayable.id)
+        : "";
 
-      if (!commandeIdPaiement) {
+      if (
+        !commandeIdPaiement ||
+        !commandeEnregistreePourUtilisateur(commandePayable)
+      ) {
         definirVerrou("reprise");
+        Alert.alert(
+          "Paiement à vérifier",
+          "La commande de ce paiement n'a pas pu être vérifiée. Aucune confirmation n'a été lancée.",
+        );
         return;
       }
 
-      confirmationEnCoursRef.current = true;
+      if (
+        commandeIdRepriseRef.current &&
+        commandeIdRepriseRef.current !== commandeIdPaiement
+      ) {
+        placerPaiementEnVerification(
+          "Le paiement retrouvé ne correspond pas à cette commande. Aucune confirmation n'a été lancée.",
+        );
+        return;
+      }
+
+      const paymentIntentAttendu = String(
+        paymentIntentIdRepriseRef.current ||
+          identifiantPaymentIntentCommande(commandePayable) ||
+          "",
+      ).trim();
+      const paymentIntentCommande =
+        identifiantPaymentIntentCommande(commandePayable);
+
+      if (
+        !paymentIntentAttendu ||
+        (paymentIntentCommande && paymentIntentCommande !== paymentIntentAttendu)
+      ) {
+        placerPaiementEnVerification(
+          "Le paiement retrouvé ne correspond pas à cette commande. Aucune confirmation n'a été lancée.",
+        );
+        return;
+      }
+
+      const recuperation = await demanderRecuperationPaiement(commandeIdPaiement);
+
+      if (!recuperation.authentification) {
+        placerPaiementEnVerification(
+          "Authentification indisponible. Aucune confirmation n'a été lancée.",
+        );
+        return;
+      }
+
+      if (recuperation.reseau || !recuperation.ok) {
+        const codeErreur = recuperation.data?.error;
+        const verificationManuelle =
+          recuperation.data?.manualReview === true ||
+          codeErreur === "RECUPERATION_MANUELLE_REQUISE" ||
+          codeErreur === "PAYMENT_INTENT_ANNULE_VERIFICATION_REQUISE";
+        const message = verificationManuelle
+          ? recuperation.data?.message || MESSAGE_VERIFICATION_MANUELLE
+          : recuperation.data?.message ||
+            recuperation.data?.error ||
+            MESSAGE_PAIEMENT_INCERTAIN;
+
+        placerPaiementEnVerification(
+          message,
+          verificationManuelle
+            ? "Vérification manuelle nécessaire"
+            : "Paiement à vérifier",
+        );
+        return;
+      }
+
+      const data = recuperation.data;
+      const paymentIntentRecu = String(data?.paymentIntentId || "").trim();
+
+      if (!paymentIntentRecu || paymentIntentRecu !== paymentIntentAttendu) {
+        placerPaiementEnVerification(
+          "Le paiement récupéré ne correspond pas à cette commande. Aucune confirmation n'a été lancée.",
+        );
+        return;
+      }
+
+      const commandeRelue = await relireCommandeApresRecuperation(
+        commandeIdPaiement,
+        paymentIntentRecu,
+      );
+
+      if (!commandeRelue) {
+        placerPaiementEnVerification(
+          "Le paiement récupéré ne correspond pas à cette commande. Aucune confirmation n'a été lancée.",
+        );
+        return;
+      }
+
+      if (data?.alreadyPaid === true) {
+        commandeIdValidePaiementRef.current = commandeIdPaiement;
+        appliquerDecisionStripe({ type: "succes" });
+        return;
+      }
+
+      if (data?.status === "processing") {
+        secretReutilisableRef.current = "";
+        definirVerrou("en_cours");
+        setMessageVerification(MESSAGE_PAIEMENT_EN_COURS);
+        Alert.alert("Paiement en cours", MESSAGE_PAIEMENT_EN_COURS);
+        return;
+      }
+
+      const secretRecupere =
+        typeof data?.clientSecret === "string" ? data.clientSecret.trim() : "";
+
+      if (data?.status !== "recovered" || !secretRecupere) {
+        placerPaiementEnVerification(MESSAGE_PAIEMENT_INCERTAIN);
+        return;
+      }
+
+      secretReutilisableRef.current = secretRecupere;
 
       const { paymentIntent, error } = await confirmPayment(
-        secret,
+        secretRecupere,
         parametresConfirmation(),
       );
+
+      if (
+        paymentIntent?.id &&
+        String(paymentIntent.id) !== paymentIntentAttendu
+      ) {
+        placerPaiementEnVerification(MESSAGE_PAIEMENT_INCERTAIN, "Paiement non confirmé");
+        return;
+      }
 
       const decisionPaiement = decisionStatutStripe({ error, paymentIntent });
       if (!error && decisionPaiement.type === "succes") {
@@ -725,35 +1232,43 @@ useEffect(() => {
       appliquerDecisionStripe(decisionPaiement);
     } catch (err) {
       console.error("Erreur confirmation paiement existant:", err);
-      secretReutilisableRef.current = "";
-      definirVerrou("incertain");
-      setMessageVerification(MESSAGE_PAIEMENT_INCERTAIN);
-
-      Alert.alert("Paiement non confirmé", MESSAGE_PAIEMENT_INCERTAIN);
+      placerPaiementEnVerification(
+        MESSAGE_PAIEMENT_INCERTAIN,
+        "Paiement non confirmé",
+      );
     } finally {
       confirmationEnCoursRef.current = false;
-      setLoading(false);
+      definirChargement(false);
+      demanderRepriseAchat();
+
+      if (
+        !paymentConfirmedRef.current &&
+        (!verrouRef.current || verrouRef.current === "reprise")
+      ) {
+        paymentProcessingRef.current = false;
+      }
     }
   };
   // --- Fonction pour RÉINITIALISER TOUS LES CHAMPS ---
   const resetAllFields = () => {
+    if (!ecranMonteRef.current || nettoyageSortieFaitRef.current) return;
+    nettoyageSortieFaitRef.current = true;
     console.log("🔄 Réinitialisation de tous les champs du formulaire");
 
     // Réinitialiser le formulaire d'adresse
     setFormData(initialFormState);
 
-    // Réinitialiser les détails de la carte bancaire
+    // Vider le champ natif sans le démonter, pour conserver la référence Stripe.
     setCardDetails(null);
+    cardFieldRef.current?.clear?.();
 
     // Réinitialiser le code promo
     setCodePromo("");
+    setCodePromoAccepte("");
     setReduction(0);
 
     // Réinitialiser le focus
     setCardFieldFocused(false);
-
-    // Scroll vers le haut pour une meilleure expérience
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
 
     // Réinitialiser l'état de vérification
     setVerifyingPromo(false);
@@ -761,20 +1276,112 @@ useEffect(() => {
     setPaiementInterrompu("");
   };
 
-  // --- Effets pour pré-remplissage (UNIQUEMENT au chargement) ---
-  useEffect(() => {
-    if (authLoading) return;
+  const sortiePaiementBloquee = () =>
+    loadingRef.current ||
+    confirmationEnCoursRef.current ||
+    factureEnCoursRef.current;
 
-    if (user && !isGuest && user.adresse) {
-      setFormData({
-        adresse: user.adresse.adresse || "",
-        ville: user.adresse.ville || "",
-        codePostal: user.adresse.codePostal || "",
-      });
-    } else {
-      setFormData(initialFormState);
+  const quitterEcranPaiement = () => {
+    if (sortiePaiementBloquee()) return;
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+      return;
     }
-  }, [user, isGuest, commande, authLoading]);
+    navigation.navigate("Accueil");
+  };
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("beforeRemove", (event) => {
+      if (sortiePaiementBloquee()) {
+        event.preventDefault();
+        return;
+      }
+      resetAllFields();
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          if (sortiePaiementBloquee()) return true;
+          if (navigation.canGoBack()) return false;
+          navigation.navigate("Accueil");
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [navigation]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      nettoyageSortieFaitRef.current = false;
+      saisieFacturationRef.current = false;
+      setOuverturePaiement((actuelle) => actuelle + 1);
+      return () => {
+        if (!ecranMonteRef.current || sortiePaiementBloquee()) return;
+        resetAllFields();
+      };
+    }, []),
+  );
+
+  useEffect(() => {
+    ecranMonteRef.current = true;
+    return () => {
+      ecranMonteRef.current = false;
+    };
+  }, []);
+
+  const modifierChampFacturation = (champ, texte) => {
+    saisieFacturationRef.current = true;
+    setFormData((actuel) => ({ ...actuel, [champ]: texte }));
+  };
+
+  // Préremplissage à chaque nouvelle entrée sur Paiement, sans écraser une saisie en cours.
+  useEffect(() => {
+    if (!ouverturePaiement || authLoading) return;
+    if (!user && !isGuest) return;
+    if (sortiePaiementBloquee()) return;
+
+    const uidActuel = !isGuest && user?.uid ? String(user.uid) : "";
+    const sessionChangee =
+      uidPrefillRef.current !== "" && uidPrefillRef.current !== uidActuel;
+    if (sessionChangee) {
+      saisieFacturationRef.current = false;
+    }
+    uidPrefillRef.current = uidActuel;
+
+    const nouvelleOuverture = ouverturePrefillRef.current !== ouverturePaiement;
+    if (nouvelleOuverture) {
+      ouverturePrefillRef.current = ouverturePaiement;
+      if (!saisieFacturationRef.current) {
+        setCodePromo("");
+        setCodePromoAccepte("");
+        setReduction(0);
+        setCardDetails(null);
+      }
+    }
+
+    if (saisieFacturationRef.current) return;
+
+    if (!user || isGuest) {
+      setFormData(initialFormState);
+      return;
+    }
+
+    setFormData({
+      adresse:
+        typeof user.adresse?.adresse === "string" ? user.adresse.adresse : "",
+      ville: typeof user.adresse?.ville === "string" ? user.adresse.ville : "",
+      codePostal:
+        typeof user.adresse?.codePostal === "string"
+          ? user.adresse.codePostal
+          : "",
+    });
+  }, [ouverturePaiement, user, isGuest, authLoading]);
 
   // --- Fonction pour scroller automatiquement vers le champ actif ---
   const handleFieldFocus = (fieldName) => {
@@ -972,12 +1579,12 @@ useEffect(() => {
     const exigerChangementDeBase = options.exigerChangementDeBase === true;
     factureConfirmeeRef.current = null;
     const commandePayable = await resoudreCommandePayable();
-    if (!commandePayable?.id || String(commandePayable.id).startsWith("DUBAI-CMD-")) {
+    if (!commandeEnregistreePourUtilisateur(commandePayable)) {
       Alert.alert(
         "Prix flash",
         "Votre commande est encore en cours de récupération. Aucun paiement n’a été lancé.",
       );
-      setLoading(false);
+      definirChargement(false);
       return;
     }
     const articlesAvant = Array.isArray(commandeAffichee.articles)
@@ -1004,7 +1611,7 @@ useEffect(() => {
         corps?.confirmationRequise !== true
       ) {
         Alert.alert("Prix flash", messageEchecActualisation(corps?.error));
-        setLoading(false);
+        definirChargement(false);
         return;
       }
 
@@ -1016,7 +1623,7 @@ useEffect(() => {
             ? "La réponse du serveur modifie des quantités ou des articles qui devaient rester inchangés. Aucun paiement n’a été lancé."
             : "Le montant renvoyé par le serveur ne peut pas être affiché. Aucun paiement n’a été lancé.",
         );
-        setLoading(false);
+        definirChargement(false);
         return;
       }
 
@@ -1029,7 +1636,7 @@ useEffect(() => {
           "Montant",
           "Cet écart de montant ne vient pas d’un prix flash actualisable. Aucun paiement n’a été lancé.",
         );
-        setLoading(false);
+        definirChargement(false);
         return;
       }
 
@@ -1053,7 +1660,183 @@ useEffect(() => {
         "La mise à jour du prix flash a échoué. Vérifiez votre connexion. Aucun paiement n’a été lancé.",
       );
     }
-    setLoading(false);
+    definirChargement(false);
+  };
+
+  const conserverPaiementEnCours = (message) => {
+    secretReutilisableRef.current = "";
+    definirVerrou("en_cours");
+    setMessageVerification(message || MESSAGE_PAIEMENT_EN_COURS);
+    Alert.alert(
+      "Paiement en cours",
+      message ||
+        "Le paiement est toujours en cours. Vérifiez à nouveau plus tard. Ne lancez pas un second paiement.",
+    );
+  };
+
+  const reprendrePaymentIntentExistant = async (
+    commandePayable,
+    {
+      autoriserSansIdentifiant = false,
+      confirmerEnsuite = true,
+      conserverVerrouEnCours = false,
+    } = {},
+  ) => {
+    const commandeId = String(commandePayable?.id || "");
+    const paymentIntentAttendu = identifiantPaymentIntentCommande(commandePayable);
+    const statutTentative = statutTentativeCommande(commandePayable);
+    const echecVerification = (message, titre) => {
+      if (conserverVerrouEnCours) {
+        conserverPaiementEnCours(
+          message ||
+            "Le paiement n'a pas pu être vérifié pour le moment. Vérifiez à nouveau plus tard. Ne lancez pas un second paiement.",
+        );
+        return;
+      }
+      placerPaiementEnVerification(message, titre);
+    };
+
+    if (!commandeId || !commandeEnregistreePourUtilisateur(commandePayable)) {
+      echecVerification(
+        "La commande de ce paiement n'a pas pu être vérifiée. Aucun nouveau paiement n'a été lancé.",
+      );
+      return;
+    }
+
+    if (statutTentative === "created" && !paymentIntentAttendu) {
+      if (conserverVerrouEnCours) {
+        conserverPaiementEnCours(MESSAGE_VERIFICATION_MANUELLE);
+        return;
+      }
+      placerPaiementEnVerification(
+        MESSAGE_VERIFICATION_MANUELLE,
+        "Vérification manuelle nécessaire",
+      );
+      return;
+    }
+
+    if (!paymentIntentAttendu && !autoriserSansIdentifiant) {
+      echecVerification(
+        "Le paiement existant n'a pas pu être identifié. Aucun nouveau paiement n'a été lancé.",
+      );
+      return;
+    }
+
+    if (!paymentIntentAttendu && statutTentative !== "uncertain") {
+      echecVerification(
+        "Le paiement existant n'a pas pu être identifié. Aucun nouveau paiement n'a été lancé.",
+      );
+      return;
+    }
+
+    const recuperation = await demanderRecuperationPaiement(commandeId);
+
+    if (!recuperation.authentification) {
+      if (conserverVerrouEnCours) {
+        conserverPaiementEnCours(
+          "Authentification indisponible. Vérifiez à nouveau plus tard. Ne lancez pas un second paiement.",
+        );
+        return;
+      }
+      Alert.alert(
+        "Erreur",
+        "Authentification indisponible. Aucun paiement n'a été lancé.",
+      );
+      return;
+    }
+
+    if (recuperation.reseau || !recuperation.ok) {
+      const data = recuperation.data;
+      const paiementAnnule =
+        data?.error === "PAYMENT_INTENT_ANNULE_VERIFICATION_REQUISE";
+      const verificationManuelle =
+        data?.manualReview === true ||
+        data?.error === "RECUPERATION_MANUELLE_REQUISE" ||
+        paiementAnnule;
+      const message = paiementAnnule
+        ? "Le paiement précédent a été annulé. Il doit être vérifié avant toute nouvelle tentative. Aucun nouveau paiement n'a été lancé."
+        : data?.message ||
+          data?.error ||
+          "Le paiement existant n'a pas pu être récupéré. Aucun nouveau paiement n'a été lancé.";
+
+      if (conserverVerrouEnCours && !paiementAnnule) {
+        conserverPaiementEnCours(
+          `${message} Vérifiez à nouveau plus tard. Ne lancez pas un second paiement.`,
+        );
+        return;
+      }
+
+      placerPaiementEnVerification(
+        message,
+        verificationManuelle
+          ? "Vérification manuelle nécessaire"
+          : "Paiement à vérifier",
+      );
+      return;
+    }
+
+    const data = recuperation.data;
+    const paymentIntentRecu = String(data?.paymentIntentId || "").trim();
+    if (
+      !paymentIntentRecu ||
+      (paymentIntentAttendu && paymentIntentRecu !== paymentIntentAttendu)
+    ) {
+      echecVerification(
+        "Le paiement récupéré ne correspond pas à cette commande. Aucune confirmation n'a été lancée.",
+      );
+      return;
+    }
+
+    const commandeRelue = await relireCommandeApresRecuperation(
+      commandeId,
+      paymentIntentRecu,
+    );
+
+    if (!commandeRelue) {
+      echecVerification(
+        "Le paiement récupéré ne correspond pas à cette commande. Aucune confirmation n'a été lancée.",
+      );
+      return;
+    }
+
+    if (data?.alreadyPaid === true) {
+      commandeIdValidePaiementRef.current = commandeId;
+      appliquerDecisionStripe({ type: "succes" });
+      return;
+    }
+
+    if (data?.status === "processing") {
+      secretReutilisableRef.current = "";
+      definirVerrou("en_cours");
+      setMessageVerification(MESSAGE_PAIEMENT_EN_COURS);
+      Alert.alert("Paiement en cours", MESSAGE_PAIEMENT_EN_COURS);
+      return;
+    }
+
+    const secretRecupere =
+      typeof data?.clientSecret === "string" ? data.clientSecret.trim() : "";
+
+    if (data?.status === "recovered" && secretRecupere) {
+      commandeIdRepriseRef.current = commandeId;
+      paymentIntentIdRepriseRef.current = paymentIntentRecu;
+      secretReutilisableRef.current = secretRecupere;
+      definirVerrou("reprise");
+
+      if (confirmerEnsuite) {
+        await confirmerSecretExistant();
+        return;
+      }
+
+      const message =
+        "Un paiement existant a été retrouvé. Complétez les informations de votre carte puis appuyez sur le bouton pour le confirmer.";
+      setMessageVerification(message);
+      Alert.alert("Paiement retrouvé", message);
+      return;
+    }
+
+    echecVerification(
+      "La réponse de récupération du paiement est incomplète. Aucune confirmation n'a été lancée.",
+    );
   };
 
   // --- Paiement Stripe ---
@@ -1064,95 +1847,97 @@ useEffect(() => {
     }
 
     if (
-      (paymentProcessingRef.current && verrouRef.current !== "incertain") ||
-      loading
+      (paymentProcessingRef.current &&
+        verrouRef.current !== "incertain" &&
+        verrouRef.current !== "en_cours") ||
+      loading ||
+      loadingRef.current
     )
       return;
+
+    if (verrouRef.current === "en_cours") {
+      commandeIdValidePaiementRef.current = "";
+      paymentProcessingRef.current = true;
+      definirChargement(true);
+
+      try {
+        const commandePayable = await resoudreCommandePayable();
+        if (
+          !commandePayable?.id ||
+          !commandeEnregistreePourUtilisateur(commandePayable)
+        ) {
+          conserverPaiementEnCours(
+            "La commande de ce paiement n'a pas pu être vérifiée. Vérifiez à nouveau plus tard. Ne lancez pas un second paiement.",
+          );
+          return;
+        }
+
+        await reprendrePaymentIntentExistant(commandePayable, {
+          autoriserSansIdentifiant: false,
+          confirmerEnsuite: false,
+          conserverVerrouEnCours: true,
+        });
+      } catch (error) {
+        console.error("[Paiement] Vérification du paiement en cours impossible:", error);
+        conserverPaiementEnCours(
+          "Le paiement n'a pas pu être vérifié pour le moment. Vérifiez à nouveau plus tard. Ne lancez pas un second paiement.",
+        );
+      } finally {
+        definirChargement(false);
+        if (verrouRef.current === "en_cours") {
+          paymentProcessingRef.current = true;
+        } else if (
+          !paymentConfirmedRef.current &&
+          (!verrouRef.current || verrouRef.current === "reprise")
+        ) {
+          paymentProcessingRef.current = false;
+        }
+      }
+
+      return;
+    }
 
     if (verrouRef.current === "incertain") {
       const commandePayable = await resoudreCommandePayable();
       const commandeId = commandePayable?.id;
-      if (!commandeId || String(commandeId).startsWith("DUBAI-CMD-")) {
+      if (!commandeId || !commandeEnregistreePourUtilisateur(commandePayable)) {
         Alert.alert("Paiement à vérifier", MESSAGE_PAIEMENT_INCERTAIN);
         return;
       }
 
       commandeIdValidePaiementRef.current = "";
       paymentProcessingRef.current = true;
-      setLoading(true);
+      definirChargement(true);
 
       try {
-        const utilisateur = auth.currentUser;
-        if (!utilisateur) {
-          throw new Error("Authentification indisponible.");
-        }
+        const statutTentative = statutTentativeCommande(commandePayable);
+        const paymentIntentExistant =
+          identifiantPaymentIntentCommande(commandePayable);
 
-        const idToken = await utilisateur.getIdToken();
-        if (!idToken) {
-          throw new Error("Authentification indisponible.");
-        }
-
-        const response = await fetch(`${API_BASE_URL}/recover-payment-intent`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ commandeId }),
-        });
-
-        const data = lireCorpsJson(await response.text());
-
-        if (!response.ok) {
-          const message =
-            data?.message || data?.error || MESSAGE_PAIEMENT_INCERTAIN;
-
-          setMessageVerification(message);
-          Alert.alert(
-            data?.manualReview
-              ? "Vérification manuelle nécessaire"
-              : "Paiement à vérifier",
-            message,
+        if (statutTentative === "created" && !paymentIntentExistant) {
+          placerPaiementEnVerification(
+            MESSAGE_VERIFICATION_MANUELLE,
+            "Vérification manuelle nécessaire",
           );
           return;
         }
 
-        if (response.ok && data?.alreadyPaid === true) {
-          commandeIdValidePaiementRef.current = String(commandeId);
-          appliquerDecisionStripe({ type: "succes" });
-          return;
-        }
-
-        if (data?.status === "processing") {
-          definirVerrou("en_cours");
-          setMessageVerification(MESSAGE_PAIEMENT_EN_COURS);
-          Alert.alert("Paiement en cours", MESSAGE_PAIEMENT_EN_COURS);
-          return;
-        }
-
-        if (
-          data?.status === "recovered" &&
-          typeof data?.clientSecret === "string" &&
-          data.clientSecret.length > 0
-        ) {
-          secretReutilisableRef.current = data.clientSecret;
-          definirVerrou("reprise");
-
-          const message =
-            "Un paiement existant a été retrouvé. Complétez les informations de votre carte puis appuyez sur le bouton pour le confirmer.";
-          setMessageVerification(message);
-          Alert.alert("Paiement retrouvé", message);
-          return;
-        }
-
-        setMessageVerification(MESSAGE_PAIEMENT_INCERTAIN);
-        Alert.alert("Paiement à vérifier", MESSAGE_PAIEMENT_INCERTAIN);
+        await reprendrePaymentIntentExistant(commandePayable, {
+          autoriserSansIdentifiant:
+            !paymentIntentExistant && statutTentative === "uncertain",
+          confirmerEnsuite: false,
+        });
       } catch (error) {
         console.error("[Paiement] Récupération du paiement impossible:", error);
-        setMessageVerification(MESSAGE_PAIEMENT_INCERTAIN);
-        Alert.alert("Paiement à vérifier", MESSAGE_PAIEMENT_INCERTAIN);
+        placerPaiementEnVerification(MESSAGE_PAIEMENT_INCERTAIN);
       } finally {
-        setLoading(false);
+        definirChargement(false);
+        if (
+          !paymentConfirmedRef.current &&
+          (!verrouRef.current || verrouRef.current === "reprise")
+        ) {
+          paymentProcessingRef.current = false;
+        }
       }
 
       return;
@@ -1223,7 +2008,7 @@ useEffect(() => {
 
     commandeIdValidePaiementRef.current = "";
     paymentProcessingRef.current = true;
-    setLoading(true);
+    definirChargement(true);
 
     let creationDemarree = false;
     let confirmationDemarree = false;
@@ -1231,6 +2016,45 @@ useEffect(() => {
     try {
       if (!commandeAffichee?.id) {
         Alert.alert("Erreur", "Commande introuvable. Paiement interrompu.");
+        return;
+      }
+
+      const commandePayable = await resoudreCommandePayable();
+      if (!commandeEnregistreePourUtilisateur(commandePayable)) {
+        Alert.alert(
+          "Erreur",
+          "Votre commande est encore en cours de récupération. Aucun paiement n'a été lancé.",
+        );
+        return;
+      }
+
+      const statutTentative = statutTentativeCommande(commandePayable);
+      const paymentIntentExistant =
+        identifiantPaymentIntentCommande(commandePayable);
+
+      if (statutTentative === "created" && !paymentIntentExistant) {
+        placerPaiementEnVerification(
+          MESSAGE_VERIFICATION_MANUELLE,
+          "Vérification manuelle nécessaire",
+        );
+        return;
+      }
+
+      if (
+        paymentIntentExistant ||
+        statutTentative === "created" ||
+        statutTentative === "uncertain"
+      ) {
+        await reprendrePaymentIntentExistant(commandePayable, {
+          autoriserSansIdentifiant:
+            !paymentIntentExistant && statutTentative === "uncertain",
+          confirmerEnsuite: true,
+        });
+        return;
+      }
+
+      if (statutTentative === "creating" || statutTentative === "succeeded") {
+        placerPaiementEnVerification(MESSAGE_PAIEMENT_INCERTAIN);
         return;
       }
 
@@ -1358,9 +2182,29 @@ useEffect(() => {
           definirVerrou("");
           setMessageVerification("");
           Alert.alert(
+            codeErreur === "PRODUCT_UNAVAILABLE"
+              ? "Produit indisponible"
+              : codeErreur === "DISPONIBILITE_INDISPONIBLE"
+                ? "Disponibilité non confirmée"
+                : "Paiement refusé",
+            codeErreur === "PRODUCT_UNAVAILABLE"
+              ? corpsPaiement?.message ||
+                "Un produit de cette commande n'est plus disponible. Aucun paiement n'a été lancé."
+              : codeErreur === "DISPONIBILITE_INDISPONIBLE"
+                ? corpsPaiement?.message ||
+                  "La disponibilité des produits n'a pas pu être vérifiée. Aucun paiement n'a été lancé."
+                : corpsPaiement?.message ||
+                  "Le serveur a refusé la demande avant la création du paiement Stripe.",
+          );
+          return;
+        }
+
+        if (response.status === 409 && !codeErreur) {
+          definirVerrou("");
+          setMessageVerification("");
+          Alert.alert(
             "Paiement refusé",
-            corpsPaiement?.message ||
-              "Le serveur a refusé la demande avant la création du paiement Stripe.",
+            "Le serveur a refusé la demande, mais la réponse n'a pas pu être lue. Aucun nouveau paiement n'a été lancé automatiquement.",
           );
           return;
         }
@@ -1401,6 +2245,7 @@ useEffect(() => {
 
       secretReutilisableRef.current = clientSecret;
       confirmationDemarree = true;
+      confirmationEnCoursRef.current = true;
 
       const { paymentIntent, error } = await confirmPayment(
         clientSecret,
@@ -1429,7 +2274,9 @@ useEffect(() => {
         );
       }
     } finally {
-      setLoading(false);
+      confirmationEnCoursRef.current = false;
+      definirChargement(false);
+      demanderRepriseAchat();
 
       if (!verrouRef.current && !paymentConfirmedRef.current) {
         paymentProcessingRef.current = false;
@@ -1445,22 +2292,20 @@ useEffect(() => {
       showsVerticalScrollIndicator={false}
       keyboardDismissMode="on-drag"
     >
-      {navigation.canGoBack() && (
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={{
-            alignSelf: "flex-start",
-            paddingVertical: 10,
-            marginBottom: 8,
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-        >
-          <Text style={{ color: "#0c0f2e", fontSize: 16, fontWeight: "600" }}>
-            {"\u2190 Retour"}
-          </Text>
-        </TouchableOpacity>
-      )}
+      <TouchableOpacity
+        onPress={quitterEcranPaiement}
+        style={{
+          alignSelf: "flex-start",
+          paddingVertical: 10,
+          marginBottom: 8,
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Retour"
+      >
+        <Text style={{ color: "#0c0f2e", fontSize: 16, fontWeight: "600" }}>
+          {"\u2190 Retour"}
+        </Text>
+      </TouchableOpacity>
 
       <Text style={styles.title}>Paiement Sécurisé</Text>
 
@@ -1488,9 +2333,7 @@ useEffect(() => {
               style={styles.input}
               placeholder="Adresse complète"
               value={formData.adresse}
-              onChangeText={(text) =>
-                setFormData({ ...formData, adresse: text })
-              }
+              onChangeText={(text) => modifierChampFacturation("adresse", text)}
               returnKeyType="next"
               onSubmitEditing={() => villeRef.current?.focus()}
               blurOnSubmit={false}
@@ -1501,7 +2344,7 @@ useEffect(() => {
               style={styles.input}
               placeholder="Ville"
               value={formData.ville}
-              onChangeText={(text) => setFormData({ ...formData, ville: text })}
+              onChangeText={(text) => modifierChampFacturation("ville", text)}
               returnKeyType="next"
               onSubmitEditing={() => codePostalRef.current?.focus()}
               blurOnSubmit={false}
@@ -1514,7 +2357,7 @@ useEffect(() => {
               keyboardType="numeric"
               value={formData.codePostal}
               onChangeText={(text) =>
-                setFormData({ ...formData, codePostal: text })
+                modifierChampFacturation("codePostal", text)
               }
               returnKeyType="next"
               onSubmitEditing={() => setCardFieldFocused(true)}
@@ -1533,6 +2376,8 @@ useEffect(() => {
               }}
             >
               <CardField
+                key={cleChampCarte}
+                ref={cardFieldRef}
                 postalCodeEnabled={false}
                 placeholder={{ number: "4242 4242 4242 4242" }}
                 cardStyle={{
@@ -1702,10 +2547,12 @@ useEffect(() => {
             !!paiementInterrompu ||
             (!!verrouPaiement &&
               verrouPaiement !== "reprise" &&
-              verrouPaiement !== "incertain") ||
+              verrouPaiement !== "incertain" &&
+              verrouPaiement !== "en_cours") ||
             (!isGuest &&
               !cardDetails?.complete &&
-              verrouPaiement !== "incertain")) &&
+              verrouPaiement !== "incertain" &&
+              verrouPaiement !== "en_cours")) &&
             styles.buttonDisabled,
         ]}
         onPress={handlePaiement}
@@ -1715,8 +2562,12 @@ useEffect(() => {
           !!paiementInterrompu ||
           (!!verrouPaiement &&
             verrouPaiement !== "reprise" &&
-            verrouPaiement !== "incertain") ||
-          (!isGuest && !cardDetails?.complete && verrouPaiement !== "incertain")
+            verrouPaiement !== "incertain" &&
+            verrouPaiement !== "en_cours") ||
+          (!isGuest &&
+            !cardDetails?.complete &&
+            verrouPaiement !== "incertain" &&
+            verrouPaiement !== "en_cours")
         }
       >
         {loading ? (
@@ -1725,7 +2576,7 @@ useEffect(() => {
           <Text style={styles.buttonText}>
             {isGuest
               ? "Créer un compte pour payer"
-              : verrouPaiement === "incertain"
+              : verrouPaiement === "incertain" || verrouPaiement === "en_cours"
                 ? "Vérifier le paiement"
                 : verrouPaiement === "reprise"
                   ? "Confirmer le paiement"

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,11 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePanier } from "../context/PanierContext";
+import {
+  identifiantProduitDisponibilite,
+  useDisponibilite,
+} from "../context/DisponibiliteContext";
+import { useFocusEffect } from "@react-navigation/native";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import Icon from "react-native-vector-icons/MaterialIcons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -196,6 +201,13 @@ const getTranslatedDescription = (produitData, t, i18n) => {
 export default function ProduitScreen({ route, navigation }) {
   const { t, i18n } = useAppTranslation();
   const { ajouterAuPanier } = usePanier();
+  const { statutProduit, rafraichir } = useDisponibilite();
+
+  useFocusEffect(
+    useCallback(() => {
+      rafraichir();
+    }, [rafraichir]),
+  );
 
   const produitBrut = route?.params?.produit ?? {};
 
@@ -401,7 +413,7 @@ export default function ProduitScreen({ route, navigation }) {
     };
     if (venteFlash) articlePanier.campaignId = campaignId;
 
-    ajouterAuPanier(articlePanier);
+    if (ajouterAuPanier(articlePanier) === false) return;
 
     const totalPrix = (contenanceActuelle.prix * quantite).toFixed(2);
 
@@ -781,6 +793,24 @@ export default function ProduitScreen({ route, navigation }) {
             </View>
           </View>
 
+          {statutProduit(
+            identifiantProduitDisponibilite({
+              productId: produitBrut.id || produit.id,
+              id: produitBrut.id || produit.id,
+            }),
+          ) !== "disponible" && (
+            <Text style={{ color: "#d4af37", marginBottom: 8 }}>
+              {statutProduit(
+                identifiantProduitDisponibilite({
+                  productId: produitBrut.id || produit.id,
+                  id: produitBrut.id || produit.id,
+                }),
+              ) === "indisponible"
+                ? "Ce produit est actuellement indisponible."
+                : "La disponibilité de ce produit n'a pas pu être confirmée."}
+            </Text>
+          )}
+
           {brandConfig.enabled ? (
             <BrandButton
               title={t("addToCart")}
@@ -789,13 +819,37 @@ export default function ProduitScreen({ route, navigation }) {
               size="sm"
               left={<Icon name="shopping-cart" size={15} color="#000" />}
               onPress={handleAddToCart}
+              disabled={
+                statutProduit(
+                  identifiantProduitDisponibilite({
+                    productId: produitBrut.id || produit.id,
+                    id: produitBrut.id || produit.id,
+                  }),
+                ) !== "disponible"
+              }
               style={styles.buyButton}
               textStyle={styles.buyButtonBrandText}
             />
           ) : (
             <TouchableOpacity
-              style={styles.buyButton}
+              style={[
+                styles.buyButton,
+                statutProduit(
+                  identifiantProduitDisponibilite({
+                    productId: produitBrut.id || produit.id,
+                    id: produitBrut.id || produit.id,
+                  }),
+                ) !== "disponible" && { opacity: 0.45 },
+              ]}
               onPress={handleAddToCart}
+              disabled={
+                statutProduit(
+                  identifiantProduitDisponibilite({
+                    productId: produitBrut.id || produit.id,
+                    id: produitBrut.id || produit.id,
+                  }),
+                ) !== "disponible"
+              }
               activeOpacity={0.9}
             >
               <LinearGradient

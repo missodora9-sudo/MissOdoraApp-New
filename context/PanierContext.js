@@ -10,6 +10,10 @@ import React, {
 import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "./AuthContext";
+import {
+  identifiantProduitDisponibilite,
+  useDisponibilite,
+} from "./DisponibiliteContext";
 
 function campaignIdFlash(valeur) {
   if (typeof valeur !== "string") return null;
@@ -213,6 +217,7 @@ export const usePanier = () => useContext(PanierContext);
 
 export const PanierProvider = ({ children }) => {
   const { user, isGuest } = useAuth();
+  const { peutAcheter, messageBlocage } = useDisponibilite();
   const [panier, setPanier] = useState([]);
   const [hydratedUid, setHydratedUid] = useState(null);
 
@@ -284,7 +289,12 @@ export const PanierProvider = ({ children }) => {
 
   /* ===================== AJOUT AU PANIER ===================== */
   const ajouterAuPanier = useCallback((produit) => {
-    if (!produit) return;
+    if (!produit) return false;
+    const productId = identifiantProduitDisponibilite(produit);
+    if (!peutAcheter(productId)) {
+      Alert.alert("Produit indisponible", messageBlocage(productId));
+      return false;
+    }
     const estVenteFlash = produit.estVenteFlash === true;
     const flashId = estVenteFlash ? produit.flashId || null : null;
     const campaignId = estVenteFlash
@@ -293,7 +303,7 @@ export const PanierProvider = ({ children }) => {
 
     if (estVenteFlash && !campaignId) {
       Alert.alert("Vente flash", MESSAGE_CAMPAGNE_ABSENTE);
-      return;
+      return false;
     }
 
     if (__DEV__)
@@ -312,7 +322,8 @@ export const PanierProvider = ({ children }) => {
     if (realUidRef.current && hydratedUidRef.current !== realUidRef.current) {
       ajoutsHydratationRef.current.push(produit);
     }
-  }, []);
+    return true;
+  }, [peutAcheter, messageBlocage]);
 
   /* ===================== QUANTITÉS ===================== */
   const cibleQuantite = (
@@ -333,6 +344,18 @@ export const PanierProvider = ({ children }) => {
 
   const incrementQuantity = useCallback(
     (id, contenance, collection, estVenteFlash, flashId, campaignId) => {
+      const ligne = panier.find(
+        (article) =>
+          article.id === id &&
+          article.contenance === contenance &&
+          (article.collection || "") === (collection || "") &&
+          Boolean(article.estVenteFlash) === Boolean(estVenteFlash),
+      );
+      const productId = identifiantProduitDisponibilite(ligne || { id, productId: id });
+      if (!peutAcheter(productId)) {
+        Alert.alert("Produit indisponible", messageBlocage(productId));
+        return;
+      }
       const resultat = modifierQuantitePanier(
         [],
         cibleQuantite(
@@ -365,7 +388,7 @@ export const PanierProvider = ({ children }) => {
           ).panier,
       );
     },
-    [],
+    [panier, peutAcheter, messageBlocage],
   );
 
   const decrementQuantity = useCallback(
@@ -416,6 +439,25 @@ export const PanierProvider = ({ children }) => {
       campaignId,
     ) => {
       const mode = nouvelleQuantite < 1 ? "supprimer" : "fixer";
+      if (mode === "fixer") {
+        const ligne = panier.find(
+          (article) =>
+            article.id === id &&
+            article.contenance === contenance &&
+            (article.collection || "") === (collection || "") &&
+            Boolean(article.estVenteFlash) === Boolean(estVenteFlash),
+        );
+        const quantiteActuelle = Number(ligne?.quantite || ligne?.quantity || 1);
+        if (Number(nouvelleQuantite) > quantiteActuelle) {
+          const productId = identifiantProduitDisponibilite(
+            ligne || { id, productId: id },
+          );
+          if (!peutAcheter(productId)) {
+            Alert.alert("Produit indisponible", messageBlocage(productId));
+            return;
+          }
+        }
+      }
       const resultat = modifierQuantitePanier(
         [],
         cibleQuantite(
@@ -450,7 +492,7 @@ export const PanierProvider = ({ children }) => {
           ).panier,
       );
     },
-    [],
+    [panier, peutAcheter, messageBlocage],
   );
 
   /* ===================== SUPPRESSION ===================== */

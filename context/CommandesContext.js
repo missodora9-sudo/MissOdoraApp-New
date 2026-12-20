@@ -263,10 +263,16 @@ export const CommandesProvider = ({ children }) => {
      RECHARGER COMMANDES
   ============================ */
 
-  const rechargerCommandes = useCallback(async () => {
-    if (isFetchingRef.current || isLoading) return;
+  const rechargerCommandes = useCallback(async (forcer = false) => {
+    if (forcer) {
+      while (isFetchingRef.current) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    } else if (isFetchingRef.current || isLoading) {
+      return;
+    }
     const now = Date.now();
-    if (now - lastFetchRef.current < 2000) return;
+    if (!forcer && now - lastFetchRef.current < 2000) return;
 
     try {
       isFetchingRef.current = true;
@@ -547,7 +553,7 @@ export const CommandesProvider = ({ children }) => {
           );
         }
 
-        await rechargerCommandes();
+        await rechargerCommandes(true);
 
         if (!cancelled) {
           migratedUidRef.current = uid;

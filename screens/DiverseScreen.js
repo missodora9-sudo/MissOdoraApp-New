@@ -1,5 +1,5 @@
 // screens/DiversScreen.js
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import {
   Dimensions,
 } from "react-native";
 import { usePanier } from "../context/PanierContext";
+import { useDisponibilite } from "../context/DisponibiliteContext";
+import { useFocusEffect } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import Icon from "react-native-vector-icons/MaterialIcons";
 import { useAppTranslation } from "../hooks/useAppTranslation";
@@ -37,7 +39,14 @@ const BACKGROUND_SRC =
 export default function DiversScreen({ navigation }) {
   const { t, i18n } = useAppTranslation();
   const { ajouterAuPanier } = usePanier();
+  const { statutProduit, rafraichir } = useDisponibilite();
   const [backgroundError, setBackgroundError] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      rafraichir();
+    }, [rafraichir]),
+  );
 
   const produitsInitiaux = produitsParMarque["COLLECTION DIVERS"] || [];
 
@@ -187,13 +196,24 @@ export default function DiversScreen({ navigation }) {
             <Text style={styles.priceUnit}>{t("unitPrice")}</Text>
           </View>
 
+          {statutProduit(item.id) !== "disponible" && (
+            <Text style={{ color: "#d4af37", fontSize: 11, marginBottom: 4 }}>
+              {statutProduit(item.id) === "indisponible"
+                ? "Indisponible"
+                : "Disponibilité non confirmée"}
+            </Text>
+          )}
           <View style={styles.buttonRow}>
             <TouchableOpacity
-              style={styles.addButton}
+              style={[
+                styles.addButton,
+                statutProduit(item.id) !== "disponible" && { opacity: 0.45 },
+              ]}
               onPress={(e) => {
                 e.stopPropagation();
                 handleAjouterPanier(item);
               }}
+              disabled={statutProduit(item.id) !== "disponible"}
               activeOpacity={0.8}
             >
               <Icon

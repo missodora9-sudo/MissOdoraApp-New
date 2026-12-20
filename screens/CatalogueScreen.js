@@ -1,5 +1,5 @@
 // screens/CatalogueScreen.js - VERSION SIMPLIFIÉE (sans description)
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -16,6 +16,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Icon from "react-native-vector-icons/MaterialIcons";
 import { usePanier } from "../context/PanierContext";
+import { useDisponibilite } from "../context/DisponibiliteContext";
+import { useFocusEffect } from "@react-navigation/native";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import {
   getPrixByProduitEtContenance,
@@ -93,7 +95,14 @@ const formatDataForGrid = (data, numColumns) => {
 export default function CatalogueScreen({ route, navigation }) {
   const { t } = useAppTranslation();
   const { ajouterAuPanier } = usePanier();
+  const { statutProduit, rafraichir } = useDisponibilite();
   const { marque, titre, couleur1, couleur2 } = route.params || {};
+
+  useFocusEffect(
+    useCallback(() => {
+      rafraichir();
+    }, [rafraichir]),
+  );
 
   const [imageErrors, setImageErrors] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
@@ -159,7 +168,7 @@ export default function CatalogueScreen({ route, navigation }) {
       ancienPrix: null,
     };
 
-    ajouterAuPanier(articlePanier);
+    if (ajouterAuPanier(articlePanier) === false) return;
 
     Alert.alert(
       t("addedToCart"),
@@ -195,6 +204,7 @@ export default function CatalogueScreen({ route, navigation }) {
   };
 
   const renderItem = ({ item }) => {
+    const achatBloque = !item.empty && statutProduit(item.id) !== "disponible";
     if (item.empty) return <View style={styles.emptyItem} />;
 
     const imageFailed = imageErrors[item.id];
@@ -322,6 +332,14 @@ export default function CatalogueScreen({ route, navigation }) {
             <Text style={styles.priceUnit}>{t("unitPrice")}</Text>
           </View>
 
+          {statutProduit(item.id) !== "disponible" && (
+            <Text style={{ color: "#d4af37", fontSize: 11, marginBottom: 4 }}>
+              {statutProduit(item.id) === "indisponible"
+                ? "Indisponible"
+                : "Disponibilité non confirmée"}
+            </Text>
+          )}
+
           <View style={styles.actionsRow}>
             {brandConfig.enabled ? (
               <BrandButton
@@ -331,6 +349,7 @@ export default function CatalogueScreen({ route, navigation }) {
                 size="sm"
                 left={<Icon name="shopping-cart" size={15} color="#000" />}
                 onPress={() => handleAddToCart(item)}
+                disabled={achatBloque}
                 style={styles.addButton}
                 textStyle={styles.addButtonBrandText}
               />
@@ -339,8 +358,10 @@ export default function CatalogueScreen({ route, navigation }) {
                 style={[
                   styles.addButton,
                   { backgroundColor: currentColors[1] },
+                  achatBloque && { opacity: 0.45 },
                 ]}
                 onPress={() => handleAddToCart(item)}
+                disabled={achatBloque}
                 activeOpacity={0.8}
               >
                 <Icon

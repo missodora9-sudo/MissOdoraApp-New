@@ -20,6 +20,11 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import Icon from "react-native-vector-icons/MaterialIcons";
 import { usePanier } from "../context/PanierContext";
+import {
+  identifiantProduitDisponibilite,
+  useDisponibilite,
+} from "../context/DisponibiliteContext";
+import { useFocusEffect } from "@react-navigation/native";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import { SafeAreaView } from "react-native-safe-area-context";
 import TopToolbar from "../src/ui/TopToolbar";
@@ -178,6 +183,13 @@ const IMAGES = {
 export default function VenteFlashScreen({ navigation }) {
   const { t, i18n } = useAppTranslation();
   const { ajouterAuPanier } = usePanier();
+  const { statutProduit, rafraichir } = useDisponibilite();
+
+  useFocusEffect(
+    useCallback(() => {
+      rafraichir();
+    }, [rafraichir]),
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [campagnesBrutes, setCampagnesBrutes] = useState([]);
@@ -420,6 +432,9 @@ export default function VenteFlashScreen({ navigation }) {
       const discountPercentage = calculateDiscount(item.ancienPrix, item.prix);
       const fin = finCampagne(item);
       const isExpired = fin === null || fin <= Date.now();
+      const achatBloque =
+        isExpired ||
+        statutProduit(identifiantProduitDisponibilite(item)) !== "disponible";
 
       return (
         <TouchableOpacity
@@ -495,13 +510,24 @@ export default function VenteFlashScreen({ navigation }) {
           </View>
 
           {/* Bouton Ajouter plus petit avec icône + texte */}
+          {statutProduit(identifiantProduitDisponibilite(item)) !== "disponible" && (
+            <Text style={{ color: "#d4af37", fontSize: 11, marginBottom: 4 }}>
+              {statutProduit(identifiantProduitDisponibilite(item)) === "indisponible"
+                ? "Indisponible"
+                : "Disponibilité non confirmée"}
+            </Text>
+          )}
           <TouchableOpacity
-            style={[styles.addButton, isExpired && styles.addButtonExpired]}
+            style={[
+              styles.addButton,
+              isExpired && styles.addButtonExpired,
+              achatBloque && !isExpired && { opacity: 0.45 },
+            ]}
             onPress={(e) => {
               e.stopPropagation();
-              if (!isExpired) handleAjouterPanier(item);
+              if (!achatBloque) handleAjouterPanier(item);
             }}
-            disabled={isExpired}
+            disabled={achatBloque}
             activeOpacity={0.8}
           >
             <Icon
@@ -520,6 +546,7 @@ export default function VenteFlashScreen({ navigation }) {
     [
       handleVoirProduit,
       handleAjouterPanier,
+      statutProduit,
       t,
       calculateDiscount,
       formatTime,

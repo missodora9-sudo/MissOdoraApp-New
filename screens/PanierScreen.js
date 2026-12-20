@@ -13,8 +13,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePanier } from "../context/PanierContext";
+import {
+  identifiantProduitDisponibilite,
+  useDisponibilite,
+} from "../context/DisponibiliteContext";
 import { useCommandes } from "../context/CommandesContext";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useAuth } from "../context/AuthContext";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import Icon from "react-native-vector-icons/MaterialIcons";
@@ -72,6 +76,7 @@ export default function PanierScreen() {
     decrementQuantity,
     supprimerDuPanier,
   } = usePanier();
+  const { rafraichir, statutProduit, messageBlocage } = useDisponibilite();
   const { ajouterCommande, mettreAJourCommande, getCommandesEnAttente } =
     useCommandes();
   const navigation = useNavigation();
@@ -79,6 +84,12 @@ export default function PanierScreen() {
   const { user, isGuest } = useAuth();
 
   const [searchQuery, setSearchQuery] = React.useState("");
+
+  useFocusEffect(
+    React.useCallback(() => {
+      rafraichir();
+    }, [rafraichir]),
+  );
 
   const fusionnerArticles = (articlesExistants, nouveauxArticles) => {
     let articlesFusionnes = [...articlesExistants];
@@ -112,6 +123,30 @@ export default function PanierScreen() {
   };
 
   const handleCommander = async () => {
+    const disponibiliteConfirmee = await rafraichir();
+    if (!disponibiliteConfirmee?.ok) {
+      Alert.alert(
+        "Disponibilité non confirmée",
+        "La disponibilité des produits n'a pas pu être vérifiée. La commande n'a pas été créée.",
+      );
+      return;
+    }
+    const articleBloque = (panier || []).find((item) => {
+      const productId = identifiantProduitDisponibilite(item);
+      return disponibiliteConfirmee.carte[productId] !== true;
+    });
+    if (articleBloque) {
+      const productId = identifiantProduitDisponibilite(articleBloque);
+      Alert.alert(
+        "Produit indisponible",
+        `${articleBloque.nom || "Un article"} : ${
+          disponibiliteConfirmee.carte[productId] === false
+            ? "ce produit est actuellement indisponible."
+            : messageBlocage(productId)
+        } La ligne reste dans le panier.`,
+      );
+      return;
+    }
     if (!panier || panier.length === 0) {
       Alert.alert(t("emptyCart"), t("emptyCartMessage"), [
         {
@@ -167,6 +202,27 @@ export default function PanierScreen() {
       });
 
       if (commandeActive) {
+        const articlesCommande = Array.isArray(commandeActive.articles)
+          ? commandeActive.articles
+          : [];
+        const produitsBloquants = [];
+        const idsVus = new Set();
+        for (const item of [...articlesPanier, ...articlesCommande]) {
+          const productId = identifiantProduitDisponibilite(item);
+          if (!productId || idsVus.has(productId)) continue;
+          idsVus.add(productId);
+          if (disponibiliteConfirmee.carte[productId] !== true) {
+            produitsBloquants.push(item.nom || productId);
+          }
+        }
+        if (produitsBloquants.length > 0) {
+          Alert.alert(
+            "Produit indisponible",
+            `${produitsBloquants.join(", ")} : achat impossible pour le moment. La commande en attente n'a pas été modifiée et le panier est conservé.`,
+          );
+          return;
+        }
+
         const articlesFusionnes = fusionnerArticles(
           commandeActive.articles || [],
           articlesPanier,
@@ -353,6 +409,15 @@ export default function PanierScreen() {
             <Text style={styles.typeProduit}>
               {item.type || t("perfumeDubai")}
             </Text>
+            {statutProduit(identifiantProduitDisponibilite(item)) !==
+              "disponible" && (
+              <Text style={{ color: "#FFD700", fontSize: 12, marginTop: 4 }}>
+                {statutProduit(identifiantProduitDisponibilite(item)) ===
+                "indisponible"
+                  ? "Indisponible — cet article ne peut pas être acheté."
+                  : "Disponibilité non confirmée — achat bloqué."}
+              </Text>
+            )}
           </View>
 
           <View style={styles.priceBox}>
@@ -381,8 +446,16 @@ export default function PanierScreen() {
             </View>
 
             <TouchableOpacity
-              style={styles.qtyButton}
+              style={[
+                styles.qtyButton,
+                statutProduit(identifiantProduitDisponibilite(item)) !==
+                  "disponible" && styles.qtyButtonDisabled,
+              ]}
               onPress={() => handleIncrement(item)}
+              disabled={
+                statutProduit(identifiantProduitDisponibilite(item)) !==
+                "disponible"
+              }
             >
               <Text style={styles.qtyText}>+</Text>
             </TouchableOpacity>

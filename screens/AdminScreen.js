@@ -315,6 +315,12 @@ export default function AdminScreen({ navigation }) {
   const [flashProduits, setFlashProduits] = useState([]);
   const [catalogueProduits, setCatalogueProduits] = useState([]);
   const [searchCatalogue, setSearchCatalogue] = useState("");
+  const [produitsAdmin, setProduitsAdmin] = useState([]);
+  const [produitsAdminLoading, setProduitsAdminLoading] = useState(false);
+  const [produitsAdminErreur, setProduitsAdminErreur] = useState("");
+  const [searchProduitsAdmin, setSearchProduitsAdmin] = useState("");
+  const [produitEnCours, setProduitEnCours] = useState("");
+  const produitEnCoursRef = useRef("");
   const [orderToChange, setOrderToChange] = useState(null);
   const [changingStatus, setChangingStatus] = useState(false);
 
@@ -436,6 +442,104 @@ export default function AdminScreen({ navigation }) {
     }
   }, [getAdminToken]);
 
+  const loadProduitsAdmin = useCallback(async (options = {}) => {
+    const silencieux = options?.silencieux === true;
+    try {
+      if (!silencieux) {
+        setProduitsAdminErreur("");
+        setProduitsAdminLoading(true);
+      }
+      const token = await getAdminToken();
+      const response = await fetch(`${API_URL}/admin/products`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json().catch(() => null);
+      if (response.status === 401) {
+        throw new Error("Session expirée. Reconnectez-vous.");
+      }
+      if (response.status === 403) {
+        throw new Error("Accès administrateur refusé.");
+      }
+      if (!response.ok || !Array.isArray(data?.products)) {
+        throw new Error(data?.error || "Impossible de charger les produits.");
+      }
+      setProduitsAdmin(data.products);
+    } catch (err) {
+      if (!silencieux) setProduitsAdmin([]);
+      const message = String(err?.message || "");
+      setProduitsAdminErreur(
+        /network|failed to fetch|network request failed/i.test(message)
+          ? "Erreur réseau. Impossible de charger les produits."
+          : message || "Erreur serveur inattendue.",
+      );
+    } finally {
+      if (!silencieux) setProduitsAdminLoading(false);
+      setRefreshing(false);
+    }
+  }, [getAdminToken]);
+
+  const changerDisponibiliteProduit = useCallback(
+    async (productId, disponible) => {
+      if (produitEnCoursRef.current) return;
+      produitEnCoursRef.current = productId;
+      setProduitEnCours(productId);
+      try {
+        const token = await getAdminToken();
+        const response = await fetch(
+          `${API_URL}/admin/products/${encodeURIComponent(productId)}/availability`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ disponible }),
+          },
+        );
+        const data = await response.json().catch(() => null);
+        if (response.status === 401) {
+          throw new Error("Session expirée. Reconnectez-vous.");
+        }
+        if (response.status === 403) {
+          throw new Error("Accès administrateur refusé.");
+        }
+        if (!response.ok || data?.disponible !== disponible) {
+          throw new Error(data?.error || "La disponibilité n'a pas été confirmée.");
+        }
+        setProduitsAdmin((precedents) =>
+          precedents.map((produit) =>
+            String(produit.productId) === String(productId)
+              ? {
+                  ...produit,
+                  nom: data.nom || produit.nom,
+                  disponible: data.disponible === true,
+                }
+              : produit,
+          ),
+        );
+        loadProduitsAdmin({ silencieux: true });
+        Alert.alert(
+          "Disponibilité",
+          disponible
+            ? "Le produit est de nouveau disponible."
+            : "Le produit est maintenant indisponible.",
+        );
+      } catch (err) {
+        const message = String(err?.message || "");
+        Alert.alert(
+          "Disponibilité",
+          /network|failed to fetch|network request failed/i.test(message)
+            ? "Erreur réseau. La modification n'a pas pu être enregistrée."
+            : message || "Erreur serveur inattendue.",
+        );
+      } finally {
+        produitEnCoursRef.current = "";
+        setProduitEnCours("");
+      }
+    },
+    [getAdminToken, loadProduitsAdmin],
+  );
+
   const loadFlashCampaigns = useCallback(() => {
     if (chargementFlashRef.current.enCours) {
       chargementFlashRef.current.relancer = true;
@@ -535,6 +639,10 @@ export default function AdminScreen({ navigation }) {
   useEffect(() => {
     if (tab === "promos") loadPromos();
   }, [tab, loadPromos]);
+
+  useEffect(() => {
+    if (tab === "produits") loadProduitsAdmin();
+  }, [tab, loadProduitsAdmin]);
 
   useEffect(() => {
     const precedent = ongletFlashPrecedentRef.current;
@@ -1395,79 +1503,97 @@ export default function AdminScreen({ navigation }) {
       <Text style={styles.title}>MISSODORA</Text>
       <Text style={styles.subtitle}>ESPACE ADMINISTRATEUR</Text>
 
-      <View style={styles.tabsContainer}>
-        <TouchableOpacity
-          style={[
-            styles.tabButton,
-            tab === "clients" && styles.tabButtonActive,
-          ]}
-          onPress={() => setTab("clients")}
-        >
-          <Text
-            style={[styles.tabText, tab === "clients" && styles.tabTextActive]}
-          >
-            Clients
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, tab === "orders" && styles.tabButtonActive]}
-          onPress={() => setTab("orders")}
-        >
-          <Text
-            style={[styles.tabText, tab === "orders" && styles.tabTextActive]}
-          >
-            Cmd
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, tab === "stats" && styles.tabButtonActive]}
-          onPress={() => setTab("stats")}
-        >
-          <Text
-            style={[styles.tabText, tab === "stats" && styles.tabTextActive]}
-          >
-            Stats
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, tab === "promos" && styles.tabButtonActive]}
-          onPress={() => setTab("promos")}
-        >
-          <Text
-            style={[styles.tabText, tab === "promos" && styles.tabTextActive]}
-          >
-            Promos
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, tab === "flash" && styles.tabButtonActive]}
-          onPress={() => setTab("flash")}
-        >
-          <Text
-            style={[styles.tabText, tab === "flash" && styles.tabTextActive]}
-          >
-            Flash
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.tabButton,
-            tab === "historique" && styles.tabButtonActive,
-          ]}
-          onPress={() => setTab("historique")}
-        >
-          <Text
+      <View style={styles.tabsColumn}>
+        <View style={styles.tabsContainer}>
+          <TouchableOpacity
             style={[
-              styles.tabText,
-              tab === "historique" && styles.tabTextActive,
+              styles.tabButton,
+              tab === "clients" && styles.tabButtonActive,
             ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
+            onPress={() => setTab("clients")}
           >
-            Historique
-          </Text>
-        </TouchableOpacity>
+            <Text
+              style={[styles.tabText, tab === "clients" && styles.tabTextActive]}
+            >
+              Clients
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, tab === "orders" && styles.tabButtonActive]}
+            onPress={() => setTab("orders")}
+          >
+            <Text
+              style={[styles.tabText, tab === "orders" && styles.tabTextActive]}
+            >
+              Cmd
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, tab === "stats" && styles.tabButtonActive]}
+            onPress={() => setTab("stats")}
+          >
+            <Text
+              style={[styles.tabText, tab === "stats" && styles.tabTextActive]}
+            >
+              Stats
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, tab === "promos" && styles.tabButtonActive]}
+            onPress={() => setTab("promos")}
+          >
+            <Text
+              style={[styles.tabText, tab === "promos" && styles.tabTextActive]}
+            >
+              Promos
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.tabsContainer}>
+          <TouchableOpacity
+            style={[styles.tabButton, tab === "flash" && styles.tabButtonActive]}
+            onPress={() => setTab("flash")}
+          >
+            <Text
+              style={[styles.tabText, tab === "flash" && styles.tabTextActive]}
+            >
+              Flash
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.tabButton,
+              tab === "historique" && styles.tabButtonActive,
+            ]}
+            onPress={() => setTab("historique")}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                tab === "historique" && styles.tabTextActive,
+              ]}
+              numberOfLines={1}
+            >
+              Historique
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.tabButton,
+              tab === "produits" && styles.tabButtonActive,
+            ]}
+            onPress={() => setTab("produits")}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                tab === "produits" && styles.tabTextActive,
+              ]}
+            >
+              Produits
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {!!error && <Text style={styles.error}>{error}</Text>}
@@ -2085,6 +2211,93 @@ export default function AdminScreen({ navigation }) {
           )}
         </ScrollView>
       )}
+
+      {tab === "produits" && (
+        <View style={{ flex: 1 }}>
+          <View style={styles.searchContainer}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Rechercher un produit (nom ou ID)..."
+              placeholderTextColor="#999"
+              value={searchProduitsAdmin}
+              onChangeText={setSearchProduitsAdmin}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          {!!produitsAdminErreur && (
+            <Text style={styles.error}>{produitsAdminErreur}</Text>
+          )}
+          {produitsAdminLoading ? (
+            <View style={styles.center}>
+              <ActivityIndicator size="large" color="#d4af37" />
+              <Text style={styles.loadingText}>Chargement...</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={produitsAdmin.filter((produit) => {
+                const q = searchProduitsAdmin.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  String(produit.nom || "").toLowerCase().includes(q) ||
+                  String(produit.productId || "").toLowerCase().includes(q)
+                );
+              })}
+              keyExtractor={(item) => String(item.productId)}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => {
+                    setRefreshing(true);
+                    loadProduitsAdmin();
+                  }}
+                  tintColor="#d4af37"
+                />
+              }
+              ListEmptyComponent={
+                <Text style={styles.empty}>Aucun produit à afficher.</Text>
+              }
+              renderItem={({ item }) => {
+                const enCours = produitEnCours === item.productId;
+                return (
+                  <View style={styles.formCard}>
+                    <Text style={styles.detail}>
+                      {item.nom || "Produit"} · {item.productId}
+                    </Text>
+                    <Text
+                      style={{
+                        color: item.disponible ? "#d4af37" : "#ffffff",
+                        marginVertical: 6,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {item.disponible ? "Disponible" : "Indisponible"}
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.primaryButton}
+                      disabled={!!produitEnCours}
+                      onPress={() =>
+                        changerDisponibiliteProduit(
+                          item.productId,
+                          item.disponible !== true,
+                        )
+                      }
+                    >
+                      <Text style={styles.primaryButtonText}>
+                        {enCours
+                          ? "Enregistrement..."
+                          : item.disponible
+                            ? "Rendre indisponible"
+                            : "Remettre disponible"}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              }}
+            />
+          )}
+        </View>
+      )}
       <Modal
         visible={!!clientSelectionne && ecranAuPremierPlan}
         transparent={true}
@@ -2360,10 +2573,14 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     letterSpacing: 2,
   },
+  tabsColumn: {
+    width: "100%",
+    marginBottom: 14,
+  },
   tabsContainer: {
     flexDirection: "row",
-    justifyContent: "space-between", // Répartit les onglets sur la ligne
-    marginBottom: 14,
+    justifyContent: "space-between",
+    marginBottom: 8,
     width: "100%",
   },
   tabButton: {
