@@ -27,6 +27,90 @@ const COMMANDES_KEY = "@app_commandes";
 const TEMP_COMMANDES_KEY = "@app_commandes_temp";
 const COMMANDES_MASQUEES_KEY = (uid) => `@commandes_masquees_${uid}`;
 
+const STATUTS_COMMANDE_PAYEE = ["payée", "payee", "paid"];
+const STATUTS_PAIEMENT_EN_COURS = [
+  "processing",
+  "requires_action",
+  "requires_confirmation",
+  "requires_capture",
+];
+const STATUTS_TENTATIVE_PROTEGEE = [
+  "creating",
+  "created",
+  "uncertain",
+  "succeeded",
+];
+const STATUTS_TENTATIVE_TERMINEE = ["canceled", "refused"];
+const STATUTS_COMMANDE_SUPPRIMABLES = [
+  "en_attente",
+  "pending",
+  "en attente",
+  "non payé",
+];
+
+function normaliserStatutCommande(valeur) {
+  return String(valeur || "")
+    .trim()
+    .toLowerCase();
+}
+
+function commandeProtegeeFinancierement(commande) {
+  if (!commande || typeof commande !== "object") return false;
+
+  const statut = normaliserStatutCommande(commande.statut);
+  const statutPaiement = normaliserStatutCommande(commande.stripePaymentStatus);
+  const statutTentative = normaliserStatutCommande(
+    commande.paymentCreationAttempt?.status,
+  );
+
+  const estPayee = STATUTS_COMMANDE_PAYEE.includes(statut);
+  const paiementConfirme = statutPaiement === "succeeded";
+  const paiementEnCours = STATUTS_PAIEMENT_EN_COURS.includes(statutPaiement);
+  const tentativeProtegee = STATUTS_TENTATIVE_PROTEGEE.includes(statutTentative);
+  const tentativeNonTerminee =
+    statutTentative !== "" &&
+    !STATUTS_TENTATIVE_TERMINEE.includes(statutTentative);
+
+  return Boolean(
+    estPayee ||
+      paiementConfirme ||
+      paiementEnCours ||
+      commande.stripePaymentIntentId ||
+      tentativeProtegee ||
+      tentativeNonTerminee,
+  );
+}
+
+function commandeTemporaireAppartientAuCompte(cmd, uid, firebaseCommandes) {
+  if (!cmd || cmd.temp !== true || !cmd.id || !uid) return false;
+
+  const proprietaire = String(cmd.userId || "");
+  if (proprietaire && proprietaire !== String(uid)) return false;
+  if (proprietaire === String(uid)) return true;
+
+  return (firebaseCommandes || []).some(
+    (commandeFirebase) =>
+      String(commandeFirebase?.guestOrderId || "") === String(cmd.id),
+  );
+}
+
+function commandeTemporaireDejaMigree(cmd, firebaseCommandes) {
+  if (!cmd?.id) return false;
+  return (firebaseCommandes || []).some(
+    (commandeFirebase) =>
+      String(commandeFirebase?.guestOrderId || "") === String(cmd.id),
+  );
+}
+
+function selectionnerTemporairesDuCompte(tempList, uid, firebaseCommandes) {
+  return (Array.isArray(tempList) ? tempList : []).filter((cmd) => {
+    if (!commandeTemporaireAppartientAuCompte(cmd, uid, firebaseCommandes)) {
+      return false;
+    }
+    return !commandeTemporaireDejaMigree(cmd, firebaseCommandes);
+  });
+}
+
 function campaignIdArticle(article) {
   if (typeof article?.campaignId !== "string") return null;
   const campaignId = article.campaignId.trim();
@@ -299,9 +383,6 @@ export const CommandesProvider = ({ children }) => {
         articles: formaterArticlesAvecContenance(d.data().articles || []),
       }));
 
-      const stored = await AsyncStorage.getItem(`${COMMANDES_KEY}_${user.uid}`);
-      const saved = stored ? JSON.parse(stored) : [];
-
       // Récupérer les commandes masquées sur ce téléphone
       const masquéesStored = await AsyncStorage.getItem(
         COMMANDES_MASQUEES_KEY(user.uid),
@@ -313,11 +394,14 @@ export const CommandesProvider = ({ children }) => {
         Array.isArray(listeMasquees) ? listeMasquees.map(String) : [],
       );
 
+      const temporairesDuCompte = selectionnerTemporairesDuCompte(
+        tempList,
+        user.uid,
+        firebaseCommandes,
+      );
+
       const commandesFusionnees = [
-        ...(tempList || []),
-        ...(saved || []).filter(
-          (s) => !firebaseCommandes.some((f) => f.id === s.id),
-        ),
+        ...temporairesDuCompte,
         ...firebaseCommandes,
       ].filter((cmd) => !commandesMasquees.has(String(cmd.id)));
 
@@ -330,6 +414,15 @@ export const CommandesProvider = ({ children }) => {
       // Migration sécurisée des commandes temporaires vers Firestore
       for (const cmd of tempList || []) {
         if (!user?.uid || !cmd?.temp || !cmd?.id) continue;
+        if (
+          !commandeTemporaireAppartientAuCompte(
+            cmd,
+            user.uid,
+            firebaseCommandes,
+          )
+        ) {
+          continue;
+        }
 
         try {
           const commandesCol = collection(db, "commandes");
@@ -385,6 +478,26 @@ export const CommandesProvider = ({ children }) => {
           );
         }
       }
+
+      const tempApresMigration = await AsyncStorage.getItem(TEMP_COMMANDES_KEY);
+      const tempListApresMigration = tempApresMigration
+        ? JSON.parse(tempApresMigration)
+        : [];
+      const temporairesRestantes = selectionnerTemporairesDuCompte(
+        tempListApresMigration,
+        user.uid,
+        firebaseCommandes,
+      );
+      const commandesAlignees = [
+        ...temporairesRestantes,
+        ...firebaseCommandes,
+      ].filter((cmd) => !commandesMasquees.has(String(cmd.id)));
+
+      setCommandes(commandesAlignees);
+      await AsyncStorage.setItem(
+        `${COMMANDES_KEY}_${user.uid}`,
+        JSON.stringify(commandesAlignees),
+      );
     } catch (err) {
       console.warn("❌ Erreur rechargement commandes :", err);
     } finally {
@@ -956,6 +1069,52 @@ export const CommandesProvider = ({ children }) => {
      SUPPRIMER COMMANDE
   ============================ */
 
+  const retirerCommandeDuCacheCompte = async (uid, commandeId) => {
+    const stored = await AsyncStorage.getItem(`${COMMANDES_KEY}_${uid}`);
+    const saved = stored ? JSON.parse(stored) : [];
+
+    await AsyncStorage.setItem(
+      `${COMMANDES_KEY}_${uid}`,
+      JSON.stringify(
+        (saved || []).filter((c) => String(c.id) !== String(commandeId)),
+      ),
+    );
+  };
+
+  const masquerCommandeProtegee = async (uid, commandeId) => {
+    const cleMasque = COMMANDES_MASQUEES_KEY(uid);
+    const storedMasque = await AsyncStorage.getItem(cleMasque);
+    const listeMasquees = storedMasque ? JSON.parse(storedMasque) : [];
+    const idsMasques = Array.isArray(listeMasquees) ? listeMasquees : [];
+
+    if (!idsMasques.map(String).includes(String(commandeId))) {
+      idsMasques.push(String(commandeId));
+    }
+
+    await AsyncStorage.setItem(cleMasque, JSON.stringify(idsMasques));
+
+    setCommandes((prev) =>
+      prev.filter((c) => String(c.id) !== String(commandeId)),
+    );
+
+    try {
+      await retirerCommandeDuCacheCompte(uid, commandeId);
+    } catch (cacheError) {
+      console.warn("Erreur nettoyage cache commandes :", cacheError);
+    }
+  };
+
+  const lireCopieLocaleCommande = async (uid, commandeId) => {
+    const copieMemoire = commandes.find(
+      (c) => String(c.id) === String(commandeId),
+    );
+    if (copieMemoire) return copieMemoire;
+
+    const stored = await AsyncStorage.getItem(`${COMMANDES_KEY}_${uid}`);
+    const saved = stored ? JSON.parse(stored) : [];
+    return (saved || []).find((c) => String(c.id) === String(commandeId)) || null;
+  };
+
   const supprimerCommande = async (commandeId) => {
     const cmd = commandes.find((c) => c.id === commandeId);
 
@@ -986,8 +1145,49 @@ export const CommandesProvider = ({ children }) => {
       const commandeSnap = await getDoc(commandeRef);
 
       if (!commandeSnap.exists()) {
-        console.warn("Suppression refusée : commande introuvable.");
-        return false;
+        const copieLocale = await lireCopieLocaleCommande(
+          user.uid,
+          commandeId,
+        );
+
+        if (copieLocale) {
+          const proprietaireLocal = String(copieLocale.userId || "");
+          if (proprietaireLocal && proprietaireLocal !== String(user.uid)) {
+            console.warn("Suppression refusée : propriétaire incorrect.");
+            return false;
+          }
+
+          if (commandeProtegeeFinancierement(copieLocale)) {
+            await masquerCommandeProtegee(user.uid, commandeId);
+            if (__DEV__)
+              console.log(
+                "Commande masquée, données Stripe conservées :",
+                commandeId,
+              );
+            return true;
+          }
+
+          const statutLocal = normaliserStatutCommande(copieLocale.statut);
+          if (!STATUTS_COMMANDE_SUPPRIMABLES.includes(statutLocal)) {
+            console.warn(
+              "Suppression refusée : statut inconnu ou non autorisé.",
+              statutLocal,
+            );
+            return false;
+          }
+        }
+
+        setCommandes((prev) =>
+          prev.filter((c) => String(c.id) !== String(commandeId)),
+        );
+
+        try {
+          await retirerCommandeDuCacheCompte(user.uid, commandeId);
+        } catch (cacheError) {
+          console.warn("Erreur nettoyage cache commandes :", cacheError);
+        }
+
+        return true;
       }
 
       const commandeFirestore = commandeSnap.data();
@@ -998,65 +1198,11 @@ export const CommandesProvider = ({ children }) => {
         return false;
       }
 
-      const statut = String(commandeFirestore.statut || "")
-        .trim()
-        .toLowerCase();
-
-      const statutPaiement = String(commandeFirestore.stripePaymentStatus || "")
-        .trim()
-        .toLowerCase();
-
-      const estPayee = ["payée", "payee", "paid"].includes(statut);
-      const paiementConfirme = statutPaiement === "succeeded";
-
-      const paiementEnCours = [
-        "processing",
-        "requires_action",
-        "requires_confirmation",
-        "requires_capture",
-      ].includes(statutPaiement);
+      const statut = normaliserStatutCommande(commandeFirestore.statut);
 
       // Commandes Stripe : masquer uniquement, ne jamais supprimer
-      if (
-        estPayee ||
-        paiementConfirme ||
-        paiementEnCours ||
-        commandeFirestore.stripePaymentIntentId
-      ) {
-        const cleMasque = COMMANDES_MASQUEES_KEY(user.uid);
-
-        const storedMasque = await AsyncStorage.getItem(cleMasque);
-        const listeMasquees = storedMasque ? JSON.parse(storedMasque) : [];
-
-        const idsMasques = Array.isArray(listeMasquees) ? listeMasquees : [];
-
-        if (!idsMasques.map(String).includes(String(commandeId))) {
-          idsMasques.push(String(commandeId));
-        }
-
-        await AsyncStorage.setItem(cleMasque, JSON.stringify(idsMasques));
-
-        setCommandes((prev) =>
-          prev.filter((c) => String(c.id) !== String(commandeId)),
-        );
-
-        // Nettoyer le cache local
-        try {
-          const stored = await AsyncStorage.getItem(
-            `${COMMANDES_KEY}_${user.uid}`,
-          );
-
-          const saved = stored ? JSON.parse(stored) : [];
-
-          await AsyncStorage.setItem(
-            `${COMMANDES_KEY}_${user.uid}`,
-            JSON.stringify(
-              saved.filter((c) => String(c.id) !== String(commandeId)),
-            ),
-          );
-        } catch (cacheError) {
-          console.warn("Erreur nettoyage cache commandes :", cacheError);
-        }
+      if (commandeProtegeeFinancierement(commandeFirestore)) {
+        await masquerCommandeProtegee(user.uid, commandeId);
 
         if (__DEV__)
           console.log(
@@ -1067,14 +1213,7 @@ export const CommandesProvider = ({ children }) => {
       }
 
       // Suppression définitive : uniquement commandes en attente
-      const statutsSupprimables = [
-        "en_attente",
-        "pending",
-        "en attente",
-        "non payé",
-      ];
-
-      if (!statutsSupprimables.includes(statut)) {
+      if (!STATUTS_COMMANDE_SUPPRIMABLES.includes(statut)) {
         console.warn(
           "Suppression refusée : statut inconnu ou non autorisé.",
           statut,
@@ -1088,20 +1227,8 @@ export const CommandesProvider = ({ children }) => {
         prev.filter((c) => String(c.id) !== String(commandeId)),
       );
 
-      // Nettoyer le cache local
       try {
-        const stored = await AsyncStorage.getItem(
-          `${COMMANDES_KEY}_${user.uid}`,
-        );
-
-        const saved = stored ? JSON.parse(stored) : [];
-
-        await AsyncStorage.setItem(
-          `${COMMANDES_KEY}_${user.uid}`,
-          JSON.stringify(
-            saved.filter((c) => String(c.id) !== String(commandeId)),
-          ),
-        );
+        await retirerCommandeDuCacheCompte(user.uid, commandeId);
       } catch (cacheError) {
         console.warn("Erreur nettoyage cache commandes :", cacheError);
       }
