@@ -28,6 +28,7 @@ export default function DetailCommandeScreen({ route }) {
   const { t } = useAppTranslation();
 
   const navigation = useNavigation();
+  const consultationAdmin = route?.params?.commande?._adminView === true;
   const {
     getCommandeById,
     supprimerArticleDeCommande,
@@ -284,7 +285,7 @@ export default function DetailCommandeScreen({ route }) {
   );
 
   const handleAnnulerCommande = useCallback(() => {
-    if (!commande || !annulerCommande) return;
+    if (!commande || !annulerCommande || consultationAdmin) return;
 
     Alert.alert(
       t("cancelOrderTitle") || "Annuler la commande",
@@ -309,10 +310,10 @@ export default function DetailCommandeScreen({ route }) {
         },
       ],
     );
-  }, [commande, annulerCommande, rechargerCommandes, chargerCommande, t]);
+  }, [commande, annulerCommande, rechargerCommandes, chargerCommande, t, consultationAdmin]);
 
   const handlePayer = useCallback(() => {
-    if (!commande) return;
+    if (!commande || consultationAdmin) return;
 
     navigation.navigate("Paiement", {
       commande: {
@@ -321,7 +322,7 @@ export default function DetailCommandeScreen({ route }) {
         articles: commande.articles || [],
       },
     });
-  }, [navigation, commande, totaux]);
+  }, [navigation, commande, totaux, consultationAdmin]);
 
   // ✅ Vérifier si la commande est en attente
   const isEnAttente = useCallback(() => {
@@ -569,7 +570,7 @@ export default function DetailCommandeScreen({ route }) {
                 </View>
               </View>
 
-              {isEnAttente() && articles.length > 0 && (
+              {isEnAttente() && articles.length > 0 && !consultationAdmin && (
                 <View style={styles.actions}>
                   {brandConfig.enabled ? (
                     <>
