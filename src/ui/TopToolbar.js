@@ -70,7 +70,7 @@ export default function TopToolbar({ navigation, theme }) {
       style={[
         styles.container,
         {
-          bottom: Math.max(insets.bottom, 8 * SCALE) + 5 * SCALE,
+          bottom: Math.max(insets.bottom, 8 * SCALE) + 5 * SCALE + 10,
           backgroundColor:
             theme === "awan"
               ? "#C6A16B"

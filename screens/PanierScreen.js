@@ -694,21 +694,22 @@ export default function PanierScreen() {
                 data={filteredPanier}
                 renderItem={renderItem}
                 keyExtractor={(item) => genererCleUniqueArticle(item)}
+                style={styles.list}
                 contentContainerStyle={styles.listContainer}
                 showsVerticalScrollIndicator={false}
-                ListFooterComponent={<View style={{ height: 18 * SCALE }} />}
+                ListFooterComponent={<View style={{ height: 12 * SCALE }} />}
               />
 
               <View style={styles.summaryPanel}>
                 <LinearGradient
-                  colors={["rgba(255,255,255,0.98)", "rgba(248,249,250,0.98)"]}
+                  colors={[
+                    "rgba(12, 15, 46, 0.90)",
+                    "rgba(12, 36, 97, 0.88)",
+                  ]}
                   style={styles.summaryCard}
                 >
                   <View style={styles.summaryHeaderRow}>
                     <Text style={styles.summaryTitle}>{t("orderSummary")}</Text>
-                    <Text style={styles.summaryTotal}>
-                      {total.toFixed(2)} €
-                    </Text>
                   </View>
 
                   <View style={styles.summaryLine}>
@@ -729,6 +730,13 @@ export default function PanierScreen() {
 
                   <View style={styles.separator} />
 
+                  <View style={styles.summaryTotalRow}>
+                    <Text style={styles.summaryTotalLabel}>{t("total")}</Text>
+                    <Text style={styles.summaryTotal}>
+                      {total.toFixed(2)} €
+                    </Text>
+                  </View>
+
                   <View style={styles.actionButtons}>
                     {brandConfig.enabled ? (
                       <>
@@ -736,7 +744,15 @@ export default function PanierScreen() {
                           title={t("validateOrder")}
                           variant="gold"
                           onPress={handleCommander}
+                          left={
+                            <Icon
+                              name="lock"
+                              size={16 * SCALE}
+                              color="#0C0F2E"
+                            />
+                          }
                           style={styles.commanderButton}
+                          textStyle={styles.commanderButtonBrandText}
                         />
 
                         <TouchableOpacity
@@ -763,11 +779,17 @@ export default function PanierScreen() {
                           onPress={handleCommander}
                         >
                           <LinearGradient
-                            colors={["#28a745", "#20c997"]}
+                            colors={["#FFD700", "#D4AF37"]}
                             style={styles.commanderButtonGradient}
                           >
+                            <Icon
+                              name="lock"
+                              size={16 * SCALE}
+                              color="#0C0F2E"
+                              style={styles.commanderButtonIcon}
+                            />
                             <Text style={styles.commanderButtonText}>
-                              {t("validateOrder")} ✨
+                              {t("validateOrder")}
                             </Text>
                           </LinearGradient>
                         </TouchableOpacity>
@@ -890,6 +912,9 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
+  list: {
+    flex: 1,
+  },
   listContainer: {
     paddingHorizontal: 14 * SCALE,
     paddingBottom: 10 * SCALE,
@@ -1014,58 +1039,106 @@ const styles = StyleSheet.create({
 
   summaryPanel: {
     paddingHorizontal: 14 * SCALE,
-    paddingBottom: 14 * SCALE,
-    paddingTop: 4 * SCALE,
+    paddingTop: 6 * SCALE,
+    paddingBottom: 86 * SCALE,
     backgroundColor: "transparent",
   },
   summaryCard: {
-    borderRadius: 18 * SCALE,
-    padding: 14 * SCALE,
+    borderRadius: 20 * SCALE,
+    paddingHorizontal: 16 * SCALE,
+    paddingTop: 14 * SCALE,
+    paddingBottom: 14 * SCALE,
     borderWidth: 1,
-    borderColor: "rgba(255,215,0,0.18)",
+    borderColor: "rgba(212, 175, 55, 0.55)",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8 * SCALE,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10 * SCALE,
+    elevation: 6,
   },
   summaryHeaderRow: {
     flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 12 * SCALE,
+  },
+  summaryTitle: {
+    fontSize: 15 * SCALE,
+    fontWeight: "800",
+    color: "#F5EBDD",
+    textAlign: "center",
+  },
+  summaryTotalRow: {
+    flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 10 * SCALE,
+    marginBottom: 12 * SCALE,
   },
-  summaryTitle: { fontSize: 14 * SCALE, fontWeight: "800", color: "#0c2461" },
-  summaryTotal: { fontSize: 18 * SCALE, fontWeight: "900", color: "#28a745" },
+  summaryTotalLabel: {
+    fontSize: 13 * SCALE,
+    fontWeight: "700",
+    color: "#F5EBDD",
+  },
+  summaryTotal: {
+    fontSize: 22 * SCALE,
+    fontWeight: "900",
+    color: "#D4AF37",
+  },
   summaryLine: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 6 * SCALE,
+    alignItems: "center",
+    marginBottom: 8 * SCALE,
   },
-  summaryLabel: { fontSize: 12 * SCALE, color: "#666", fontWeight: "600" },
-  summaryValue: { fontSize: 12 * SCALE, color: "#333", fontWeight: "700" },
+  summaryLabel: {
+    fontSize: 12 * SCALE,
+    color: "rgba(245, 235, 221, 0.82)",
+    fontWeight: "600",
+  },
+  summaryValue: {
+    fontSize: 13 * SCALE,
+    color: "#F5EBDD",
+    fontWeight: "700",
+  },
   summaryValueGreen: {
     fontSize: 12 * SCALE,
-    color: "#28a745",
+    color: "#D4AF37",
     fontWeight: "700",
   },
   separator: {
     height: 1,
-    backgroundColor: "#e9ecef",
+    backgroundColor: "rgba(212, 175, 55, 0.35)",
     marginVertical: 10 * SCALE,
   },
 
   actionButtons: { gap: 8 * SCALE },
-  commanderButton: { borderRadius: 14 * SCALE, overflow: "hidden" },
+  commanderButton: {
+    width: "100%",
+    alignSelf: "stretch",
+    borderRadius: 24 * SCALE,
+    overflow: "hidden",
+    minHeight: 48 * SCALE,
+  },
   commanderButtonGradient: {
+    minHeight: 48 * SCALE,
     paddingVertical: 13 * SCALE,
+    paddingHorizontal: 16 * SCALE,
     alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+  },
+  commanderButtonIcon: {
+    marginRight: 8 * SCALE,
   },
   commanderButtonText: {
-    color: "#fff",
+    color: "#0C0F2E",
     fontSize: 14 * SCALE,
     fontWeight: "800",
-    letterSpacing: 0.5,
+  },
+  commanderButtonBrandText: {
+    color: "#0C0F2E",
+    fontSize: 14 * SCALE,
+    fontWeight: "800",
   },
 
   continueButton: { borderRadius: 14 * SCALE, overflow: "hidden" },

@@ -10,6 +10,7 @@ import {
   Dimensions,
   ActivityIndicator,
   Modal,
+  StatusBar,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePanier } from "../context/PanierContext";
@@ -32,6 +33,17 @@ import { brandConfig } from "../src/ui/theme";
 import { getPrixParContenance } from "../data/prixParContenance";
 
 const { width } = Dimensions.get("window");
+
+const IVORY = "#F5EBDD";
+const NAVY = "#0C0F2E";
+const NAVY_DEEP = "#0C2461";
+const GOLD_SOFT = "#C9A86A";
+const GOLD = "#D4AF37";
+const WHITE = "#FFFFFF";
+const FLACON_SIZE =
+  width >= 768
+    ? Math.min(width * 0.34, 260)
+    : Math.min(width * 0.56, 220);
 
 const getTranslatedDescription = (produitData, t, i18n) => {
   const nomKey = produitData.nomKey || produitData.nom;
@@ -521,20 +533,26 @@ export default function ProduitScreen({ route, navigation }) {
   if (!produit || !produit.nom) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+        <StatusBar barStyle="light-content" backgroundColor={NAVY} />
         <LinearGradient
-          colors={["#f8f9fa", "#ffffff"]}
+          colors={[IVORY, "#F8F1E6", IVORY]}
           style={styles.container}
         >
+          <View pointerEvents="none" style={styles.decorLayer}>
+            <View style={styles.decorCircleLeft} />
+            <View style={styles.decorCircleRight} />
+            <View style={styles.decorArchTop} />
+          </View>
           <View style={styles.emptyContainer}>
-            <Icon name="error-outline" size={50} color="#6c757d" />
-            <Text style={[styles.emptyText, { color: "#495057" }]}>
+            <Icon name="error-outline" size={50} color={GOLD_SOFT} />
+            <Text style={[styles.emptyText, { color: NAVY_DEEP }]}>
               {t("productNotFound")}
             </Text>
             <TouchableOpacity
-              style={[styles.retourButton, { borderColor: headerColor }]}
+              style={[styles.retourButton, { borderColor: GOLD_SOFT }]}
               onPress={() => navigation.goBack()}
             >
-              <Text style={[styles.retourButtonText, { color: headerColor }]}>
+              <Text style={[styles.retourButtonText, { color: NAVY_DEEP }]}>
                 {t("returnToCatalogue")}
               </Text>
             </TouchableOpacity>
@@ -554,38 +572,60 @@ export default function ProduitScreen({ route, navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <LinearGradient colors={["#f8f9fa", "#ffffff"]} style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor={NAVY} />
+      <LinearGradient
+        colors={[IVORY, "#F8F1E6", IVORY]}
+        style={styles.container}
+      >
+        <View pointerEvents="none" style={styles.decorLayer}>
+          <View style={styles.decorArchTop} />
+          <View style={styles.decorCircleLeft} />
+          <View style={styles.decorCircleRight} />
+          <View style={styles.decorRing} />
+          <View style={styles.decorHairline} />
+        </View>
+
         <View style={styles.inlineHeader}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             style={styles.inlineBack}
             hitSlop={{ top: 12, left: 12, bottom: 12, right: 12 }}
           >
-            <Icon name="arrow-back" size={22} color="#212529" />
+            <Icon name="arrow-back" size={20} color={GOLD} />
           </TouchableOpacity>
-          <Text style={styles.inlineTitle}>{t("productDetails")}</Text>
-          <View style={{ width: 44 }} />
+          <View style={styles.headerTitleBlock}>
+            <Text style={styles.inlineTitle}>{t("productDetails")}</Text>
+            <View style={styles.headerOrnamentRow}>
+              <View style={styles.headerGoldLine} />
+              <View style={styles.headerDiamond} />
+              <View style={styles.headerGoldLine} />
+            </View>
+          </View>
+          <View style={{ width: 34 }} />
         </View>
 
         <LinearGradient
-          colors={colors}
+          colors={[NAVY, "#12183A", NAVY_DEEP]}
           style={styles.collectionBanner}
           start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
+          end={{ x: 1, y: 1 }}
         >
-          <Text style={[styles.bannerTitle, { color: "#fff" }]}>
+          <View style={styles.bannerOrnamentRow}>
+            <View style={styles.bannerGoldLine} />
+            <View style={styles.bannerDiamond} />
+            <View style={styles.bannerGoldLine} />
+          </View>
+          <Text style={styles.bannerTitle}>
             {produit.collection || t("collection")}
           </Text>
           {produit.type && (
-            <Text
-              style={[
-                styles.bannerSubtitle,
-                { color: "rgba(255, 255, 255, 0.9)" },
-              ]}
-            >
-              {produit.type}
-            </Text>
+            <Text style={styles.bannerSubtitle}>{produit.type}</Text>
           )}
+          <View style={styles.bannerOrnamentRow}>
+            <View style={styles.bannerGoldLine} />
+            <View style={styles.bannerDiamond} />
+            <View style={styles.bannerGoldLine} />
+          </View>
         </LinearGradient>
 
         <ScrollView
@@ -593,44 +633,53 @@ export default function ProduitScreen({ route, navigation }) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.imageContainer}>
+            <View pointerEvents="none" style={styles.flaconHaloOuter} />
+            <View pointerEvents="none" style={styles.flaconHalo} />
+            <View pointerEvents="none" style={styles.flaconArc} />
+
             {imageLoading && !imageError && (
-              <ActivityIndicator size="large" color={headerColor} />
-            )}
-
-            <View style={styles.imageWrapper}>
-              <Image
-                source={imageSource}
-                style={[styles.image, { opacity: imageLoading ? 0 : 1 }]}
-                resizeMode="contain"
-                onLoadStart={() => setImageLoading(true)}
-                onLoadEnd={() => setImageLoading(false)}
-                onError={() => {
-                  setImageError(true);
-                  setImageLoading(false);
-                }}
+              <ActivityIndicator
+                size="large"
+                color={GOLD}
+                style={styles.imageLoader}
               />
+            )}
+
+            <View style={styles.imageStage}>
+              <View style={styles.imageWrapper}>
+                <Image
+                  source={imageSource}
+                  style={[styles.image, { opacity: imageLoading ? 0 : 1 }]}
+                  resizeMode="contain"
+                  onLoadStart={() => setImageLoading(true)}
+                  onLoadEnd={() => setImageLoading(false)}
+                  onError={() => {
+                    setImageError(true);
+                    setImageLoading(false);
+                  }}
+                />
+              </View>
+
+              {imageError && (
+                <View style={styles.imagePlaceholder}>
+                  <Icon name="spa" size={42} color={GOLD_SOFT} />
+                  <Text style={styles.imagePlaceholderText}>{produit.nom}</Text>
+                </View>
+              )}
+
+              {produit.status && (
+                <View style={styles.statusBadge}>
+                  <Text style={styles.statusText}>{produit.status}</Text>
+                </View>
+              )}
             </View>
-
-            {imageError && (
-              <View style={styles.imagePlaceholder}>
-                <Icon name="spa" size={50} color="#adb5bd" />
-                <Text style={styles.imagePlaceholderText}>{produit.nom}</Text>
-              </View>
-            )}
-
-            {produit.status && (
-              <View
-                style={[styles.statusBadge, { backgroundColor: headerColor }]}
-              >
-                <Text style={[styles.statusText, { color: "#fff" }]}>
-                  {produit.status}
-                </Text>
-              </View>
-            )}
           </View>
 
           <View style={styles.productInfo}>
-            <Text style={[styles.nom, { color: "#212529" }]}>
+            {produit.collection ? (
+              <Text style={styles.collectionSurtitre}>{produit.collection}</Text>
+            ) : null}
+            <Text style={[styles.nom, { color: NAVY_DEEP }]}>
               {produit.nom}
             </Text>
 
@@ -644,20 +693,7 @@ export default function ProduitScreen({ route, navigation }) {
                 {(produit.type.toLowerCase().includes("homme") ||
                   produit.type.toLowerCase().includes("femme") ||
                   produit.type.toLowerCase().includes("unisexe")) && (
-                  <View
-                    style={[
-                      styles.genreBadge,
-                      {
-                        backgroundColor: produit.type
-                          .toLowerCase()
-                          .includes("homme")
-                          ? "#2C5282"
-                          : produit.type.toLowerCase().includes("femme")
-                            ? "#B5739C"
-                            : "#4A5568",
-                      },
-                    ]}
-                  >
+                  <View style={styles.genreBadge}>
                     <Icon
                       name={
                         produit.type.toLowerCase().includes("homme")
@@ -667,7 +703,7 @@ export default function ProduitScreen({ route, navigation }) {
                             : "people"
                       }
                       size={14}
-                      color="#fff"
+                      color={NAVY_DEEP}
                     />
                     <Text style={styles.genreBadgeText}>
                       {produit.type.toLowerCase().includes("homme")
@@ -684,14 +720,9 @@ export default function ProduitScreen({ route, navigation }) {
 
             <View style={styles.productMeta}>
               {produit.origine && (
-                <View
-                  style={[
-                    styles.origineBadge,
-                    { backgroundColor: "rgba(40, 167, 69, 0.1)" },
-                  ]}
-                >
-                  <Icon name="place" size={12} color="#28a745" />
-                  <Text style={[styles.origine, { color: "#28a745" }]}>
+                <View style={styles.origineBadge}>
+                  <Icon name="place" size={13} color={GOLD_SOFT} />
+                  <Text style={[styles.origine, { color: NAVY_DEEP }]}>
                     {produit.origine}
                   </Text>
                 </View>
@@ -700,310 +731,293 @@ export default function ProduitScreen({ route, navigation }) {
 
             <TouchableOpacity
               activeOpacity={0.85}
-              style={[
-                styles.descriptionContainer,
-                { backgroundColor: "#f1f3f5" },
-              ]}
+              style={styles.descriptionContainer}
               onPress={() => setDescriptionModalVisible(true)}
             >
               <Icon
                 name="description"
                 size={14}
-                color={headerColor}
+                color={GOLD_SOFT}
                 style={styles.descriptionIcon}
               />
               <View style={styles.descriptionTextBlock}>
                 <Text
-                  style={[styles.description, { color: "#495057" }]}
-                  numberOfLines={4}
+                  style={[styles.description, { color: NAVY_DEEP }]}
+                  numberOfLines={3}
                 >
                   {produit.description}
                 </Text>
-                <Text style={[styles.readMoreText, { color: headerColor }]}>
+                <Text style={[styles.readMoreText, { color: GOLD_SOFT }]}>
                   {t("readMore")}
                 </Text>
               </View>
             </TouchableOpacity>
 
             {produit.notes && produit.notes !== t("perfumeDubai") && (
-              <View
-                style={[styles.notesContainer, { backgroundColor: "#f1f3f5" }]}
-              >
-                <Icon name="spa" size={14} color={headerColor} />
-                <Text style={[styles.notes, { color: "#495057" }]}>
+              <View style={styles.notesContainer}>
+                <Icon name="spa" size={14} color={GOLD_SOFT} />
+                <Text style={[styles.notes, { color: NAVY_DEEP }]}>
                   {produit.notes}
                 </Text>
               </View>
             )}
           </View>
 
-          {contenanceActuelle?.prix > 0 && (
-            <View style={styles.priceContainer}>
-              {contenanceActuelle.ancienPrix > contenanceActuelle.prix && (
-                <Text
-                  style={{
-                    fontSize: 16,
-                    color: "#888888",
-                    textDecorationLine: "line-through",
-                    marginBottom: 3,
-                  }}
+          <View style={styles.purchasePanel}>
+            {contenanceActuelle?.prix > 0 && (
+              <View style={styles.priceContainer}>
+                <Text style={[styles.price, { color: NAVY_DEEP }]}>
+                  {contenanceActuelle.prix.toFixed(2)} €
+                </Text>
+
+                {contenanceActuelle.ancienPrix > contenanceActuelle.prix && (
+                  <Text style={styles.ancienPrix}>
+                    {contenanceActuelle.ancienPrix.toFixed(2)} €
+                  </Text>
+                )}
+
+                <View
+                  style={[styles.priceGradient, { backgroundColor: GOLD_SOFT }]}
+                />
+
+                <Text style={[styles.priceLabel, { color: GOLD_SOFT }]}>
+                  {t("unitPrice")} - {contenanceActuelle.contenance}
+                </Text>
+              </View>
+            )}
+
+            {contenanceActuelle?.prix > 0 && (
+              <View style={styles.totalPriceContainer}>
+                <Text style={[styles.totalPriceLabel, { color: NAVY_DEEP }]}>
+                  {t("total")}:
+                </Text>
+                <Text style={[styles.totalPrice, { color: NAVY_DEEP }]}>
+                  {(contenanceActuelle.prix * quantite).toFixed(2)} €
+                </Text>
+              </View>
+            )}
+
+            {contenances.length > 0 && (
+              <View style={styles.contenancesContainer}>
+                <Text style={[styles.contenancesTitle, { color: GOLD_SOFT }]}>
+                  <Icon name="straighten" size={15} color={GOLD_SOFT} />{" "}
+                  {t("availableSizes")}
+                </Text>
+                <View style={styles.contenancesGrid}>
+                  {contenances.map((item) => {
+                    const selected = item.contenance === contenanceSelectionnee;
+                    return (
+                      <TouchableOpacity
+                        key={item.contenance}
+                        onPress={() => setContenanceSelectionnee(item.contenance)}
+                        style={[
+                          styles.contenanceButton,
+                          selected && styles.contenanceButtonSelected,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.contenanceText,
+                            selected
+                              ? styles.contenanceTextSelected
+                              : { color: NAVY_DEEP },
+                          ]}
+                        >
+                          {item.contenance}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.contenancePrice,
+                            selected
+                              ? styles.contenancePriceSelected
+                              : { color: GOLD_SOFT },
+                          ]}
+                        >
+                          {item.prix.toFixed(2)} €
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            <View style={styles.quantityContainer}>
+              <Text style={[styles.quantityTitle, { color: GOLD_SOFT }]}>
+                <Icon name="shopping-bag" size={15} color={GOLD_SOFT} />{" "}
+                {t("quantity")}
+              </Text>
+              <View style={styles.quantityControls}>
+                <TouchableOpacity
+                  style={styles.quantityButton}
+                  onPress={() => setQuantite((prev) => Math.max(1, prev - 1))}
                 >
-                  {contenanceActuelle.ancienPrix.toFixed(2)} €
-                </Text>
-              )}
+                  <Text style={[styles.quantityButtonText, { color: GOLD }]}>
+                    -
+                  </Text>
+                </TouchableOpacity>
 
-              <Text style={[styles.price, { color: headerColor }]}>
-                {contenanceActuelle.prix.toFixed(2)} €
-              </Text>
+                <View style={styles.quantityValueContainer}>
+                  <Text style={[styles.quantityValue, { color: NAVY_DEEP }]}>
+                    {quantite}
+                  </Text>
+                  <Text style={[styles.quantityUnit, { color: GOLD_SOFT }]}>
+                    {t("units")}
+                  </Text>
+                </View>
 
-              <View
-                style={[styles.priceGradient, { backgroundColor: colors[0] }]}
-              />
-
-              <Text style={[styles.priceLabel, { color: "#6c757d" }]}>
-                {t("unitPrice")} - {contenanceActuelle.contenance}
-              </Text>
-            </View>
-          )}
-
-          {contenanceActuelle?.prix > 0 && (
-            <View
-              style={[
-                styles.totalPriceContainer,
-                {
-                  backgroundColor: `${headerColor}10`,
-                  borderColor: `${headerColor}20`,
-                },
-              ]}
-            >
-              <Text style={[styles.totalPriceLabel, { color: "#495057" }]}>
-                {t("total")}:
-              </Text>
-              <Text style={[styles.totalPrice, { color: headerColor }]}>
-                {(contenanceActuelle.prix * quantite).toFixed(2)} €
-              </Text>
-            </View>
-          )}
-
-          {contenances.length > 0 && (
-            <View style={styles.contenancesContainer}>
-              <Text style={[styles.contenancesTitle, { color: "#212529" }]}>
-                <Icon name="straighten" size={16} color={headerColor} />{" "}
-                {t("availableSizes")}
-              </Text>
-              <View style={styles.contenancesGrid}>
-                {contenances.map((item) => {
-                  const selected = item.contenance === contenanceSelectionnee;
-                  return (
-                    <TouchableOpacity
-                      key={item.contenance}
-                      onPress={() => setContenanceSelectionnee(item.contenance)}
-                      style={[
-                        styles.contenanceButton,
-                        selected && {
-                          backgroundColor: headerColor,
-                          borderColor: headerColor,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.contenanceText,
-                          selected
-                            ? styles.contenanceTextSelected
-                            : { color: headerColor },
-                        ]}
-                      >
-                        {item.contenance}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.contenancePrice,
-                          selected
-                            ? styles.contenancePriceSelected
-                            : { color: "#6c757d" },
-                        ]}
-                      >
-                        {item.prix.toFixed(2)} €
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+                <TouchableOpacity
+                  style={styles.quantityButton}
+                  onPress={() =>
+                    setQuantite((prev) => {
+                      if (venteFlashProduit && plafondFlash !== null) {
+                        return Math.min(plafondFlash, prev + 1);
+                      }
+                      if (venteFlashProduit) return prev;
+                      return prev + 1;
+                    })
+                  }
+                  disabled={
+                    venteFlashProduit &&
+                    (plafondFlash === null || quantite >= plafondFlash)
+                  }
+                >
+                  <Text style={[styles.quantityButtonText, { color: GOLD }]}>
+                    +
+                  </Text>
+                </TouchableOpacity>
               </View>
             </View>
-          )}
 
-          <View style={styles.quantityContainer}>
-            <Text style={[styles.quantityTitle, { color: "#212529" }]}>
-              <Icon name="shopping-bag" size={16} color={headerColor} />{" "}
-              {t("quantity")}
-            </Text>
-            <View style={styles.quantityControls}>
-              <TouchableOpacity
-                style={[
-                  styles.quantityButton,
-                  { backgroundColor: headerColor },
-                ]}
-                onPress={() => setQuantite((prev) => Math.max(1, prev - 1))}
-              >
-                <Text style={[styles.quantityButtonText, { color: "#fff" }]}>
-                  -
-                </Text>
-              </TouchableOpacity>
+            {statutProduit(
+              identifiantProduitDisponibilite({
+                productId: produitBrut.id || produit.id,
+                id: produitBrut.id || produit.id,
+              }),
+            ) !== "disponible" && (
+              <Text style={styles.unavailableText}>
+                {statutProduit(
+                  identifiantProduitDisponibilite({
+                    productId: produitBrut.id || produit.id,
+                    id: produitBrut.id || produit.id,
+                  }),
+                ) === "indisponible"
+                  ? "Ce produit est actuellement indisponible."
+                  : "La disponibilité de ce produit n'a pas pu être confirmée."}
+              </Text>
+            )}
 
-              <View style={styles.quantityValueContainer}>
-                <Text style={[styles.quantityValue, { color: "#212529" }]}>
-                  {quantite}
-                </Text>
-                <Text style={[styles.quantityUnit, { color: "#6c757d" }]}>
-                  {t("units")}
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                style={[
-                  styles.quantityButton,
-                  { backgroundColor: headerColor },
-                ]}
-                onPress={() =>
-                  setQuantite((prev) => {
-                    if (venteFlashProduit && plafondFlash !== null) {
-                      return Math.min(plafondFlash, prev + 1);
-                    }
-                    if (venteFlashProduit) return prev;
-                    return prev + 1;
-                  })
-                }
+            {brandConfig.enabled ? (
+              <BrandButton
+                title={t("addToCart")}
+                variant="gold"
+                size="md"
+                left={<Icon name="shopping-cart" size={18} color={NAVY_DEEP} />}
+                onPress={handleAddToCart}
                 disabled={
-                  venteFlashProduit &&
-                  (plafondFlash === null || quantite >= plafondFlash)
+                  statutProduit(
+                    identifiantProduitDisponibilite({
+                      productId: produitBrut.id || produit.id,
+                      id: produitBrut.id || produit.id,
+                    }),
+                  ) !== "disponible" ||
+                  (venteFlashProduit && (plafondFlash === null || plafondFlash <= 0))
                 }
+                style={styles.buyButton}
+                textStyle={styles.buyButtonBrandText}
+              />
+            ) : (
+              <TouchableOpacity
+                style={[
+                  styles.buyButton,
+                  statutProduit(
+                    identifiantProduitDisponibilite({
+                      productId: produitBrut.id || produit.id,
+                      id: produitBrut.id || produit.id,
+                    }),
+                  ) !== "disponible" && { opacity: 0.45 },
+                ]}
+                onPress={handleAddToCart}
+                disabled={
+                  statutProduit(
+                    identifiantProduitDisponibilite({
+                      productId: produitBrut.id || produit.id,
+                      id: produitBrut.id || produit.id,
+                    }),
+                  ) !== "disponible" ||
+                  (venteFlashProduit && (plafondFlash === null || plafondFlash <= 0))
+                }
+                activeOpacity={0.9}
               >
-                <Text style={[styles.quantityButtonText, { color: "#fff" }]}>
-                  +
-                </Text>
+                <LinearGradient
+                  colors={[GOLD, GOLD_SOFT]}
+                  style={styles.buyButtonGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                >
+                  <Icon
+                    name="shopping-cart"
+                    size={18}
+                    color={NAVY_DEEP}
+                    style={styles.buyButtonIcon}
+                  />
+                  <Text style={[styles.buyText, { color: NAVY_DEEP }]}>
+                    {t("addToCart")}
+                  </Text>
+                </LinearGradient>
               </TouchableOpacity>
-            </View>
+            )}
           </View>
 
-          {statutProduit(
-            identifiantProduitDisponibilite({
-              productId: produitBrut.id || produit.id,
-              id: produitBrut.id || produit.id,
-            }),
-          ) !== "disponible" && (
-            <Text style={{ color: "#d4af37", marginBottom: 8 }}>
-              {statutProduit(
-                identifiantProduitDisponibilite({
-                  productId: produitBrut.id || produit.id,
-                  id: produitBrut.id || produit.id,
-                }),
-              ) === "indisponible"
-                ? "Ce produit est actuellement indisponible."
-                : "La disponibilité de ce produit n'a pas pu être confirmée."}
-            </Text>
-          )}
-
-          {brandConfig.enabled ? (
-            <BrandButton
-              title={t("addToCart")}
-              variant="gold"
-              noShadow
-              size="sm"
-              left={<Icon name="shopping-cart" size={15} color="#000" />}
-              onPress={handleAddToCart}
-              disabled={
-                statutProduit(
-                  identifiantProduitDisponibilite({
-                    productId: produitBrut.id || produit.id,
-                    id: produitBrut.id || produit.id,
-                  }),
-                ) !== "disponible" ||
-                (venteFlashProduit && (plafondFlash === null || plafondFlash <= 0))
-              }
-              style={styles.buyButton}
-              textStyle={styles.buyButtonBrandText}
-            />
-          ) : (
-            <TouchableOpacity
-              style={[
-                styles.buyButton,
-                statutProduit(
-                  identifiantProduitDisponibilite({
-                    productId: produitBrut.id || produit.id,
-                    id: produitBrut.id || produit.id,
-                  }),
-                ) !== "disponible" && { opacity: 0.45 },
-              ]}
-              onPress={handleAddToCart}
-              disabled={
-                statutProduit(
-                  identifiantProduitDisponibilite({
-                    productId: produitBrut.id || produit.id,
-                    id: produitBrut.id || produit.id,
-                  }),
-                ) !== "disponible" ||
-                (venteFlashProduit && (plafondFlash === null || plafondFlash <= 0))
-              }
-              activeOpacity={0.9}
-            >
-              <LinearGradient
-                colors={colors}
-                style={styles.buyButtonGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-              >
-                <Icon
-                  name="shopping-cart"
-                  size={15}
-                  color="#fff"
-                  style={styles.buyButtonIcon}
-                />
-                <Text style={[styles.buyText, { color: "#fff" }]}>
-                  {t("addToCart")}
-                </Text>
-              </LinearGradient>
-            </TouchableOpacity>
-          )}
-
-          <View
-            style={[
-              styles.detailsContainer,
-              { backgroundColor: "#f8f9fa", borderColor: "#dee2e6" },
-            ]}
-          >
-            <View style={styles.detailRow}>
-              <Icon name="inventory" size={14} color={headerColor} />
-              <Text style={[styles.detailLabel, { color: "#6c757d" }]}>
-                {t("availability")}:{" "}
+          <View style={styles.detailsContainer}>
+            <View style={styles.detailCol}>
+              <Icon
+                name="check-circle"
+                size={16}
+                color={GOLD_SOFT}
+                style={styles.detailIcon}
+              />
+              <Text style={styles.detailLabel} numberOfLines={2}>
+                {t("availability")}
               </Text>
-              <Text style={[styles.detailValue, { color: "#28a745" }]}>
+              <Text style={styles.detailValue} numberOfLines={2}>
                 {t("inStock")} ✓
               </Text>
             </View>
 
             {produit.collection && (
-              <View style={styles.detailRow}>
-                <Icon name="collections" size={14} color={headerColor} />
-                <Text style={[styles.detailLabel, { color: "#6c757d" }]}>
-                  {t("collection")}:{" "}
-                </Text>
-                <Text style={[styles.detailValue, { color: "#212529" }]}>
-                  {produit.collection}
-                </Text>
-              </View>
+              <>
+                <View style={styles.detailSeparator} />
+                <View style={styles.detailCol}>
+                  <View style={styles.detailDiamond} />
+                  <Text style={styles.detailLabel} numberOfLines={2}>
+                    {t("collection")}
+                  </Text>
+                  <Text style={styles.detailValue} numberOfLines={2}>
+                    {produit.collection}
+                  </Text>
+                </View>
+              </>
             )}
 
             {produit.origine && (
-              <View style={styles.detailRow}>
-                <Icon name="place" size={14} color={headerColor} />
-                <Text style={[styles.detailLabel, { color: "#6c757d" }]}>
-                  {t("origin")}:{" "}
-                </Text>
-                <Text style={[styles.detailValue, { color: "#212529" }]}>
-                  {produit.origine}
-                </Text>
-              </View>
+              <>
+                <View style={styles.detailSeparator} />
+                <View style={styles.detailCol}>
+                  <Icon
+                    name="public"
+                    size={16}
+                    color={GOLD_SOFT}
+                    style={styles.detailIcon}
+                  />
+                  <Text style={styles.detailLabel} numberOfLines={2}>
+                    {t("origin")}
+                  </Text>
+                  <Text style={styles.detailValue} numberOfLines={2}>
+                    {produit.origine}
+                  </Text>
+                </View>
+              </>
             )}
           </View>
         </ScrollView>
@@ -1017,10 +1031,10 @@ export default function ProduitScreen({ route, navigation }) {
           <View style={styles.modalOverlay}>
             <View style={styles.modalCard}>
               <View
-                style={[styles.modalHeader, { backgroundColor: headerColor }]}
+                style={[styles.modalHeader, { backgroundColor: NAVY }]}
               >
                 <View style={styles.modalTitleRow}>
-                  <Icon name="description" size={18} color="#fff" />
+                  <Icon name="description" size={18} color={GOLD} />
                   <Text style={styles.modalTitle} numberOfLines={2}>
                     {produit.nom}
                   </Text>
@@ -1030,7 +1044,7 @@ export default function ProduitScreen({ route, navigation }) {
                   onPress={() => setDescriptionModalVisible(false)}
                   style={styles.modalCloseButton}
                 >
-                  <Icon name="close" size={20} color="#fff" />
+                  <Icon name="close" size={20} color={GOLD} />
                 </TouchableOpacity>
               </View>
 
@@ -1047,7 +1061,7 @@ export default function ProduitScreen({ route, navigation }) {
               <TouchableOpacity
                 style={[
                   styles.modalActionButton,
-                  { backgroundColor: headerColor },
+                  { backgroundColor: NAVY },
                 ]}
                 onPress={() => setDescriptionModalVisible(false)}
               >
@@ -1065,10 +1079,63 @@ export default function ProduitScreen({ route, navigation }) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f8f9fa",
+    backgroundColor: NAVY,
   },
   container: {
     flex: 1,
+    backgroundColor: IVORY,
+    overflow: "hidden",
+  },
+  decorLayer: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: "hidden",
+  },
+  decorArchTop: {
+    position: "absolute",
+    top: 118,
+    alignSelf: "center",
+    width: width * 0.92,
+    height: width * 0.92,
+    borderRadius: width * 0.46,
+    borderWidth: 1,
+    borderColor: "rgba(201, 168, 106, 0.18)",
+    backgroundColor: "transparent",
+  },
+  decorCircleLeft: {
+    position: "absolute",
+    top: 168,
+    left: -width * 0.28,
+    width: width * 0.62,
+    height: width * 0.62,
+    borderRadius: width * 0.31,
+    backgroundColor: "rgba(201, 168, 106, 0.10)",
+  },
+  decorCircleRight: {
+    position: "absolute",
+    top: 250,
+    right: -width * 0.30,
+    width: width * 0.70,
+    height: width * 0.70,
+    borderRadius: width * 0.35,
+    backgroundColor: "rgba(12, 36, 97, 0.05)",
+  },
+  decorRing: {
+    position: "absolute",
+    top: 210,
+    alignSelf: "center",
+    width: FLACON_SIZE + 54,
+    height: FLACON_SIZE + 54,
+    borderRadius: (FLACON_SIZE + 54) / 2,
+    borderWidth: 1,
+    borderColor: "rgba(212, 175, 55, 0.16)",
+  },
+  decorHairline: {
+    position: "absolute",
+    top: 132,
+    left: 28,
+    right: 28,
+    height: 1,
+    backgroundColor: "rgba(201, 168, 106, 0.16)",
   },
   genreContainer: {
     flexDirection: "row",
@@ -1079,23 +1146,25 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   typeComplet: {
-    fontSize: 12,
-    color: "#6c757d",
-    fontStyle: "italic",
+    fontSize: 13,
+    color: NAVY_DEEP,
+    textAlign: "center",
   },
   genreBadge: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 14,
     gap: 4,
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: GOLD_SOFT,
   },
   genreBadgeText: {
     fontSize: 11,
-    fontWeight: "800",
-    color: "#fff",
-    letterSpacing: 0.5,
+    fontWeight: "700",
+    color: NAVY_DEEP,
   },
 
   headerButton: {
@@ -1106,74 +1175,160 @@ const styles = StyleSheet.create({
   inlineHeader: {
     paddingHorizontal: 12,
     paddingTop: 6,
-    paddingBottom: 6,
+    paddingBottom: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    backgroundColor: NAVY,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(212, 175, 55, 0.42)",
   },
   inlineBack: {
-    padding: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: GOLD_SOFT,
+    backgroundColor: "rgba(245, 235, 221, 0.08)",
+  },
+  headerTitleBlock: {
+    flex: 1,
+    alignItems: "center",
+    paddingHorizontal: 8,
   },
   inlineTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#212529",
+    fontSize: 13,
+    fontWeight: "600",
+    color: GOLD,
     textAlign: "center",
+    flexShrink: 1,
+  },
+  headerOrnamentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 4,
+    gap: 6,
+  },
+  headerGoldLine: {
+    width: 28,
+    height: 1,
+    backgroundColor: "rgba(212, 175, 55, 0.7)",
+  },
+  headerDiamond: {
+    width: 6,
+    height: 6,
+    backgroundColor: GOLD,
+    transform: [{ rotate: "45deg" }],
   },
 
   collectionBanner: {
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginHorizontal: 12,
-    marginVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    marginHorizontal: 0,
+    marginTop: 0,
+    marginBottom: 0,
     alignItems: "center",
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(212, 175, 55, 0.38)",
+  },
+  bannerOrnamentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginVertical: 3,
+  },
+  bannerGoldLine: {
+    width: 42,
+    height: 1,
+    backgroundColor: "rgba(212, 175, 55, 0.75)",
+  },
+  bannerDiamond: {
+    width: 6,
+    height: 6,
+    backgroundColor: GOLD,
+    transform: [{ rotate: "45deg" }],
   },
   bannerTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    marginBottom: 3,
+    fontSize: 13,
+    fontWeight: "700",
+    color: GOLD,
+    marginBottom: 2,
     textAlign: "center",
+    paddingHorizontal: 12,
   },
   bannerSubtitle: {
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 11,
+    fontWeight: "500",
+    color: "rgba(245, 235, 221, 0.88)",
     textAlign: "center",
+    paddingHorizontal: 12,
   },
 
   contentContainer: {
     flexGrow: 1,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     paddingBottom: 20,
   },
 
   imageContainer: {
     position: "relative",
     alignItems: "center",
-    marginBottom: 14,
-    minHeight: 190,
+    marginTop: 10,
+    marginBottom: 10,
+    minHeight: FLACON_SIZE + 28,
+    justifyContent: "center",
+  },
+  flaconHaloOuter: {
+    position: "absolute",
+    width: FLACON_SIZE + 46,
+    height: FLACON_SIZE + 46,
+    borderRadius: (FLACON_SIZE + 46) / 2,
+    backgroundColor: "rgba(255, 255, 255, 0.38)",
+  },
+  flaconHalo: {
+    position: "absolute",
+    width: FLACON_SIZE + 22,
+    height: FLACON_SIZE + 22,
+    borderRadius: (FLACON_SIZE + 22) / 2,
+    backgroundColor: "rgba(245, 235, 221, 0.95)",
+    borderWidth: 1,
+    borderColor: "rgba(201, 168, 106, 0.28)",
+  },
+  flaconArc: {
+    position: "absolute",
+    width: FLACON_SIZE + 68,
+    height: FLACON_SIZE + 68,
+    borderRadius: (FLACON_SIZE + 68) / 2,
+    borderWidth: 1,
+    borderColor: "rgba(212, 175, 55, 0.22)",
+  },
+  imageLoader: {
+    position: "absolute",
+    zIndex: 2,
+  },
+  imageStage: {
+    width: FLACON_SIZE,
+    height: FLACON_SIZE,
+    alignItems: "center",
     justifyContent: "center",
   },
   imageWrapper: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 14,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
+    backgroundColor: WHITE,
+    borderRadius: 18,
+    padding: 12,
+    shadowColor: NAVY,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.10,
+    shadowRadius: 12,
     elevation: 4,
-    width: width * 0.55,
-    height: width * 0.55,
+    width: FLACON_SIZE,
+    height: FLACON_SIZE,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#e9ecef",
+    borderColor: "rgba(201, 168, 106, 0.50)",
   },
   image: {
     width: "100%",
@@ -1181,52 +1336,66 @@ const styles = StyleSheet.create({
   },
   imagePlaceholder: {
     position: "absolute",
-    top: 16,
-    left: 16,
-    right: 16,
-    bottom: 16,
+    top: 10,
+    left: 10,
+    right: 10,
+    bottom: 10,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#f8f9fa",
-    borderRadius: 12,
+    backgroundColor: IVORY,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#dee2e6",
+    borderColor: GOLD_SOFT,
     borderStyle: "dashed",
   },
   imagePlaceholderText: {
-    color: "#adb5bd",
+    color: NAVY_DEEP,
     fontSize: 12,
     marginTop: 8,
     textAlign: "center",
+    paddingHorizontal: 12,
   },
   statusBadge: {
     position: "absolute",
-    top: 6,
-    right: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
+    top: 8,
+    right: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: GOLD_SOFT,
+    backgroundColor: NAVY,
+    shadowColor: NAVY,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
     elevation: 2,
   },
   statusText: {
     fontSize: 10,
     fontWeight: "700",
+    color: GOLD,
   },
 
   productInfo: {
     alignItems: "center",
-    marginBottom: 14,
+    marginBottom: 10,
+  },
+  collectionSurtitre: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: GOLD_SOFT,
+    textAlign: "center",
+    marginBottom: 4,
+    paddingHorizontal: 8,
   },
   nom: {
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 22,
+    fontWeight: "700",
     textAlign: "center",
-    marginBottom: 8,
-    lineHeight: 24,
+    marginBottom: 6,
+    lineHeight: 28,
+    paddingHorizontal: 6,
   },
   productMeta: {
     flexDirection: "row",
@@ -1248,101 +1417,113 @@ const styles = StyleSheet.create({
   origineBadge: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-    gap: 3,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    gap: 5,
   },
   origine: {
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "500",
   },
 
   descriptionContainer: {
     flexDirection: "row",
     alignItems: "flex-start",
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 10,
+    paddingVertical: 2,
+    paddingHorizontal: 2,
+    marginBottom: 8,
     width: "100%",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
+    backgroundColor: "transparent",
   },
   descriptionIcon: {
-    marginTop: 1,
-    marginRight: 6,
+    marginTop: 3,
+    marginRight: 8,
   },
   descriptionTextBlock: {
     flex: 1,
   },
   description: {
-    fontSize: 12.5,
+    fontSize: 14,
     flex: 1,
-    lineHeight: 18,
-    textAlign: "center",
+    lineHeight: 20,
+    textAlign: "auto",
   },
   readMoreText: {
     marginTop: 6,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
-    textAlign: "center",
+    textAlign: "auto",
   },
 
   notesContainer: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 10,
-    borderRadius: 10,
-    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    gap: 8,
     maxWidth: "100%",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(201, 168, 106, 0.28)",
   },
   notes: {
-    fontSize: 12,
+    fontSize: 13,
     fontStyle: "italic",
     flex: 1,
+    lineHeight: 20,
   },
 
+  purchasePanel: {
+    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(201, 168, 106, 0.38)",
+    backgroundColor: "rgba(255, 255, 255, 0.42)",
+  },
   priceContainer: {
     alignItems: "center",
-    marginBottom: 14,
+    marginBottom: 8,
+    paddingBottom: 4,
     position: "relative",
   },
+  ancienPrix: {
+    fontSize: 13,
+    color: "rgba(12, 36, 97, 0.55)",
+    textDecorationLine: "line-through",
+    marginTop: 2,
+    marginBottom: 2,
+  },
   priceGradient: {
-    position: "absolute",
-    bottom: 0,
-    left: "28%",
-    right: "28%",
-    height: 2,
+    width: 40,
+    height: 1,
     borderRadius: 1,
-    opacity: 0.3,
+    opacity: 0.9,
+    marginTop: 6,
+    marginBottom: 6,
   },
   price: {
     fontSize: 28,
-    fontWeight: "800",
-    marginBottom: 4,
+    fontWeight: "700",
+    marginBottom: 2,
   },
   priceLabel: {
-    fontSize: 10,
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
+    fontSize: 12,
+    color: GOLD_SOFT,
   },
 
   totalPriceContainer: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 18,
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
+    justifyContent: "space-between",
+    marginBottom: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: "rgba(201, 168, 106, 0.28)",
+    backgroundColor: "transparent",
   },
   totalPriceLabel: {
     fontSize: 14,
@@ -1351,16 +1532,16 @@ const styles = StyleSheet.create({
   },
   totalPrice: {
     fontSize: 18,
-    fontWeight: "800",
+    fontWeight: "700",
   },
 
   contenancesContainer: {
-    marginBottom: 18,
+    marginBottom: 10,
   },
   contenancesTitle: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: "700",
-    marginBottom: 10,
+    marginBottom: 8,
     textAlign: "center",
   },
   contenancesGrid: {
@@ -1370,44 +1551,43 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   contenanceButton: {
-    borderWidth: 1.2,
-    borderColor: "#dee2e6",
+    borderWidth: 1,
+    borderColor: GOLD_SOFT,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    minWidth: 88,
+    paddingVertical: 8,
+    borderRadius: 16,
+    minWidth: 84,
     alignItems: "center",
-    backgroundColor: "#ffffff",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
+    backgroundColor: IVORY,
+  },
+  contenanceButtonSelected: {
+    backgroundColor: NAVY,
+    borderColor: NAVY,
   },
   contenanceText: {
     fontWeight: "700",
-    fontSize: 12,
+    fontSize: 13,
     marginBottom: 3,
   },
   contenanceTextSelected: {
-    color: "#ffffff",
+    color: IVORY,
   },
   contenancePrice: {
     fontWeight: "600",
     fontSize: 11,
   },
   contenancePriceSelected: {
-    color: "#ffffff",
+    color: GOLD,
   },
 
   quantityContainer: {
-    marginBottom: 18,
+    marginBottom: 10,
     alignItems: "center",
   },
   quantityTitle: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: "700",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   quantityControls: {
     flexDirection: "row",
@@ -1415,16 +1595,14 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   quantityButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 2,
+    backgroundColor: NAVY,
+    borderWidth: 1,
+    borderColor: GOLD_SOFT,
   },
   quantityButtonText: {
     fontSize: 18,
@@ -1436,71 +1614,100 @@ const styles = StyleSheet.create({
   },
   quantityValue: {
     fontSize: 18,
-    fontWeight: "800",
+    fontWeight: "700",
     marginBottom: 1,
   },
   quantityUnit: {
     fontSize: 10,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
   },
 
   buyButton: {
-    borderRadius: 10,
+    borderRadius: 24,
     overflow: "hidden",
-    marginBottom: 18,
-    alignSelf: "center",
-    minWidth: 150,
-    shadowColor: "transparent",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    elevation: 0,
+    marginBottom: 0,
+    marginTop: 2,
+    alignSelf: "stretch",
+    width: "100%",
+    minHeight: 47,
+    height: 47,
   },
   buyButtonGradient: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
+    minHeight: 47,
+    height: 47,
   },
   buyButtonIcon: {
-    marginRight: 6,
+    marginRight: 8,
   },
   buyText: {
-    fontSize: 13,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "700",
     textAlign: "center",
   },
   buyButtonBrandText: {
-    fontSize: 13,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "700",
+    color: NAVY_DEEP,
+  },
+
+  unavailableText: {
+    color: GOLD,
+    marginBottom: 8,
+    textAlign: "center",
+    paddingHorizontal: 8,
   },
 
   detailsContainer: {
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  detailRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 8,
-    gap: 6,
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    backgroundColor: IVORY,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(201, 168, 106, 0.28)",
+  },
+  detailCol: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+    minWidth: 0,
+  },
+  detailSeparator: {
+    width: 1,
+    height: 42,
+    backgroundColor: "rgba(201, 168, 106, 0.55)",
+    alignSelf: "center",
+  },
+  detailIcon: {
+    marginBottom: 2,
+  },
+  detailDiamond: {
+    width: 9,
+    height: 9,
+    marginTop: 3,
+    marginBottom: 5,
+    backgroundColor: GOLD_SOFT,
+    transform: [{ rotate: "45deg" }],
   },
   detailLabel: {
-    fontSize: 12,
+    marginTop: 2,
+    fontSize: 10,
     fontWeight: "500",
+    color: GOLD_SOFT,
+    textAlign: "center",
   },
   detailValue: {
-    fontSize: 12,
+    marginTop: 2,
+    fontSize: 11,
     fontWeight: "600",
-    flexShrink: 1,
+    color: NAVY_DEEP,
+    textAlign: "center",
   },
 
   emptyContainer: {
@@ -1508,6 +1715,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 25,
+    backgroundColor: "transparent",
   },
   emptyText: {
     fontSize: 16,
@@ -1519,10 +1727,10 @@ const styles = StyleSheet.create({
   retourButton: {
     paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     marginTop: 18,
-    backgroundColor: "#ffffff",
+    backgroundColor: WHITE,
   },
   retourButtonText: {
     fontWeight: "600",
@@ -1531,7 +1739,7 @@ const styles = StyleSheet.create({
 
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    backgroundColor: "rgba(12, 15, 46, 0.62)",
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 18,
@@ -1539,13 +1747,15 @@ const styles = StyleSheet.create({
   modalCard: {
     width: "100%",
     maxHeight: "72%",
-    backgroundColor: "#fff",
-    borderRadius: 14,
+    backgroundColor: IVORY,
+    borderRadius: 16,
     overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
+    borderWidth: 1,
+    borderColor: "rgba(201, 168, 106, 0.4)",
+    shadowColor: NAVY,
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.22,
-    shadowRadius: 8,
+    shadowRadius: 10,
     elevation: 5,
   },
   modalHeader: {
@@ -1553,7 +1763,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
   modalTitleRow: {
     flexDirection: "row",
@@ -1563,7 +1773,7 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   modalTitle: {
-    color: "#fff",
+    color: GOLD,
     fontSize: 14,
     fontWeight: "700",
     flexShrink: 1,
@@ -1574,30 +1784,30 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(201, 168, 106, 0.16)",
   },
   modalScroll: {
     maxHeight: 280,
   },
   modalScrollContent: {
-    padding: 14,
+    padding: 16,
   },
   modalDescription: {
-    fontSize: 13,
-    color: "#212529",
-    lineHeight: 20,
-    textAlign: "left",
+    fontSize: 14,
+    color: NAVY_DEEP,
+    lineHeight: 22,
+    textAlign: "auto",
   },
   modalActionButton: {
     margin: 12,
     marginTop: 0,
-    borderRadius: 9,
-    paddingVertical: 10,
+    borderRadius: 16,
+    paddingVertical: 11,
     alignItems: "center",
     justifyContent: "center",
   },
   modalActionButtonText: {
-    color: "#fff",
+    color: GOLD,
     fontSize: 13,
     fontWeight: "700",
   },
