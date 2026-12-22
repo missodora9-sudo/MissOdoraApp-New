@@ -1759,7 +1759,7 @@ export default function AdminScreen({ navigation }) {
             <Text
               style={[styles.tabText, tab === "orders" && styles.tabTextActive]}
             >
-              Cmd
+              Commandes
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1791,7 +1791,7 @@ export default function AdminScreen({ navigation }) {
             <Text
               style={[styles.tabText, tab === "flash" && styles.tabTextActive]}
             >
-              Flash
+              Ventes Flash
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
