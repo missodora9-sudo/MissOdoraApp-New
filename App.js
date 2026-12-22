@@ -331,22 +331,22 @@ export default function App() {
         <SafeAreaWithNoBottom>
           <LanguageProvider>
             <StripeProvider
-              publishableKey="pk_test_51T04DVLBsNQCml6tRf4erzYRye9D9z205ipxoeEBQn6eRetc0mOQn5RPRIPTnQRmt3fCKaMYE2Yrncj9r0yjColw00Ht8js0UR"
+              publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY}
               merchantIdentifier="merchant.com.salssa.MissOdoraAppNew"
-              urlScheme="parfumsdubai"
+              urlScheme="missodora"
             >
               <AuthProvider>
                 <ProduitsProvider>
                   <DisponibiliteProvider>
-                  <StockFlashProvider>
-                  <PanierProvider>
-                    <StockProvider>
-                      <CommandesProvider>
-                        <NavContainer navigationRef={navigationRef} />
-                      </CommandesProvider>
-                    </StockProvider>
-                  </PanierProvider>
-                  </StockFlashProvider>
+                    <StockFlashProvider>
+                      <PanierProvider>
+                        <StockProvider>
+                          <CommandesProvider>
+                            <NavContainer navigationRef={navigationRef} />
+                          </CommandesProvider>
+                        </StockProvider>
+                      </PanierProvider>
+                    </StockFlashProvider>
                   </DisponibiliteProvider>
                 </ProduitsProvider>
               </AuthProvider>
