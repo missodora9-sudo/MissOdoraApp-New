@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+﻿import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
+import * as AppleAuthentication from "expo-apple-authentication";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../context/AuthContext";
 import { auth } from "../src/firebaseConfig";
@@ -775,16 +776,59 @@ export default function ProfilEditScreen({ navigation, route }) {
       setDeleting(true);
 
       try {
-        await deleteAccount(credentials);
+        const resultat = await deleteAccount(credentials);
         if (switchedAccount()) return;
 
         setDeletePassword("");
         setShowDeleteModal(false);
 
+        const messageCle = resultat?.messageCle;
+        const finalisationEnCours =
+          messageCle === "en_attente" ||
+          (resultat?.compteAuth === "supprime" &&
+            resultat?.invalidationSessions === "en_attente");
+        const suppressionTerminee =
+          resultat?.guest === true ||
+          messageCle === "terminee" ||
+          (resultat?.success === true &&
+            resultat?.compteAuth === "supprime" &&
+            resultat?.invalidationSessions === "terminee");
+
+        if (messageCle === "identite_recreee") {
+          Alert.alert(
+            t("error") || "Erreur",
+            "Le compte a été recréé. Une intervention est nécessaire avant toute nouvelle suppression.",
+          );
+          return;
+        }
+        if (messageCle === "echec_reprise_manuelle") {
+          Alert.alert(
+            t("error") || "Erreur",
+            "La finalisation de la suppression nécessite une intervention. Le compte n'est pas annoncé comme supprimé.",
+          );
+          return;
+        }
+        if (messageCle === "en_cours" || messageCle === "indetermine") {
+          Alert.alert(
+            t("error") || "Erreur",
+            "La suppression n'est pas confirmée. Son état reste indéterminé et aucune réussite complète n'est affichée.",
+          );
+          return;
+        }
+        if (!finalisationEnCours && !suppressionTerminee) {
+          Alert.alert(
+            t("error") || "Erreur",
+            "Impossible de confirmer la suppression du compte.",
+          );
+          return;
+        }
+
         Alert.alert(
           t("accountDeletedTitle") || "Compte supprimé",
-          t("accountDeletedMessage") ||
-            "Votre compte a été supprimé avec succès.",
+          finalisationEnCours
+            ? "Votre compte a été supprimé. La finalisation des sessions est encore en cours."
+            : t("accountDeletedMessage") ||
+                "Votre compte a été supprimé avec succès.",
           [
             {
               text: "OK",
@@ -800,7 +844,16 @@ export default function ProfilEditScreen({ navigation, route }) {
           error.message ||
           "Impossible de supprimer le compte. Veuillez réessayer.";
 
-        if (error.code === "ACCOUNT_HAS_PENDING_ORDERS") {
+        if (error.code === "SUPPRESSION_REPRISE_MANUELLE") {
+          message =
+            "La suppression n'a pas abouti. Une reprise manuelle est nécessaire.";
+        } else if (error.code === "SUPPRESSION_DEJA_EN_COURS") {
+          message =
+            "Une suppression de ce compte est déjà en cours. Le compte n'est pas présenté comme supprimé.";
+        } else if (error.code === "SUPPRESSION_IDENTITE_RECREEE") {
+          message =
+            "Le compte a été recréé. La suppression précédente reste en attente de résolution.";
+        } else if (error.code === "ACCOUNT_HAS_PENDING_ORDERS") {
           message =
             "Une commande est encore en attente. Veuillez la terminer avant de supprimer votre compte.";
         } else if (error.code === "PAYMENT_IN_PROGRESS") {
@@ -904,6 +957,45 @@ export default function ProfilEditScreen({ navigation, route }) {
         Alert.alert(
           "Connexion Google",
           error.message || "Impossible de confirmer votre identité Google.",
+        );
+      }
+
+      return;
+    }
+
+    if (providers.includes("apple.com")) {
+      try {
+        setDeleting(true);
+
+        const available = await AppleAuthentication.isAvailableAsync();
+        if (!available) {
+          throw new Error("Sign in with Apple non disponible.");
+        }
+
+        const appleCredential = await AppleAuthentication.signInAsync({
+          requestedScopes: [
+            AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+            AppleAuthentication.AppleAuthenticationScope.EMAIL,
+          ],
+        });
+
+        if (!appleCredential.identityToken) {
+          throw new Error("Jeton Apple manquant.");
+        }
+
+        await executeDeleteAccount({
+          appleIdToken: appleCredential.identityToken,
+          appleNonce: appleCredential.nonce,
+        });
+      } catch (error) {
+        if (error && error.code === "ERR_REQUEST_CANCELED") {
+          setDeleting(false);
+          return;
+        }
+        setDeleting(false);
+        Alert.alert(
+          "Connexion Apple",
+          error.message || "Impossible de confirmer votre identité Apple.",
         );
       }
 
