@@ -27,6 +27,7 @@ import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import * as AuthSession from "expo-auth-session";
 import * as Google from "expo-auth-session/providers/google";
+import * as AppleAuthentication from "expo-apple-authentication";
 
 const getImage = (nom) =>
   `https://raw.githubusercontent.com/missodora9-sudo/missodora-backend-server/main/dubai/${nom}.png`;
@@ -36,7 +37,7 @@ WebBrowser.maybeCompleteAuthSession();
 export default function LoginScreen({ navigation }) {
   const { t } = useAppTranslation();
 
-  const { login, enterAppAsGuest, loginWithGoogleIdToken } = useAuth();
+  const { login, enterAppAsGuest, loginWithGoogleIdToken, loginWithAppleIdToken } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -148,6 +149,33 @@ export default function LoginScreen({ navigation }) {
     }
   };
 
+  const handleAppleLogin = async () => {
+    try {
+      setError("");
+      if (Platform.OS !== "ios") {
+        setError("Sign in with Apple est disponible uniquement sur iOS.");
+        return;
+      }
+      const available = await AppleAuthentication.isAvailableAsync();
+      if (!available) {
+        setError("Sign in with Apple n'est pas disponible sur cet appareil.");
+        return;
+      }
+      const appleCredential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+      if (!appleCredential.identityToken) {
+        throw new Error("Jeton Apple manquant.");
+      }
+      await loginWithAppleIdToken(appleCredential.identityToken, appleCredential.nonce);
+    } catch (e) {
+      if (e && e.code === "ERR_REQUEST_CANCELED") return;
+      setError(e.message || "Erreur de connexion Apple.");
+    }
+  };
   const images = {
     bg: getImage("dubai-burj-khalifa"),
     logo: getImage("MissOdoraLogo"),
@@ -358,6 +386,16 @@ export default function LoginScreen({ navigation }) {
                     )}
                   </TouchableOpacity>
 
+
+                  {Platform.OS === "ios" && (
+                    <AppleAuthentication.AppleAuthenticationButton
+                      buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                      cornerRadius={12}
+                      style={{ width: "100%", height: 50, marginTop: 12 }}
+                      onPress={handleAppleLogin}
+                    />
+                  )}
                   <View style={{ marginTop: 15 }}>
                     <BrandButton
                       title={t("createAccount")}

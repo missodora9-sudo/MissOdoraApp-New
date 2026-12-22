@@ -20,6 +20,7 @@ import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import * as AuthSession from "expo-auth-session";
 import * as Google from "expo-auth-session/providers/google";
+import * as AppleAuthentication from "expo-apple-authentication";
 import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import BrandButton from "../../ui/BrandButton";
 import { brandConfig } from "../../ui/theme";
@@ -41,6 +42,7 @@ export default function RegisterScreen({ navigation, route }) {
   const {
     register,
     loginWithGoogleIdToken,
+    loginWithAppleIdToken,
     enterAppAsGuest,
     redirectAfterLogin,
   } = useAuth();
@@ -225,6 +227,32 @@ export default function RegisterScreen({ navigation, route }) {
     }
   };
 
+  const handleAppleContinue = async () => {
+    try {
+      if (Platform.OS !== "ios") {
+        alert("Sign in with Apple est disponible uniquement sur iOS.");
+        return;
+      }
+      const available = await AppleAuthentication.isAvailableAsync();
+      if (!available) {
+        alert("Sign in with Apple n'est pas disponible sur cet appareil.");
+        return;
+      }
+      const appleCredential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+      if (!appleCredential.identityToken) {
+        throw new Error("Jeton Apple manquant.");
+      }
+      await loginWithAppleIdToken(appleCredential.identityToken, appleCredential.nonce);
+    } catch (e) {
+      if (e && e.code === "ERR_REQUEST_CANCELED") return;
+      alert(e.message || "Erreur de connexion Apple.");
+    }
+  };
   const prevStep = () => {
     Animated.timing(slideAnim, {
       toValue: width,
@@ -1015,6 +1043,16 @@ export default function RegisterScreen({ navigation, route }) {
                           {t("continueWithGoogle")}
                         </Text>
                       </TouchableOpacity>
+
+                      {Platform.OS === "ios" && (
+                        <AppleAuthentication.AppleAuthenticationButton
+                          buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                          cornerRadius={12}
+                          style={{ width: "100%", height: 50, marginTop: 12 }}
+                          onPress={handleAppleContinue}
+                        />
+                      )}
 
                       <TouchableOpacity
                         style={styles.loginLink}

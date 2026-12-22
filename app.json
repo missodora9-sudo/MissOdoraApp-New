@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "MissOdoraApp-New",
+    "name": "MissOdora",
     "slug": "MissOdoraApp-New",
     "owner": "salssa",
     "version": "1.0.7",
     "orientation": "portrait",
-    "icon": "./assets/MissOdoraLogo.png",
+    "icon": "./assets/icon-1024.png",
     "scheme": "missodora",
     "userInterfaceStyle": "light",
     "backgroundColor": "#0c0f2e",
@@ -21,6 +21,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.salssa.MissOdoraAppNew",
       "buildNumber": "1",
+      "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Cette application accède à votre galerie pour modifier votre photo de profil."
@@ -113,6 +114,11 @@
     },
     "android": {
       "package": "com.salssa.MissOdoraAppNew",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "versionCode": 11,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
@@ -139,6 +145,7 @@
     },
     "plugins": [
       "expo-mail-composer",
+      "expo-apple-authentication",
       "expo-font",
       "expo-web-browser",
       "@react-native-google-signin/google-signin",

@@ -1,4 +1,4 @@
-// context/AuthContext.js
+﻿// context/AuthContext.js
 import React, {
   createContext,
   useContext,
@@ -7,6 +7,15 @@ import React, {
   useRef,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  CLES_SESSION_A_SUPPRIMER,
+  classerReponseSuppressionCompte,
+  classerStatutConsultation,
+  deciderApresStatut,
+  effacerSecretConsultation,
+  lireSecretConsultation,
+  memoriserSecretConsultation,
+} from "../utils/resultatSuppressionCompte";
 import { auth, db } from "../src/firebaseConfig";
 import { API_BASE_URL } from "../src/runtimeConfig";
 import {
@@ -17,6 +26,7 @@ import {
   updateProfile,
   sendPasswordResetEmail as firebaseSendPasswordResetEmail,
   GoogleAuthProvider,
+  AppleAuthProvider,
   signInWithCredential,
   deleteUser,
   reauthenticateWithCredential,
@@ -1335,6 +1345,63 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  const loginWithAppleIdToken = async (identityToken, nonce) => {
+    if (!auth) throw new Error("Firebase Auth n'est pas initialis� !");
+
+    const previousUid = auth.currentUser?.uid ?? null;
+    const capturedProfile = captureProfileForUid(previousUid);
+    const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
+      ? capturedProfile
+      : null;
+
+    beginSessionTransition();
+    const generation = invalidatePublishedProfile();
+
+    try {
+      const credential = AppleAuthProvider.credential(identityToken, nonce);
+      const cred = await signInWithCredential(auth, credential);
+      const appleDocRef = doc(db, "users", cred.user.uid);
+      const existing = await getDoc(appleDocRef);
+      if (!existing.exists()) {
+        const displayName = cred.user.displayName || "";
+        const parts = displayName.split(" ");
+        const prenom = parts[0] || "";
+        const nom = parts.slice(1).join(" ") || "";
+        const newUser = {
+          email: cred.user.email,
+          prenom,
+          nom,
+          emailContactVerified: false,
+          verifiedContactEmail: null,
+          emailContactVerifiedAt: null,
+          telephone: "",
+          adresse: { adresse: "", ville: "", codePostal: "" },
+          avatar: cred.user.photoURL || null,
+          createdAt: serverTimestamp(),
+          isGuest: false,
+        };
+        await setDoc(appleDocRef, newUser);
+      }
+      const saved = await getDoc(appleDocRef);
+      const userData = { uid: cred.user.uid, ...saved.data(), isGuest: false };
+      const published = await publishRealSession(userData, generation);
+      triggerLoginVideo();
+
+      return {
+        success: true,
+        user: published,
+        redirectTo: redirectAfterLogin,
+      };
+    } catch (error) {
+      if (__DEV__) console.log("Erreur connexion Apple:", error);
+      const stillUid = auth.currentUser?.uid ?? null;
+      if (stillUid && sessionStillActive(generation, stillUid)) {
+        await restoreRealSession(stillUid, previousProfile, generation);
+      }
+      throw error;
+    }
+  };
+
   const loginWithGoogleIdToken = async (idToken) => {
     if (!auth) throw new Error("Firebase Auth n'est pas initialisé !");
 
@@ -2039,7 +2106,7 @@ export function AuthProvider({ children }) {
     });
   };
 
-  const deleteAccount = async ({ password, googleIdToken } = {}) => {
+  const deleteAccount = async ({ password, googleIdToken, appleIdToken, appleNonce } = {}) => {
     // Suppression locale uniquement pour les invités.
     if (isGuest || String(user?.uid || "").startsWith("guest_")) {
       const guestSnapshot = isValidGuestProfile(user)
@@ -2153,6 +2220,14 @@ export function AuthProvider({ children }) {
         }
 
         credential = GoogleAuthProvider.credential(googleIdToken);
+      } else if (providers.includes("apple.com")) {
+        if (!appleIdToken) {
+          const error = new Error("APPLE_REAUTH_REQUIRED");
+          error.code = "APPLE_REAUTH_REQUIRED";
+          throw error;
+        }
+
+        credential = AppleAuthProvider.credential(appleIdToken, appleNonce);
       } else {
         throw new Error("Méthode de connexion non prise en charge.");
       }
@@ -2174,6 +2249,53 @@ export function AuthProvider({ children }) {
         : null;
       const generation = invalidatePublishedProfile();
       let serverDeleted = false;
+      let requeteEnvoyee = false;
+
+      const appliquerDecisionStatut = async (decisionStatut) => {
+        if (decisionStatut.effacerSecret) effacerSecretConsultation();
+        let storageError = null;
+        if (decisionStatut.nettoyerSession) {
+          try {
+            await enqueueUserDataWrite(async () => {
+              if (sessionGenerationRef.current !== generation) {
+                throw new Error("La session a changé pendant la suppression.");
+              }
+              for (const cle of CLES_SESSION_A_SUPPRIMER) {
+                await AsyncStorage.removeItem(cle);
+              }
+            });
+          } catch (cleanupError) {
+            storageError = cleanupError;
+          }
+        }
+        if (decisionStatut.deconnecter) {
+          try {
+            await signOut(auth);
+          } catch (signOutError) {
+            if (!storageError) storageError = signOutError;
+          }
+          guestSessionRef.current = null;
+          userRef.current = null;
+          setUser(null);
+          setIsGuest(false);
+          adoptedSessionUidRef.current = null;
+        }
+        if (storageError) throw storageError;
+        return {
+          success: decisionStatut.succesComplet === true,
+          messageCle: decisionStatut.messageCle,
+          compteAuth:
+            decisionStatut.messageCle === "terminee" ||
+            decisionStatut.messageCle === "en_attente"
+              ? "supprime"
+              : undefined,
+          invalidationSessions:
+            decisionStatut.messageCle === "terminee" ||
+            decisionStatut.messageCle === "en_attente"
+              ? decisionStatut.messageCle
+              : undefined,
+        };
+      };
 
       try {
         const liveUser = auth.currentUser;
@@ -2185,62 +2307,125 @@ export function AuthProvider({ children }) {
           throw new Error("La session a changé pendant la suppression.");
         }
 
+        const preparation = await fetch(
+          `${SERVER_URL}/account/suppression/preparer`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({}),
+          },
+        );
+        const preparationData = await preparation.json().catch(() => ({}));
+        if (
+          !preparation.ok ||
+          !preparationData.operationId ||
+          !preparationData.consultationSecret
+        ) {
+          const error = new Error(
+            preparationData.error || "Impossible de préparer la suppression.",
+          );
+          error.code = preparationData.code || "ACCOUNT_DELETE_FAILED";
+          throw error;
+        }
+        memoriserSecretConsultation(
+          preparationData.operationId,
+          preparationData.consultationSecret,
+        );
+        requeteEnvoyee = true;
+
         const response = await fetch(`${SERVER_URL}/account/delete`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({}),
+          body: JSON.stringify({ operationId: preparationData.operationId }),
         });
 
         const data = await response.json().catch(() => ({}));
+        const decision = classerReponseSuppressionCompte(response.status, data);
         if (__DEV__)
           console.log("[SUPPRESSION] Réponse serveur :", {
             status: response.status,
-            ok: response.ok,
             code: data.code || null,
-            error: data.error || null,
+            compteAuth: data.compteAuth || null,
+            invalidationSessions: data.invalidationSessions || null,
+            success: data.success === true,
+            decision: decision.action,
           });
 
-        if (!response.ok) {
+        if (decision.action === "erreur") {
           const error = new Error(
             data.error || "Impossible de supprimer le compte.",
           );
-          error.code = data.code || "ACCOUNT_DELETE_FAILED";
+          error.code = decision.code || data.code || "ACCOUNT_DELETE_FAILED";
+          if (decision.code === "REPONSE_SUPPRESSION_INCOMPLETE") {
+            error.consulter = true;
+          }
           throw error;
         }
 
         serverDeleted = true;
-        let storageError = null;
-        try {
-          await enqueueUserDataWrite(async () => {
-            if (sessionGenerationRef.current !== generation) {
-              throw new Error("La session a changé pendant la suppression.");
-            }
-            await AsyncStorage.removeItem("@user_data");
-            await AsyncStorage.removeItem("@app_commandes");
-          });
-        } catch (cleanupError) {
-          storageError = cleanupError;
-        }
-
-        try {
-          await signOut(auth);
-        } catch (signOutError) {
-          if (!storageError) storageError = signOutError;
-          else if (__DEV__)
-            console.log("Erreur déconnexion après suppression :", signOutError);
-        }
-
-        guestSessionRef.current = null;
-        userRef.current = null;
-        setUser(null);
-        setIsGuest(false);
-        adoptedSessionUidRef.current = null;
-        if (storageError) throw storageError;
-        return { success: true };
+        const decisionStatut = deciderApresStatut(decision.action);
+        return await appliquerDecisionStatut(decisionStatut);
       } catch (error) {
+        const reponsePerdue =
+          requeteEnvoyee && !serverDeleted && (error?.consulter || !error?.code);
+        if (reponsePerdue) {
+          let statut = "indetermine";
+          try {
+            const secret = lireSecretConsultation();
+            const consultation = await fetch(
+              `${SERVER_URL}/account/suppression/statut`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  operationId: secret?.operationId,
+                  consultationSecret: secret?.consultationSecret,
+                }),
+              },
+            );
+            const consultationData = await consultation.json().catch(() => ({}));
+            if (consultation.ok) {
+              statut = classerStatutConsultation(consultationData.statut);
+            }
+          } catch (consultationError) {
+            if (__DEV__)
+              console.log(
+                "Consultation de suppression indisponible",
+                consultationError?.code || consultationError?.name || "erreur",
+              );
+          }
+          let decisionStatut = deciderApresStatut(statut);
+          let authAbsent = false;
+          try {
+            if (!auth.currentUser || auth.currentUser.uid !== uid) {
+              authAbsent = true;
+            } else {
+              await auth.currentUser.reload();
+              authAbsent = !auth.currentUser;
+            }
+          } catch (reloadError) {
+            authAbsent = reloadError?.code === "auth/user-not-found";
+          }
+          if (authAbsent && !decisionStatut.deconnecter) {
+            const messageConnu =
+              decisionStatut.messageCle === "identite_recreee" ||
+              decisionStatut.messageCle === "echec_reprise_manuelle";
+            decisionStatut = {
+              ...decisionStatut,
+              deconnecter: true,
+              nettoyerSession: true,
+              succesComplet: false,
+              messageCle: messageConnu ? decisionStatut.messageCle : "indetermine",
+            };
+          }
+          return await appliquerDecisionStatut(decisionStatut);
+        }
         if (
           !serverDeleted &&
           sessionGenerationRef.current === generation &&
@@ -2294,6 +2479,7 @@ export function AuthProvider({ children }) {
           return result;
         },
         loginWithGoogleIdToken,
+    loginWithAppleIdToken,
         enterAppAsGuest,
         updateUserProfile,
         refreshUserProfile,
