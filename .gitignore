@@ -70,3 +70,9 @@ assets/images/images.jfif
 data/prixParContenance.cjs
 GoogleService-Info.plist
 test-resultat-suppression-compte.mjs
+diag-test-*.log
+firestore-debug.log
+resultat-test-flash-reservations.txt
+*.bak-diag2
+*.backup-avant-*
+audit-dependencies-rules-tests.json
