@@ -423,171 +423,131 @@ export default function AdminScreen({ navigation }) {
 }, []);
 
   const loadOrders = useCallback(async () => {
-    try {
-      setError("");
-      setOrdersLoading(true);
-      const token = await getAdminToken();
+  try {
+    setError("");
+    setOrdersLoading(true);
 
-      const params = new URLSearchParams();
-      params.set("limit", "100");
-      if (statutFilter !== "all") params.set("statut", statutFilter);
-      if (searchOrders.trim()) params.set("search", searchOrders.trim());
+    const params = new URLSearchParams();
+    params.set("limit", "100");
+    if (statutFilter !== "all") params.set("statut", statutFilter);
+    if (searchOrders.trim()) params.set("search", searchOrders.trim());
 
-      const response = await fetch(
-        `${API_URL}/admin/orders?${params.toString()}`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Impossible de charger les commandes.");
-      setOrders(data.orders || []);
-    } catch (err) {
-      setError(err.message || "Une erreur est survenue.");
-    } finally {
-      setOrdersLoading(false);
-      setRefreshing(false);
-    }
-  }, [getAdminToken, statutFilter, searchOrders]);
+    const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
+    setOrders(data.orders || []);
+  } catch (err) {
+    setError(err.message || "Une erreur est survenue.");
+  } finally {
+    setOrdersLoading(false);
+    setRefreshing(false);
+  }
+}, [statutFilter, searchOrders]);
 
   const loadStats = useCallback(async () => {
-    try {
-      setError("");
-      setStatsLoading(true);
-      const token = await getAdminToken();
-      const response = await fetch(`${API_URL}/admin/stats`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(
-          data.error || "Impossible de charger les statistiques.",
-        );
-      setStats(data.stats || null);
-    } catch (err) {
-      setError(err.message || "Une erreur est survenue.");
-    } finally {
-      setStatsLoading(false);
-      setRefreshing(false);
-    }
-  }, [getAdminToken]);
+  try {
+    setError("");
+    setStatsLoading(true);
+    const data = await adminFetchOrThrow("/admin/stats");
+    setStats(data.stats || null);
+  } catch (err) {
+    setError(err.message || "Une erreur est survenue.");
+  } finally {
+    setStatsLoading(false);
+    setRefreshing(false);
+  }
+}, []);
 
   const loadPromos = useCallback(async () => {
-    try {
-      setError("");
-      setPromosLoading(true);
-      const token = await getAdminToken();
-      const response = await fetch(`${API_URL}/admin/promos`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Impossible de charger les codes promo.");
-      setPromos(data.promos || []);
-    } catch (err) {
-      setError(err.message || "Une erreur est survenue.");
-    } finally {
-      setPromosLoading(false);
-      setRefreshing(false);
-    }
-  }, [getAdminToken]);
+  try {
+    setError("");
+    setPromosLoading(true);
+    const data = await adminFetchOrThrow("/admin/promos");
+    setPromos(data.promos || []);
+  } catch (err) {
+    setError(err.message || "Une erreur est survenue.");
+  } finally {
+    setPromosLoading(false);
+    setRefreshing(false);
+  }
+}, []);
 
   const loadProduitsAdmin = useCallback(async (options = {}) => {
-    const silencieux = options?.silencieux === true;
+  const silencieux = options?.silencieux === true;
+  try {
+    if (!silencieux) {
+      setProduitsAdminErreur("");
+      setProduitsAdminLoading(true);
+    }
+    const data = await adminFetchOrThrow("/admin/products");
+    if (!Array.isArray(data?.products)) {
+      throw new Error("Réponse serveur invalide.");
+    }
+    setProduitsAdmin(data.products);
+  } catch (err) {
+    if (!silencieux) setProduitsAdmin([]);
+    const message = String(err?.message || "");
+    setProduitsAdminErreur(
+      /network|failed to fetch|network request failed/i.test(message)
+        ? "Erreur réseau. Impossible de charger les produits."
+        : message || "Erreur serveur inattendue.",
+    );
+  } finally {
+    if (!silencieux) setProduitsAdminLoading(false);
+    setRefreshing(false);
+  }
+}, []);
+
+  const changerDisponibiliteProduit = useCallback(
+  async (productId, disponible) => {
+    if (produitEnCoursRef.current) return;
+    produitEnCoursRef.current = productId;
+    setProduitEnCours(productId);
     try {
-      if (!silencieux) {
-        setProduitsAdminErreur("");
-        setProduitsAdminLoading(true);
+      const data = await adminFetchOrThrow(
+        `/admin/products/${encodeURIComponent(productId)}/availability`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ disponible }),
+        },
+      );
+      if (data?.disponible !== disponible) {
+        throw new Error(
+          data?.error || "La disponibilité n'a pas été confirmée.",
+        );
       }
-      const token = await getAdminToken();
-      const response = await fetch(`${API_URL}/admin/products`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json().catch(() => null);
-      if (response.status === 401) {
-        throw new Error("Session expirée. Reconnectez-vous.");
-      }
-      if (response.status === 403) {
-        throw new Error("Accès administrateur refusé.");
-      }
-      if (!response.ok || !Array.isArray(data?.products)) {
-        throw new Error(data?.error || "Impossible de charger les produits.");
-      }
-      setProduitsAdmin(data.products);
+      setProduitsAdmin((precedents) =>
+        precedents.map((produit) =>
+          String(produit.productId) === String(productId)
+            ? {
+                ...produit,
+                nom: data.nom || produit.nom,
+                disponible: data.disponible === true,
+              }
+            : produit,
+        ),
+      );
+      loadProduitsAdmin({ silencieux: true });
+      Alert.alert(
+        "Disponibilité",
+        disponible
+          ? "Le produit est de nouveau disponible."
+          : "Le produit est maintenant indisponible.",
+      );
     } catch (err) {
-      if (!silencieux) setProduitsAdmin([]);
       const message = String(err?.message || "");
-      setProduitsAdminErreur(
+      Alert.alert(
+        "Disponibilité",
         /network|failed to fetch|network request failed/i.test(message)
-          ? "Erreur réseau. Impossible de charger les produits."
+          ? "Erreur réseau. La modification n'a pas pu être enregistrée."
           : message || "Erreur serveur inattendue.",
       );
     } finally {
-      if (!silencieux) setProduitsAdminLoading(false);
-      setRefreshing(false);
+      produitEnCoursRef.current = "";
+      setProduitEnCours("");
     }
-  }, [getAdminToken]);
-
-  const changerDisponibiliteProduit = useCallback(
-    async (productId, disponible) => {
-      if (produitEnCoursRef.current) return;
-      produitEnCoursRef.current = productId;
-      setProduitEnCours(productId);
-      try {
-        const token = await getAdminToken();
-        const response = await fetch(
-          `${API_URL}/admin/products/${encodeURIComponent(productId)}/availability`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ disponible }),
-          },
-        );
-        const data = await response.json().catch(() => null);
-        if (response.status === 401) {
-          throw new Error("Session expirée. Reconnectez-vous.");
-        }
-        if (response.status === 403) {
-          throw new Error("Accès administrateur refusé.");
-        }
-        if (!response.ok || data?.disponible !== disponible) {
-          throw new Error(data?.error || "La disponibilité n'a pas été confirmée.");
-        }
-        setProduitsAdmin((precedents) =>
-          precedents.map((produit) =>
-            String(produit.productId) === String(productId)
-              ? {
-                  ...produit,
-                  nom: data.nom || produit.nom,
-                  disponible: data.disponible === true,
-                }
-              : produit,
-          ),
-        );
-        loadProduitsAdmin({ silencieux: true });
-        Alert.alert(
-          "Disponibilité",
-          disponible
-            ? "Le produit est de nouveau disponible."
-            : "Le produit est maintenant indisponible.",
-        );
-      } catch (err) {
-        const message = String(err?.message || "");
-        Alert.alert(
-          "Disponibilité",
-          /network|failed to fetch|network request failed/i.test(message)
-            ? "Erreur réseau. La modification n'a pas pu être enregistrée."
-            : message || "Erreur serveur inattendue.",
-        );
-      } finally {
-        produitEnCoursRef.current = "";
-        setProduitEnCours("");
-      }
-    },
-    [getAdminToken, loadProduitsAdmin],
-  );
+  },
+  [loadProduitsAdmin],
+);
 
   const loadFlashCampaigns = useCallback(() => {
     if (chargementFlashRef.current.enCours) {
@@ -737,47 +697,43 @@ export default function AdminScreen({ navigation }) {
   };
 
   const changeUserStatus = async (item) => {
-    if (item.isAdmin) {
-      Alert.alert(
-        "Protection",
-        "Un compte administrateur ne peut pas être bloqué ici.",
-      );
-      return;
-    }
-    const action = item.disabled ? "unblock" : "block";
-    const message = item.disabled
-      ? "Voulez-vous réactiver ce compte ?"
-      : "Voulez-vous bloquer ce client ?";
+  if (item.isAdmin) {
+    Alert.alert(
+      "Protection",
+      "Un compte administrateur ne peut pas être bloqué ici.",
+    );
+    return;
+  }
+  const action = item.disabled ? "unblock" : "block";
+  const message = item.disabled
+    ? "Voulez-vous réactiver ce compte ?"
+    : "Voulez-vous bloquer ce client ?";
 
-    Alert.alert(item.disabled ? "Débloquer" : "Bloquer", message, [
-      { text: "Annuler", style: "cancel" },
-      {
-        text: item.disabled ? "Débloquer" : "Bloquer",
-        style: item.disabled ? "default" : "destructive",
-        onPress: async () => {
-          try {
-            const token = await getAdminToken();
-            const response = await fetch(
-              `${API_URL}/admin/users/${encodeURIComponent(item.uid)}/${action}`,
-              { method: "POST", headers: { Authorization: `Bearer ${token}` } },
-            );
-            const data = await response.json();
-            if (!response.ok)
-              throw new Error(data.error || "Opération impossible.");
-            Alert.alert("MissOdora", data.message || "Modification effectuée.");
-            setClientSelectionne((prev) =>
-              prev && prev.uid === item.uid
-                ? { ...prev, disabled: !item.disabled }
-                : prev,
-            );
-            await loadUsers();
-          } catch (err) {
-            Alert.alert("Erreur", err.message);
-          }
-        },
+  Alert.alert(item.disabled ? "Débloquer" : "Bloquer", message, [
+    { text: "Annuler", style: "cancel" },
+    {
+      text: item.disabled ? "Débloquer" : "Bloquer",
+      style: item.disabled ? "default" : "destructive",
+      onPress: async () => {
+        try {
+          const data = await adminFetchOrThrow(
+            `/admin/users/${encodeURIComponent(item.uid)}/${action}`,
+            { method: "POST" },
+          );
+          Alert.alert("MissOdora", data.message || "Modification effectuée.");
+          setClientSelectionne((prev) =>
+            prev && prev.uid === item.uid
+              ? { ...prev, disabled: !item.disabled }
+              : prev,
+          );
+          await loadUsers();
+        } catch (err) {
+          Alert.alert("Erreur", err.message);
+        }
       },
-    ]);
-  };
+    },
+  ]);
+};
 
   const changeOrderStatus = (item) => {
     // Ouvre le modal avec la commande sélectionnée
@@ -785,127 +741,104 @@ export default function AdminScreen({ navigation }) {
   };
 
   const confirmChangeStatus = async (newStatut) => {
-    if (!orderToChange) return;
-    setChangingStatus(true);
-    try {
-      const token = await getAdminToken();
-      const response = await fetch(
-        `${API_URL}/admin/orders/${encodeURIComponent(orderToChange.id)}/status`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ statut: newStatut.key }),
-        },
-      );
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Opération impossible.");
-      Alert.alert("MissOdora", `Statut mis à jour : ${newStatut.label}`);
-      setOrderToChange(null);
-      await loadOrders();
-    } catch (err) {
-      Alert.alert("Erreur", err.message);
-    } finally {
-      setChangingStatus(false);
-    }
-  };
+  if (!orderToChange) return;
+  setChangingStatus(true);
+  try {
+    await adminFetchOrThrow(
+      `/admin/orders/${encodeURIComponent(orderToChange.id)}/status`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ statut: newStatut.key }),
+      },
+    );
+    Alert.alert("MissOdora", `Statut mis à jour : ${newStatut.label}`);
+    setOrderToChange(null);
+    await loadOrders();
+  } catch (err) {
+    Alert.alert("Erreur", err.message);
+  } finally {
+    setChangingStatus(false);
+  }
+};
   const createPromo = async () => {
-    const code = newPromoCode.trim().toUpperCase();
-    const reduction = Number(newPromoReduction);
+  const code = newPromoCode.trim().toUpperCase();
+  const reduction = Number(newPromoReduction);
 
-    if (!code || code.length < 3) {
-      Alert.alert("Erreur", "Le code doit contenir au moins 3 caractères.");
-      return;
-    }
-    if (!Number.isFinite(reduction) || reduction <= 0 || reduction >= 100) {
-      Alert.alert("Erreur", "La réduction doit être entre 1 et 99.");
-      return;
-    }
+  if (!code || code.length < 3) {
+    Alert.alert("Erreur", "Le code doit contenir au moins 3 caractères.");
+    return;
+  }
+  if (!Number.isFinite(reduction) || reduction <= 0 || reduction >= 100) {
+    Alert.alert("Erreur", "La réduction doit être entre 1 et 99.");
+    return;
+  }
 
-    try {
-      const token = await getAdminToken();
-      const response = await fetch(`${API_URL}/admin/promos`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ code, reduction }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Opération impossible.");
-      Alert.alert("MissOdora", `Code ${code} créé (${reduction}%)`);
-      setNewPromoCode("");
-      setNewPromoReduction("");
-      await loadPromos();
-    } catch (err) {
-      Alert.alert("Erreur", err.message);
-    }
-  };
+  try {
+    await adminFetchOrThrow("/admin/promos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, reduction }),
+    });
+    Alert.alert("MissOdora", `Code ${code} créé (${reduction}%)`);
+    setNewPromoCode("");
+    setNewPromoReduction("");
+    await loadPromos();
+  } catch (err) {
+    Alert.alert("Erreur", err.message);
+  }
+};
 
   const disablePromo = (promo) => {
-    Alert.alert("Désactiver", `Désactiver le code ${promo.code} ?`, [
+  Alert.alert("Désactiver", `Désactiver le code ${promo.code} ?`, [
+    { text: "Annuler", style: "cancel" },
+    {
+      text: "Désactiver",
+      style: "destructive",
+      onPress: async () => {
+        try {
+          await adminFetchOrThrow(
+            `/admin/promos/${encodeURIComponent(promo.code)}/disable`,
+            { method: "POST" },
+          );
+          Alert.alert("MissOdora", `Code ${promo.code} désactivé`);
+          await loadPromos();
+        } catch (err) {
+          Alert.alert("Erreur", err.message);
+        }
+      },
+    },
+  ]);
+};
+
+  const deletePromo = (promo) => {
+  Alert.alert(
+    "Supprimer définitivement",
+    `Supprimer le code ${promo.code} ? Cette action est irréversible.`,
+    [
       { text: "Annuler", style: "cancel" },
       {
-        text: "Désactiver",
+        text: "Supprimer",
         style: "destructive",
         onPress: async () => {
           try {
-            const token = await getAdminToken();
-            const response = await fetch(
-              `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}/disable`,
-              { method: "POST", headers: { Authorization: `Bearer ${token}` } },
+            await adminFetchOrThrow(
+              `/admin/promos/${encodeURIComponent(promo.code)}`,
+              { method: "DELETE" },
             );
-            const data = await response.json();
-            if (!response.ok)
-              throw new Error(data.error || "Opération impossible.");
-            Alert.alert("MissOdora", `Code ${promo.code} désactivé`);
+            Alert.alert(
+              "MissOdora",
+              `Code ${promo.code} supprimé définitivement`,
+            );
             await loadPromos();
           } catch (err) {
             Alert.alert("Erreur", err.message);
           }
         },
       },
-    ]);
-  };
-
-  const deletePromo = (promo) => {
-    Alert.alert(
-      "Supprimer définitivement",
-      `Supprimer le code ${promo.code} ? Cette action est irréversible.`,
-      [
-        { text: "Annuler", style: "cancel" },
-        {
-          text: "Supprimer",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const token = await getAdminToken();
-              const response = await fetch(
-                `${API_URL}/admin/promos/${encodeURIComponent(promo.code)}`,
-                {
-                  method: "DELETE",
-                  headers: { Authorization: `Bearer ${token}` },
-                },
-              );
-              const data = await response.json();
-              if (!response.ok)
-                throw new Error(data.error || "Opération impossible.");
-              Alert.alert(
-                "MissOdora",
-                `Code ${promo.code} supprimé définitivement`,
-              );
-              await loadPromos();
-            } catch (err) {
-              Alert.alert("Erreur", err.message);
-            }
-          },
-        },
-      ],
-    );
-  };
+    ],
+  );
+};
   const addFlashProduct = () => {
     const productId = flashProductId.trim();
     const produit = catalogueProduits.find(
@@ -1032,376 +965,336 @@ export default function AdminScreen({ navigation }) {
   };
 
   const synchroniserStocksFlash = () => {
-    if (verrouSyncProjectionsFlash.current) return;
-    verrouSyncProjectionsFlash.current = true;
-    setFlashSyncProjectionsEnCours(true);
-    setFlashSyncProjectionsPhase("confirmation");
+  if (verrouSyncProjectionsFlash.current) return;
+  verrouSyncProjectionsFlash.current = true;
+  setFlashSyncProjectionsEnCours(true);
+  setFlashSyncProjectionsPhase("confirmation");
 
-    const libererVerrou = () => {
-      verrouSyncProjectionsFlash.current = false;
-      setFlashSyncProjectionsEnCours(false);
-      setFlashSyncProjectionsPhase("");
-    };
-    let demandeLancee = false;
+  const libererVerrou = () => {
+    verrouSyncProjectionsFlash.current = false;
+    setFlashSyncProjectionsEnCours(false);
+    setFlashSyncProjectionsPhase("");
+  };
+  let demandeLancee = false;
 
-    Alert.alert(
-      "Synchroniser les stocks flash",
-      "Cette action met à jour les projections publiques du stock flash à partir des campagnes canoniques. Les réservations, commandes et paiements restent inchangés. Continuer ?",
-      [
-        { text: "Annuler", style: "cancel", onPress: libererVerrou },
-        {
-          text: "Synchroniser",
-          onPress: async () => {
-            demandeLancee = true;
-            setFlashSyncProjectionsPhase("requete");
-            try {
-              const token = await getAdminToken();
-              const response = await fetch(
-                `${API_URL}/admin/flash-campaigns/reconcile-projections`,
-                {
-                  method: "POST",
-                  headers: { Authorization: `Bearer ${token}` },
-                },
-              );
-              const data = await response.json().catch(() => ({}));
-              const resume = formaterResultatSyncProjections(data);
-
-              if (
-                response.status === 200 &&
-                data?.success === true &&
-                data?.complete === true
-              ) {
-                setFlashSyncProjectionsResultat(resume);
-                Alert.alert("Synchronisation terminée", resume);
-                return;
-              }
-
-              if (
-                response.status === 207 &&
-                data?.success === false &&
-                data?.complete === false &&
-                Array.isArray(data?.erreurs) &&
-                data.erreurs.length > 0
-              ) {
-                setFlashSyncProjectionsResultat(resume);
-                Alert.alert("Synchronisation partielle", resume);
-                return;
-              }
-
-              setFlashSyncProjectionsResultat("");
-
-              throw new Error(
-                messageReponseApi(
-                  response,
-                  data,
-                  "La synchronisation des stocks flash a échoué.",
-                ),
-              );
-            } catch (err) {
-              Alert.alert(
-                "Erreur",
-                err?.message ||
-                  "La synchronisation des stocks flash a échoué.",
-              );
-            } finally {
-              libererVerrou();
-            }
-          },
-        },
-      ],
+  Alert.alert(
+    "Synchroniser les stocks flash",
+    "Cette action met à jour les projections publiques du stock flash à partir des campagnes canoniques. Les réservations, commandes et paiements restent inchangés. Continuer ?",
+    [
+      { text: "Annuler", style: "cancel", onPress: libererVerrou },
       {
-        cancelable: true,
-        onDismiss: () => {
-          if (!demandeLancee) libererVerrou();
+        text: "Synchroniser",
+        onPress: async () => {
+          demandeLancee = true;
+          setFlashSyncProjectionsPhase("requete");
+          try {
+            const { status, data } = await adminFetch(
+              "/admin/flash-campaigns/reconcile-projections",
+              { method: "POST" },
+              { retryOn5xx: false },
+            );
+
+            const resume = formaterResultatSyncProjections(data);
+
+            if (status === 200 && data?.success === true && data?.complete === true) {
+              setFlashSyncProjectionsResultat(resume);
+              Alert.alert("Synchronisation terminée", resume);
+              return;
+            }
+
+            if (
+              status === 207 &&
+              data?.success === false &&
+              data?.complete === false &&
+              Array.isArray(data?.erreurs) &&
+              data.erreurs.length > 0
+            ) {
+              setFlashSyncProjectionsResultat(resume);
+              Alert.alert("Synchronisation partielle", resume);
+              return;
+            }
+
+            setFlashSyncProjectionsResultat("");
+
+            throw new Error(
+              data?.error ||
+                data?.message ||
+                "La synchronisation des stocks flash a échoué.",
+            );
+          } catch (err) {
+            Alert.alert(
+              "Erreur",
+              err?.message || "La synchronisation des stocks flash a échoué.",
+            );
+          } finally {
+            libererVerrou();
+          }
         },
       },
-    );
-  };
+    ],
+    {
+      cancelable: true,
+      onDismiss: () => {
+        if (!demandeLancee) libererVerrou();
+      },
+    },
+  );
+};
 
   const closeFlashCampaign = (campagne) => {
-    const campaignId = String(campagne?.campaignId || "").trim();
-    if (
-      !campaignId ||
-      campagne?.status !== "draft" ||
-      campagne?.published !== false
-    ) {
-      Alert.alert(
-        "Erreur",
-        "Seule une campagne en brouillon peut être fermée.",
-      );
-      return;
-    }
-    if (verrouPublicationFlash.current || verrouFermetureFlash.current) {
-      return;
-    }
-    verrouFermetureFlash.current = campaignId;
-    setFlashFermetureId(campaignId);
-    setFlashFermeturePhase("confirmation");
-
-    const libererVerrou = () => {
-      if (verrouFermetureFlash.current === campaignId) {
-        verrouFermetureFlash.current = "";
-      }
-      setFlashFermetureId((actuel) => (actuel === campaignId ? "" : actuel));
-      setFlashFermeturePhase("");
-    };
-    let demandeLancee = false;
-
+  const campaignId = String(campagne?.campaignId || "").trim();
+  if (
+    !campaignId ||
+    campagne?.status !== "draft" ||
+    campagne?.published !== false
+  ) {
     Alert.alert(
-      "Fermer le brouillon",
-      `Fermer la campagne ${campaignId} ? Elle restera non publiée.`,
-      [
-        { text: "Annuler", style: "cancel", onPress: libererVerrou },
-        {
-          text: "Fermer",
-          style: "destructive",
-          onPress: async () => {
-            demandeLancee = true;
-            setFlashFermeturePhase("requete");
-            try {
-              const token = await getAdminToken();
-              const response = await fetch(
-                `${API_URL}/admin/flash-campaigns/${encodeURIComponent(campaignId)}/close`,
-                {
-                  method: "POST",
-                  headers: { Authorization: `Bearer ${token}` },
-                },
-              );
-              const data = await response.json().catch(() => ({}));
-              if (!response.ok) {
-                throw new Error(
-                  messageReponseApi(response, data, "Opération impossible."),
-                );
-              }
-              if (
-                data.published !== false ||
-                data.campagne?.status !== "closed" ||
-                data.campagne?.published !== false
-              ) {
-                throw new Error(
-                  "Le serveur n'a pas confirmé la fermeture sans publication.",
-                );
-              }
-              Alert.alert(
-                "MissOdora",
-                data.dejaFermee === true
-                  ? "Cette campagne était déjà fermée."
-                  : "Campagne fermée. Elle n'est pas publiée.",
-              );
-              await loadFlashCampaigns();
-            } catch (err) {
-              Alert.alert("Erreur", err.message);
-            } finally {
-              libererVerrou();
-              setFlashFermetureId("");
-            }
-          },
-        },
-      ],
+      "Erreur",
+      "Seule une campagne en brouillon peut être fermée.",
+    );
+    return;
+  }
+  if (verrouPublicationFlash.current || verrouFermetureFlash.current) {
+    return;
+  }
+  verrouFermetureFlash.current = campaignId;
+  setFlashFermetureId(campaignId);
+  setFlashFermeturePhase("confirmation");
+
+  const libererVerrou = () => {
+    if (verrouFermetureFlash.current === campaignId) {
+      verrouFermetureFlash.current = "";
+    }
+    setFlashFermetureId((actuel) => (actuel === campaignId ? "" : actuel));
+    setFlashFermeturePhase("");
+  };
+  let demandeLancee = false;
+
+  Alert.alert(
+    "Fermer le brouillon",
+    `Fermer la campagne ${campaignId} ? Elle restera non publiée.`,
+    [
+      { text: "Annuler", style: "cancel", onPress: libererVerrou },
       {
-        cancelable: true,
-        onDismiss: () => {
-          if (!demandeLancee) libererVerrou();
+        text: "Fermer",
+        style: "destructive",
+        onPress: async () => {
+          demandeLancee = true;
+          setFlashFermeturePhase("requete");
+          try {
+            const data = await adminFetchOrThrow(
+              `/admin/flash-campaigns/${encodeURIComponent(campaignId)}/close`,
+              { method: "POST" },
+            );
+            if (
+              data.published !== false ||
+              data.campagne?.status !== "closed" ||
+              data.campagne?.published !== false
+            ) {
+              throw new Error(
+                "Le serveur n'a pas confirmé la fermeture sans publication.",
+              );
+            }
+            Alert.alert(
+              "MissOdora",
+              data.dejaFermee === true
+                ? "Cette campagne était déjà fermée."
+                : "Campagne fermée. Elle n'est pas publiée.",
+            );
+            await loadFlashCampaigns();
+          } catch (err) {
+            Alert.alert("Erreur", err.message);
+          } finally {
+            libererVerrou();
+            setFlashFermetureId("");
+          }
         },
       },
-    );
-  };
+    ],
+    {
+      cancelable: true,
+      onDismiss: () => {
+        if (!demandeLancee) libererVerrou();
+      },
+    },
+  );
+};
 
   const supprimerCampagneHistorique = (campagne) => {
-    const campaignId = String(campagne?.campaignId || "").trim();
-    if (!campaignId) {
-      Alert.alert("Erreur", "Identifiant de campagne manquant.");
-      return;
-    }
-    if (
-      verrouPublicationFlash.current ||
-      verrouFermetureFlash.current ||
-      verrouArchiveHistoriqueFlash.current
-    ) {
-      return;
-    }
-    verrouArchiveHistoriqueFlash.current = campaignId;
-    setFlashArchiveHistoriqueId(campaignId);
+  const campaignId = String(campagne?.campaignId || "").trim();
+  if (!campaignId) {
+    Alert.alert("Erreur", "Identifiant de campagne manquant.");
+    return;
+  }
+  if (
+    verrouPublicationFlash.current ||
+    verrouFermetureFlash.current ||
+    verrouArchiveHistoriqueFlash.current
+  ) {
+    return;
+  }
+  verrouArchiveHistoriqueFlash.current = campaignId;
+  setFlashArchiveHistoriqueId(campaignId);
 
-    const libererVerrou = () => {
-      if (verrouArchiveHistoriqueFlash.current === campaignId) {
-        verrouArchiveHistoriqueFlash.current = "";
-      }
-      setFlashArchiveHistoriqueId((actuel) =>
-        actuel === campaignId ? "" : actuel,
-      );
-    };
-    let demandeLancee = false;
-
-    Alert.alert(
-      "Supprimer de l'historique",
-      `Retirer la campagne ${campaignId} de l'historique ? Les commandes, paiements, factures et réservations seront conservés.`,
-      [
-        { text: "Annuler", style: "cancel", onPress: libererVerrou },
-        {
-          text: "Supprimer",
-          style: "destructive",
-          onPress: async () => {
-            demandeLancee = true;
-            try {
-              const token = await getAdminToken();
-              const response = await fetch(
-                `${API_URL}/admin/flash-campaigns/${encodeURIComponent(campaignId)}/archive-historique`,
-                {
-                  method: "POST",
-                  headers: { Authorization: `Bearer ${token}` },
-                },
-              );
-              const data = await response.json().catch(() => ({}));
-              if (!response.ok) {
-                throw new Error(
-                  messageReponseApi(response, data, "Opération impossible."),
-                );
-              }
-              if (
-                data.success !== true ||
-                data.historyArchived !== true ||
-                data.campagne?.historyArchived !== true
-              ) {
-                throw new Error(
-                  "Le serveur n'a pas confirmé le retrait de l'historique.",
-                );
-              }
-              setFlashCampagnes((precedentes) =>
-                precedentes.filter(
-                  (item) => String(item?.campaignId || "") !== campaignId,
-                ),
-              );
-              Alert.alert(
-                "MissOdora",
-                data.dejaArchivee === true
-                  ? "Cette campagne était déjà retirée de l'historique."
-                  : "Campagne retirée de l'historique. Les données associées sont conservées.",
-              );
-              await loadFlashCampaigns();
-            } catch (err) {
-              Alert.alert("Erreur", err.message);
-            } finally {
-              libererVerrou();
-            }
-          },
-        },
-      ],
-      {
-        cancelable: true,
-        onDismiss: () => {
-          if (!demandeLancee) libererVerrou();
-        },
-      },
+  const libererVerrou = () => {
+    if (verrouArchiveHistoriqueFlash.current === campaignId) {
+      verrouArchiveHistoriqueFlash.current = "";
+    }
+    setFlashArchiveHistoriqueId((actuel) =>
+      actuel === campaignId ? "" : actuel,
     );
   };
+  let demandeLancee = false;
+
+  Alert.alert(
+    "Supprimer de l'historique",
+    `Retirer la campagne ${campaignId} de l'historique ? Les commandes, paiements, factures et réservations seront conservés.`,
+    [
+      { text: "Annuler", style: "cancel", onPress: libererVerrou },
+      {
+        text: "Supprimer",
+        style: "destructive",
+        onPress: async () => {
+          demandeLancee = true;
+          try {
+            const data = await adminFetchOrThrow(
+              `/admin/flash-campaigns/${encodeURIComponent(campaignId)}/archive-historique`,
+              { method: "POST" },
+            );
+            if (
+              data.success !== true ||
+              data.historyArchived !== true ||
+              data.campagne?.historyArchived !== true
+            ) {
+              throw new Error(
+                "Le serveur n'a pas confirmé le retrait de l'historique.",
+              );
+            }
+            setFlashCampagnes((precedentes) =>
+              precedentes.filter(
+                (item) => String(item?.campaignId || "") !== campaignId,
+              ),
+            );
+            Alert.alert(
+              "MissOdora",
+              data.dejaArchivee === true
+                ? "Cette campagne était déjà retirée de l'historique."
+                : "Campagne retirée de l'historique. Les données associées sont conservées.",
+            );
+            await loadFlashCampaigns();
+          } catch (err) {
+            Alert.alert("Erreur", err.message);
+          } finally {
+            libererVerrou();
+          }
+        },
+      },
+    ],
+    {
+      cancelable: true,
+      onDismiss: () => {
+        if (!demandeLancee) libererVerrou();
+      },
+    },
+  );
+};
 
   const publishFlashCampaign = (campagne) => {
-    const campaignId = String(campagne?.campaignId || "").trim();
-    if (
-      !campaignId ||
-      campagne?.status !== "draft" ||
-      campagne?.published !== false
-    ) {
-      Alert.alert(
-        "Erreur",
-        "Seule une campagne en brouillon peut être publiée.",
-      );
-      return;
-    }
-    if (verrouPublicationFlash.current || verrouFermetureFlash.current) {
-      return;
-    }
-    verrouPublicationFlash.current = campaignId;
-    setFlashPublicationId(campaignId);
-    setFlashPublicationPhase("confirmation");
-
-    const lignes = Array.isArray(campagne.produitsDetail)
-      ? campagne.produitsDetail
-      : [];
-    const detailProduits =
-      lignes.length > 0
-        ? lignes
-            .map(
-              (ligne) =>
-                `${ligne.nom || ligne.productId || "Produit"} — ${ligne.contenance || "—"}\n` +
-                `Prix normal : ${ligne.prixNormal ?? "—"} €\n` +
-                `Prix flash : ${ligne.prixFlash ?? "—"} €\n` +
-                `Quota initial : ${ligne.quotaInitial ?? "—"}\n` +
-                `Réservées : ${ligne.quantiteReservee ?? 0}\n` +
-                `Consommées : ${ligne.quantiteConsommee ?? 0}\n` +
-                `Disponibles : ${quantiteDisponibleFlash(ligne)}`,
-            )
-            .join("\n\n")
-        : "Aucun produit indiqué.";
-    const duree = campagne.dureeHeures ?? "—";
-
-    const libererVerrou = () => {
-      if (verrouPublicationFlash.current === campaignId) {
-        verrouPublicationFlash.current = "";
-      }
-      setFlashPublicationId((actuel) => (actuel === campaignId ? "" : actuel));
-      setFlashPublicationPhase("");
-    };
-    let demandeLancee = false;
-
+  const campaignId = String(campagne?.campaignId || "").trim();
+  if (
+    !campaignId ||
+    campagne?.status !== "draft" ||
+    campagne?.published !== false
+  ) {
     Alert.alert(
-      "Publier la campagne",
-      `${detailProduits}\n\nDurée prévue : ${duree} h\n\nLa publication rendra cette vente flash accessible aux clients.`,
-      [
-        {
-          text: "Annuler",
-          style: "cancel",
-          onPress: libererVerrou,
-        },
-        {
-          text: "Publier",
-          onPress: async () => {
-            demandeLancee = true;
-            setFlashPublicationPhase("requete");
-            try {
-              const token = await getAdminToken();
-              const response = await fetch(
-                `${API_URL}/admin/flash-campaigns/${encodeURIComponent(campaignId)}/publish`,
-                {
-                  method: "POST",
-                  headers: { Authorization: `Bearer ${token}` },
-                },
-              );
-              const data = await response.json().catch(() => ({}));
-              if (!response.ok) {
-                throw new Error(
-                  messageReponseApi(response, data, "Publication impossible."),
-                );
-              }
-              if (data.published !== true || data.status !== "active") {
-                throw new Error(
-                  "Le serveur n'a pas confirmé la publication de la campagne.",
-                );
-              }
-              Alert.alert(
-                "MissOdora",
-                "Campagne publiée. La vente flash est accessible aux clients.",
-              );
-              await loadFlashCampaigns();
-            } catch (err) {
-              Alert.alert("Erreur", err.message);
-            } finally {
-              libererVerrou();
-              setFlashPublicationId("");
-              setFlashPublicationPhase("");
-            }
-          },
-        },
-      ],
+      "Erreur",
+      "Seule une campagne en brouillon peut être publiée.",
+    );
+    return;
+  }
+  if (verrouPublicationFlash.current || verrouFermetureFlash.current) {
+    return;
+  }
+  verrouPublicationFlash.current = campaignId;
+  setFlashPublicationId(campaignId);
+  setFlashPublicationPhase("confirmation");
+
+  const lignes = Array.isArray(campagne.produitsDetail)
+    ? campagne.produitsDetail
+    : [];
+  const detailProduits =
+    lignes.length > 0
+      ? lignes
+          .map(
+            (ligne) =>
+              `${ligne.nom || ligne.productId || "Produit"} — ${ligne.contenance || "—"}\n` +
+              `Prix normal : ${ligne.prixNormal ?? "—"} €\n` +
+              `Prix flash : ${ligne.prixFlash ?? "—"} €\n` +
+              `Quota initial : ${ligne.quotaInitial ?? "—"}\n` +
+              `Réservées : ${ligne.quantiteReservee ?? 0}\n` +
+              `Consommées : ${ligne.quantiteConsommee ?? 0}\n` +
+              `Disponibles : ${quantiteDisponibleFlash(ligne)}`,
+          )
+          .join("\n\n")
+      : "Aucun produit indiqué.";
+  const duree = campagne.dureeHeures ?? "—";
+
+  const libererVerrou = () => {
+    if (verrouPublicationFlash.current === campaignId) {
+      verrouPublicationFlash.current = "";
+    }
+    setFlashPublicationId((actuel) => (actuel === campaignId ? "" : actuel));
+    setFlashPublicationPhase("");
+  };
+  let demandeLancee = false;
+
+  Alert.alert(
+    "Publier la campagne",
+    `${detailProduits}\n\nDurée prévue : ${duree} h\n\nLa publication rendra cette vente flash accessible aux clients.`,
+    [
       {
-        cancelable: true,
-        onDismiss: () => {
-          if (!demandeLancee) libererVerrou();
+        text: "Annuler",
+        style: "cancel",
+        onPress: libererVerrou,
+      },
+      {
+        text: "Publier",
+        onPress: async () => {
+          demandeLancee = true;
+          setFlashPublicationPhase("requete");
+          try {
+            const data = await adminFetchOrThrow(
+              `/admin/flash-campaigns/${encodeURIComponent(campaignId)}/publish`,
+              { method: "POST" },
+            );
+            if (data.published !== true || data.status !== "active") {
+              throw new Error(
+                "Le serveur n'a pas confirmé la publication de la campagne.",
+              );
+            }
+            Alert.alert(
+              "MissOdora",
+              "Campagne publiée. La vente flash est accessible aux clients.",
+            );
+            await loadFlashCampaigns();
+          } catch (err) {
+            Alert.alert("Erreur", err.message);
+          } finally {
+            libererVerrou();
+            setFlashPublicationId("");
+            setFlashPublicationPhase("");
+          }
         },
       },
-    );
-  };
+    ],
+    {
+      cancelable: true,
+      onDismiss: () => {
+        if (!demandeLancee) libererVerrou();
+      },
+    },
+  );
+};
 
   const appliquerEtatCommandesClient = (etat) => {
     commandesClientRef.current = etat.commandes;
@@ -1412,78 +1305,73 @@ export default function AdminScreen({ navigation }) {
   };
 
   const chargerCommandesClient = async (item, cursor) => {
-    const uid = String(item?.uid || "").trim();
-    if (
-      !uid ||
-      uid.includes("@") ||
-      /\s/.test(uid) ||
-      uid.startsWith("guest_")
-    ) {
-      Alert.alert("Client", "Identifiant client invalide.");
-      return;
+  const uid = String(item?.uid || "").trim();
+  if (
+    !uid ||
+    uid.includes("@") ||
+    /\s/.test(uid) ||
+    uid.startsWith("guest_")
+  ) {
+    Alert.alert("Client", "Identifiant client invalide.");
+    return;
+  }
+  const suite = Boolean(cursor);
+  if (suite) {
+    if (!reserverChargementPage(verrouPageCommandes.current)) return;
+    setChargementPageCommandes(true);
+  } else {
+    generationCommandesRef.current += 1;
+    libererChargementPage(verrouPageCommandes.current);
+    setClientSelectionne(item);
+    commandesClientRef.current = [];
+    setCommandesClient([]);
+    setCurseurCommandesClient(null);
+    setErreurCommandesClient("");
+    setErreurPageCommandes("");
+    setCommandesClientLoading(true);
+  }
+  const generation = generationCommandesRef.current;
+  try {
+    const chemin = `/admin/users/${encodeURIComponent(uid)}/orders${
+      cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""
+    }`;
+    const data = await adminFetchOrThrow(chemin);
+    if (generationCommandesRef.current !== generation) return;
+    const commandes = Array.isArray(data.orders)
+      ? data.orders.filter((commande) => commande?.userId === uid)
+      : [];
+    appliquerEtatCommandesClient(
+      appliquerPageCommandesClient({
+        suite,
+        precedentes: commandesClientRef.current,
+        curseurActuel: cursor,
+        ok: true,
+        commandes,
+        nextCursor: data.nextCursor,
+        message: "",
+      }),
+    );
+  } catch (err) {
+    if (generationCommandesRef.current !== generation) return;
+    appliquerEtatCommandesClient(
+      appliquerPageCommandesClient({
+        suite,
+        precedentes: commandesClientRef.current,
+        curseurActuel: cursor,
+        ok: false,
+        commandes: [],
+        nextCursor: null,
+        message: err.message || "Impossible de charger les commandes.",
+      }),
+    );
+  } finally {
+    if (generationCommandesRef.current === generation) {
+      if (suite) libererChargementPage(verrouPageCommandes.current);
+      setCommandesClientLoading(false);
+      setChargementPageCommandes(false);
     }
-    const suite = Boolean(cursor);
-    if (suite) {
-      if (!reserverChargementPage(verrouPageCommandes.current)) return;
-      setChargementPageCommandes(true);
-    } else {
-      generationCommandesRef.current += 1;
-      libererChargementPage(verrouPageCommandes.current);
-      setClientSelectionne(item);
-      commandesClientRef.current = [];
-      setCommandesClient([]);
-      setCurseurCommandesClient(null);
-      setErreurCommandesClient("");
-      setErreurPageCommandes("");
-      setCommandesClientLoading(true);
-    }
-    const generation = generationCommandesRef.current;
-    try {
-      const token = await getAdminToken();
-      const chemin = `${API_URL}/admin/users/${encodeURIComponent(uid)}/orders`;
-      const response = await fetch(
-        cursor ? `${chemin}?cursor=${encodeURIComponent(cursor)}` : chemin,
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-      const data = await response.json().catch(() => ({}));
-      if (generationCommandesRef.current !== generation) return;
-      if (!response.ok)
-        throw new Error(data.error || "Impossible de charger les commandes.");
-      const commandes = Array.isArray(data.orders)
-        ? data.orders.filter((commande) => commande?.userId === uid)
-        : [];
-      appliquerEtatCommandesClient(
-        appliquerPageCommandesClient({
-          suite,
-          precedentes: commandesClientRef.current,
-          curseurActuel: cursor,
-          ok: true,
-          commandes,
-          nextCursor: data.nextCursor,
-          message: "",
-        }),
-      );
-    } catch (err) {
-      if (generationCommandesRef.current !== generation) return;
-      appliquerEtatCommandesClient(
-        appliquerPageCommandesClient({
-          suite,
-          precedentes: commandesClientRef.current,
-          curseurActuel: cursor,
-          ok: false,
-          commandes: [],
-          nextCursor: null,
-          message: err.message || "Impossible de charger les commandes.",
-        }),
-      );
-    } finally {
-      if (generationCommandesRef.current === generation) {
-        if (suite) libererChargementPage(verrouPageCommandes.current);
-        setCommandesClientLoading(false);
-        setChargementPageCommandes(false);
-      }
-    }
-  };
+  }
+};
 
   const ouvrirFicheClient = (item) => chargerCommandesClient(item, null);
 
@@ -2554,15 +2442,18 @@ if (authorized === false) {
                       {item.disponible ? "Disponible" : "Indisponible"}
                     </Text>
                     <TouchableOpacity
-                      style={styles.primaryButton}
-                      disabled={!!produitEnCours}
-                      onPress={() =>
-                        changerDisponibiliteProduit(
-                          item.productId,
-                          item.disponible !== true,
-                        )
-                      }
-                    >
+  style={[
+    styles.primaryButton,
+    !item.disponible && { backgroundColor: "#8b2525" },
+  ]}
+  disabled={!!produitEnCours}
+  onPress={() =>
+    changerDisponibiliteProduit(
+      item.productId,
+      item.disponible !== true,
+    )
+  }
+>
                       <Text style={styles.primaryButtonText}>
                         {enCours
                           ? "Enregistrement..."
