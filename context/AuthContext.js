@@ -161,6 +161,59 @@ export function AuthProvider({ children }) {
   const userDataChainRef = useRef(Promise.resolve());
   const sessionGenerationRef = useRef(0);
   const guestSessionRef = useRef(null);
+
+  const enregistrerAutorisationMigrationInvitee = async (
+    guestProfile,
+    targetUid,
+    generation = sessionGenerationRef.current,
+  ) => {
+    const key = "@guest_order_migration";
+
+    if (!isValidGuestProfile(guestProfile) || !targetUid) {
+      return;
+    }
+
+    try {
+      await AsyncStorage.setItem(
+        key,
+        JSON.stringify({
+          guestUid: String(guestProfile.uid),
+          targetUid: String(targetUid),
+        }),
+      );
+    } catch (storageError) {
+      const migrationError = new Error(
+        "Connexion annulée : autorisation de migration des commandes invitées impossible.",
+      );
+      migrationError.code = "GUEST_MIGRATION_AUTHORIZATION_FAILED";
+      migrationError.cause = storageError;
+
+
+      try {
+        if (auth.currentUser?.uid === String(targetUid)) {
+          await signOut(auth);
+        }
+
+        if (auth.currentUser) {
+          throw new Error(
+            "La session Firebase reste active après l'échec de migration.",
+          );
+        }
+
+        if (sessionGenerationRef.current !== generation) {
+          throw new Error(
+            "La session a changé : restauration invitée impossible.",
+          );
+        }
+
+        await restoreLiveProfile(guestProfile, generation);
+      } catch (recoveryError) {
+        migrationError.recoveryError = recoveryError;
+      }
+
+      throw migrationError;
+    }
+  };
   const adoptedSessionUidRef = useRef(undefined);
   const sessionTransitionDepthRef = useRef(0);
   const applySameUidServerProfileRef = useRef(null);
@@ -919,6 +972,9 @@ export function AuthProvider({ children }) {
     }
 
     const previousUid = auth.currentUser?.uid ?? null;
+    const previousGuestProfile = isValidGuestProfile(guestSessionRef.current)
+      ? guestSessionRef.current
+      : null;
     const capturedProfile = captureProfileForUid(previousUid);
     const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
       ? capturedProfile
@@ -952,6 +1008,11 @@ export function AuthProvider({ children }) {
         isGuest: false,
       };
 
+      await enregistrerAutorisationMigrationInvitee(
+        previousGuestProfile,
+        firebaseUser.uid,
+        generation,
+      );
       const published = await publishRealSession(userData, generation);
 
       triggerLoginVideo();
@@ -965,6 +1026,7 @@ export function AuthProvider({ children }) {
       };
     } catch (error) {
       if (__DEV__) console.log("❌ Erreur connexion :", error);
+      if (error?.code === "GUEST_MIGRATION_AUTHORIZATION_FAILED") throw error;
 
       let surfaced = error;
       if (error?.code === "auth/invalid-credential") {
@@ -1007,6 +1069,9 @@ export function AuthProvider({ children }) {
     // Empêche le listener Firebase d'interférer
     // pendant la création du compte.
     const previousUid = auth.currentUser?.uid ?? null;
+    const previousGuestProfile = isValidGuestProfile(guestSessionRef.current)
+      ? guestSessionRef.current
+      : null;
     const capturedProfile = captureProfileForUid(previousUid);
     const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
       ? capturedProfile
@@ -1052,6 +1117,11 @@ export function AuthProvider({ children }) {
         ...createdProfile,
       };
 
+      await enregistrerAutorisationMigrationInvitee(
+        previousGuestProfile,
+        cred.user.uid,
+        generation,
+      );
       const published = await publishRealSession(userData, generation);
 
       triggerLoginVideo();
@@ -1065,6 +1135,7 @@ export function AuthProvider({ children }) {
       };
     } catch (error) {
       if (__DEV__) console.log("❌ Erreur inscription :", error);
+      if (error?.code === "GUEST_MIGRATION_AUTHORIZATION_FAILED") throw error;
 
       let surfaced = error;
       if (error?.code === "auth/email-already-in-use") {
@@ -1346,9 +1417,12 @@ export function AuthProvider({ children }) {
   };
 
   const loginWithAppleIdToken = async (identityToken, nonce) => {
-    if (!auth) throw new Error("Firebase Auth n'est pas initialis� !");
+    if (!auth) throw new Error("Firebase Auth n'est pas initialisé !");
 
     const previousUid = auth.currentUser?.uid ?? null;
+    const previousGuestProfile = isValidGuestProfile(guestSessionRef.current)
+      ? guestSessionRef.current
+      : null;
     const capturedProfile = captureProfileForUid(previousUid);
     const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
       ? capturedProfile
@@ -1384,6 +1458,11 @@ export function AuthProvider({ children }) {
       }
       const saved = await getDoc(appleDocRef);
       const userData = { uid: cred.user.uid, ...saved.data(), isGuest: false };
+      await enregistrerAutorisationMigrationInvitee(
+        previousGuestProfile,
+        cred.user.uid,
+        generation,
+      );
       const published = await publishRealSession(userData, generation);
       triggerLoginVideo();
 
@@ -1394,11 +1473,14 @@ export function AuthProvider({ children }) {
       };
     } catch (error) {
       if (__DEV__) console.log("Erreur connexion Apple:", error);
+      if (error?.code === "GUEST_MIGRATION_AUTHORIZATION_FAILED") throw error;
       const stillUid = auth.currentUser?.uid ?? null;
       if (stillUid && sessionStillActive(generation, stillUid)) {
         await restoreRealSession(stillUid, previousProfile, generation);
       }
       throw error;
+    } finally {
+      endSessionTransition();
     }
   };
 
@@ -1406,6 +1488,9 @@ export function AuthProvider({ children }) {
     if (!auth) throw new Error("Firebase Auth n'est pas initialisé !");
 
     const previousUid = auth.currentUser?.uid ?? null;
+    const previousGuestProfile = isValidGuestProfile(guestSessionRef.current)
+      ? guestSessionRef.current
+      : null;
     const capturedProfile = captureProfileForUid(previousUid);
     const previousProfile = isRealAccountProfile(capturedProfile, previousUid)
       ? capturedProfile
@@ -1441,6 +1526,11 @@ export function AuthProvider({ children }) {
       }
       const saved = await getDoc(googleDocRef);
       const userData = { uid: cred.user.uid, ...saved.data(), isGuest: false };
+      await enregistrerAutorisationMigrationInvitee(
+        previousGuestProfile,
+        cred.user.uid,
+        generation,
+      );
       const published = await publishRealSession(userData, generation);
       triggerLoginVideo(); // 🎬 Lance la vidéo de bienvenue
 
@@ -1451,6 +1541,7 @@ export function AuthProvider({ children }) {
       };
     } catch (error) {
       if (__DEV__) console.log("Erreur connexion Google:", error);
+      if (error?.code === "GUEST_MIGRATION_AUTHORIZATION_FAILED") throw error;
       const stillUid = auth.currentUser?.uid ?? null;
       if (stillUid && stillUid === previousUid) {
         try {
@@ -1483,7 +1574,6 @@ export function AuthProvider({ children }) {
 
     try {
       if (isGuest) {
-        await clearGuestCommands();
         guestSessionRef.current = null;
         userRef.current = null;
         setUser(null);
@@ -1863,7 +1953,6 @@ export function AuthProvider({ children }) {
       setIsGuest(true);
       adoptedSessionUidRef.current = published.uid;
       await persistSessionProfile(published, generation, true);
-      await AsyncStorage.removeItem("@app_commandes");
 
       if (__DEV__) console.log("✅ Connexion invité réussie:", published);
       triggerLoginVideo();
@@ -2106,7 +2195,12 @@ export function AuthProvider({ children }) {
     });
   };
 
-  const deleteAccount = async ({ password, googleIdToken, appleIdToken, appleNonce } = {}) => {
+  const deleteAccount = async ({
+    password,
+    googleIdToken,
+    appleIdToken,
+    appleNonce,
+  } = {}) => {
     // Suppression locale uniquement pour les invités.
     if (isGuest || String(user?.uid || "").startsWith("guest_")) {
       const guestSnapshot = isValidGuestProfile(user)
@@ -2373,7 +2467,9 @@ export function AuthProvider({ children }) {
         return await appliquerDecisionStatut(decisionStatut);
       } catch (error) {
         const reponsePerdue =
-          requeteEnvoyee && !serverDeleted && (error?.consulter || !error?.code);
+          requeteEnvoyee &&
+          !serverDeleted &&
+          (error?.consulter || !error?.code);
         if (reponsePerdue) {
           let statut = "indetermine";
           try {
@@ -2389,7 +2485,9 @@ export function AuthProvider({ children }) {
                 }),
               },
             );
-            const consultationData = await consultation.json().catch(() => ({}));
+            const consultationData = await consultation
+              .json()
+              .catch(() => ({}));
             if (consultation.ok) {
               statut = classerStatutConsultation(consultationData.statut);
             }
@@ -2421,7 +2519,9 @@ export function AuthProvider({ children }) {
               deconnecter: true,
               nettoyerSession: true,
               succesComplet: false,
-              messageCle: messageConnu ? decisionStatut.messageCle : "indetermine",
+              messageCle: messageConnu
+                ? decisionStatut.messageCle
+                : "indetermine",
             };
           }
           return await appliquerDecisionStatut(decisionStatut);
@@ -2479,7 +2579,7 @@ export function AuthProvider({ children }) {
           return result;
         },
         loginWithGoogleIdToken,
-    loginWithAppleIdToken,
+        loginWithAppleIdToken,
         enterAppAsGuest,
         updateUserProfile,
         refreshUserProfile,

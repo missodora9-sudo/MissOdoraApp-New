@@ -347,7 +347,7 @@ export const CommandesProvider = ({ children }) => {
      RECHARGER COMMANDES
   ============================ */
 
-  const rechargerCommandes = useCallback(async (forcer = false) => {
+  const rechargerCommandes = useCallback(async (forcer = false, propagerErreur = false) => {
     if (forcer) {
       while (isFetchingRef.current) {
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -500,6 +500,7 @@ export const CommandesProvider = ({ children }) => {
       );
     } catch (err) {
       console.warn("❌ Erreur rechargement commandes :", err);
+      if (propagerErreur) throw err;
     } finally {
       setIsLoading(false);
       isFetchingRef.current = false;
@@ -515,102 +516,169 @@ export const CommandesProvider = ({ children }) => {
   ============================ */
 
   const fusionnerCommandesInvité = useCallback(
-    async (userId) => {
+    async (userId, guestUid, isCurrentSession) => {
       try {
-        if (!userId) {
-          throw new Error("Utilisateur introuvable pour la migration");
+        if (!userId || !guestUid || typeof isCurrentSession !== "function") {
+          throw new Error("Autorisation de migration invalide");
         }
 
-        if (__DEV__)
-          console.log("🔄 Fusion des commandes invité pour user:", userId);
+        if (!isCurrentSession()) {
+          throw new Error("Session invalide avant migration");
+        }
 
         const stored = await AsyncStorage.getItem(COMMANDES_KEY);
-        const commandesInvite = stored ? JSON.parse(stored) : [];
 
-        if (!Array.isArray(commandesInvite) || commandesInvite.length === 0) {
-          return { success: true, count: 0, commandesFusionnees: [] };
+        if (!isCurrentSession()) {
+          throw new Error("Session modifiee apres lecture locale");
         }
 
-        const commandesFusionnees = [];
-        let fusionnees = 0;
+        const locales = stored ? JSON.parse(stored) : [];
 
-        for (const commandeInvite of commandesInvite) {
-          if (!commandeInvite?.id) {
+        if (!Array.isArray(locales)) {
+          throw new Error("Stockage local invalide");
+        }
+
+
+        const commandesInvitees = locales.filter(
+          (cmd) => cmd && cmd.userId === guestUid,
+        );
+
+        const idsInvites = new Set();
+        for (const cmd of commandesInvitees) {
+          const id = String(cmd.id || "").trim();
+
+          if (!id) {
             throw new Error(
-              "Une commande invitée ne possède pas d'identifiant",
+              "Commande invitee sans identifiant : migration interrompue.",
             );
           }
 
-          const commandesCol = collection(db, "commandes");
-
-          const q = query(
-            commandesCol,
-            where("userId", "==", userId),
-            where("guestOrderId", "==", commandeInvite.id),
-          );
-
-          const snapshot = await getDocs(q);
-
-          if (!snapshot.empty) {
-            const d = snapshot.docs[0];
-
-            commandesFusionnees.push({
-              id: d.id,
-              ...d.data(),
-              articles: formaterArticlesAvecContenance(d.data().articles || []),
-            });
-
-            fusionnees++;
-            continue;
+          if (idsInvites.has(id)) {
+            throw new Error(
+              `Identifiant de commande invite duplique : ${id}`,
+            );
           }
 
-          const newId = `CMD-${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2, 11)}`;
-
-          const cmdFirestore = construireCommandePourMigration(commandeInvite, {
-            id: newId,
-            userId,
-            guestOrderId: commandeInvite.id,
-          });
-
-          await setDoc(doc(db, "commandes", newId), cmdFirestore);
-
-          commandesFusionnees.push(cmdFirestore);
-          fusionnees++;
+          idsInvites.add(id);
         }
 
-        // Vérifie que toutes les commandes invitées ont été retrouvées
-        // dans Firestore avant de supprimer le stockage invité.
-        for (const commandeInvite of commandesInvite) {
+        const aMigrer = commandesInvitees;
+
+        const idsVerifies = new Set();
+        const commandesFusionnees = [];
+
+        for (const commandeInvite of aMigrer) {
+          if (!isCurrentSession()) {
+            throw new Error("Session modifiee pendant la migration");
+          }
+
           const q = query(
             collection(db, "commandes"),
             where("userId", "==", userId),
-            where("guestOrderId", "==", commandeInvite.id),
+            where("guestOrderId", "==", commandeInvite.id)
           );
 
-          const verification = await getDocs(q);
+          let snapshot = await getDocs(q);
 
-          if (verification.empty) {
-            throw new Error(
-              `Commande non retrouvée après migration : ${commandeInvite.id}`,
+          if (!isCurrentSession()) {
+            throw new Error("Session modifiee apres verification Firestore");
+          }
+
+          if (snapshot.empty) {
+            const newId = "CMD-" + Date.now() + "-" + Math.random().toString(36).slice(2, 11);
+
+            const cmdFirestore = construireCommandePourMigration(
+              commandeInvite,
+              {
+                id: newId,
+                userId,
+                guestOrderId: commandeInvite.id,
+              }
             );
+
+            if (!isCurrentSession()) {
+              throw new Error("Session modifiee avant enregistrement");
+            }
+
+            await setDoc(doc(db, "commandes", newId), cmdFirestore);
+
+            if (!isCurrentSession()) {
+              throw new Error("Session modifiee apres enregistrement");
+            }
+
+            snapshot = await getDocs(q);
+
+            if (!isCurrentSession()) {
+              throw new Error("Session modifiee apres verification");
+            }
+          }
+
+          if (snapshot.empty) {
+            throw new Error(
+              "Verification Firestore echouee : " + commandeInvite.id
+            );
+          }
+
+          const document = snapshot.docs[0];
+          idsVerifies.add(String(commandeInvite.id));
+
+          commandesFusionnees.push({
+            id: document.id,
+            ...document.data(),
+            articles: formaterArticlesAvecContenance(
+              document.data().articles || []
+            ),
+          });
+        }
+
+        if (!isCurrentSession()) {
+          throw new Error("Session modifiee avant nettoyage local");
+        }
+
+        if (idsVerifies.size > 0) {
+          const latestStored = await AsyncStorage.getItem(COMMANDES_KEY);
+
+          if (!isCurrentSession()) {
+            throw new Error("Session modifiee apres lecture avant nettoyage");
+          }
+
+          const latest = latestStored ? JSON.parse(latestStored) : [];
+
+          if (!Array.isArray(latest)) {
+            throw new Error("Stockage local invalide avant nettoyage");
+          }
+
+
+          const restantes = latest.filter(
+            (cmd) =>
+              !(
+                cmd &&
+                cmd.userId === guestUid &&
+                idsVerifies.has(String(cmd.id))
+              )
+          );
+
+          if (!isCurrentSession()) {
+            throw new Error("Session modifiee juste avant nettoyage local");
+          }
+
+          if (restantes.length) {
+            await AsyncStorage.setItem(
+              COMMANDES_KEY,
+              JSON.stringify(restantes)
+            );
+          } else {
+            await AsyncStorage.removeItem(COMMANDES_KEY);
           }
         }
 
-        await AsyncStorage.removeItem(COMMANDES_KEY);
-
-        if (__DEV__)
-          console.log(`🎉 Migration vérifiée : ${fusionnees} commande(s)`);
-
         return {
           success: true,
-          count: fusionnees,
+          count: idsVerifies.size,
           commandesFusionnees,
         };
       } catch (error) {
-        console.error("❌ Erreur fusion commandes invité:", error);
-
+        console.error("Erreur fusion commandes invite :", error);
         return {
           success: false,
           error: error.message,
@@ -618,85 +686,173 @@ export const CommandesProvider = ({ children }) => {
         };
       }
     },
-    [rechargerCommandes],
+    [construireCommandePourMigration, user]
   );
-
-  /* ============================
-     ✅ Migration auto après login (verrouillée par UID)
-  ============================ */
-
   const migratedUidRef = useRef(null);
-  const migratingUidRef = useRef(null);
+  const migrationLockRef = useRef(null);
+  const migrationMountedRef = useRef(false);
+  const migrationCallbacksRef = useRef(null);
+  const migrationSessionRef = useRef(null);
+  const [migrationRetryTick, setMigrationRetryTick] = useState(0);
+
+  migrationCallbacksRef.current = {
+    fusionner: fusionnerCommandesInvité,
+    recharger: rechargerCommandes,
+  };
+
+  migrationSessionRef.current = {
+    uid: user?.uid ? String(user.uid) : null,
+    isGuest: !!isGuest,
+  };
+
+  useEffect(() => {
+    migrationMountedRef.current = true;
+
+    return () => {
+      migrationMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
 
+    const cleanup = () => {
+      cancelled = true;
+    };
+
+    if (isGuest || !user?.uid) {
+      migratedUidRef.current = null;
+      return cleanup;
+    }
+
+    const uid = String(user.uid);
+
+    if (migratedUidRef.current === uid) return cleanup;
+
+    // Un verrou existant doit être libéré par son propriétaire.
+    // On ne l'écrase jamais, même si l'UID a changé.
+    if (migrationLockRef.current !== null) return cleanup;
+
+    const token = Symbol("migration-commandes-invite");
+    migrationLockRef.current = { uid, token };
+
+    const isCurrentSession = () => {
+      const current = migrationSessionRef.current;
+
+      return (
+        !cancelled &&
+        !!current &&
+        !current.isGuest &&
+        current.uid === uid &&
+        migrationLockRef.current?.token === token
+      );
+    };
+
     const migrateGuestOrders = async () => {
-      if (isGuest || !user?.uid) {
-        migratedUidRef.current = null;
-        return;
-      }
-
-      const uid = user.uid;
-
-      if (migratedUidRef.current === uid) return;
-      if (migratingUidRef.current === uid) return;
-
-      migratingUidRef.current = uid;
-
       try {
-        const stored = await AsyncStorage.getItem(COMMANDES_KEY);
-        const guestOrders = stored ? JSON.parse(stored) : [];
+        const marker = await AsyncStorage.getItem(
+          "@guest_order_migration"
+        );
 
-        if (!Array.isArray(guestOrders) || guestOrders.length === 0) {
+        if (!isCurrentSession()) return;
+
+        if (!marker) {
           migratedUidRef.current = uid;
           return;
         }
 
-        if (__DEV__)
-          console.log(
-            `🔁 Migration auto: ${guestOrders.length} commande(s) invité → Firestore`,
-          );
+        let authorization;
 
-        const result = await fusionnerCommandesInvité(uid);
+        try {
+          authorization = JSON.parse(marker);
+        } catch (parseError) {
+          throw new Error(
+            "Marqueur de migration invité invalide : conservation pour intervention.",
+            { cause: parseError },
+          );
+        }
+
+        const guestUid = authorization?.guestUid;
+        const targetUid = authorization?.targetUid;
+
+        if (
+          typeof guestUid !== "string" ||
+          !guestUid.startsWith("guest_") ||
+          targetUid !== uid
+        ) {
+          throw new Error(
+            "Autorisation de migration invitée invalide ou destinée à un autre compte.",
+          );
+        }
+
+        const callbacks = migrationCallbacksRef.current;
+
+        if (!callbacks?.fusionner || !callbacks?.recharger) {
+          throw new Error("Fonctions de migration indisponibles");
+        }
+
+        const result = await callbacks.fusionner(
+          uid,
+          guestUid,
+          isCurrentSession
+        );
+
+        if (!isCurrentSession()) return;
 
         if (!result?.success) {
           throw new Error(
-            result?.error || "Échec de la migration des commandes invitées",
+            result?.error || "Echec de la migration"
           );
         }
 
-        await rechargerCommandes(true);
+        if (!isCurrentSession()) return;
 
-        if (!cancelled) {
+        await migrationCallbacksRef.current.recharger(true, true);
+
+        if (!isCurrentSession()) return;
+
+        await AsyncStorage.removeItem("@guest_order_migration");
+
+        if (isCurrentSession()) {
           migratedUidRef.current = uid;
-          if (__DEV__)
-            console.log(
-              "✅ Migration des commandes invitées terminée pour:",
-              uid,
-            );
+
+          if (__DEV__) {
+            console.log("Migration invite terminee :", result.count);
+          }
         }
-      } catch (e) {
-        console.warn("❌ Erreur migration auto commandes invité:", e);
-        migratedUidRef.current = null;
+      } catch (error) {
+        if (isCurrentSession()) {
+          console.warn("Erreur migration commandes invite :", error);
+          migratedUidRef.current = null;
+        }
       } finally {
-        if (migratingUidRef.current === uid) {
-          migratingUidRef.current = null;
+        const ownsLock = migrationLockRef.current?.token === token;
+
+        if (ownsLock) {
+          migrationLockRef.current = null;
+        }
+
+        const current = migrationSessionRef.current;
+
+        // Si cette exécution a été annulée par un changement de session,
+        // relancer l'effet pour la session désormais active.
+        if (
+          ownsLock &&
+          cancelled &&
+          migrationMountedRef.current &&
+          current &&
+          !current.isGuest &&
+          current.uid
+        ) {
+          setMigrationRetryTick((tick) => tick + 1);
         }
       }
     };
 
     migrateGuestOrders();
 
-    return () => {
-      cancelled = true;
-    };
-  }, [isGuest, user?.uid, fusionnerCommandesInvité, rechargerCommandes]);
-
-  /* ============================
-     ✅ GET COMMANDE BY guestOrderId (Option B)
-  ============================ */
-
+    return cleanup;
+  }, [isGuest, user?.uid, migrationRetryTick]);
   const getCommandeByGuestOrderId = useCallback(
     async (guestOrderId) => {
       if (!guestOrderId) return null;
