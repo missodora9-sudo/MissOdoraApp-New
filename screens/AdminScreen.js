@@ -12,6 +12,12 @@ import {
   ScrollView,
   Modal,
 } from "react-native";
+import {
+  adminFetch,
+  adminFetchOrThrow,
+  clearAdminTokenCache,
+  getAdminToken as getAdminTokenCached,
+} from "../src/api/adminApi";
 import { getAllProduits } from "../data/produitsData";
 import { getPrixParContenance } from "../data/prixParContenance";
 import { auth } from "../src/firebaseConfig";
@@ -295,7 +301,7 @@ export default function AdminScreen({ navigation }) {
   const [tab, setTab] = useState("clients");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [authorized, setAuthorized] = useState(false);
+  const [authorized, setAuthorized] = useState(null);
   const [error, setError] = useState("");
 
   const [users, setUsers] = useState([]);
@@ -386,35 +392,35 @@ export default function AdminScreen({ navigation }) {
   }, [catalogueProduits, flashProductId, flashContenance]);
 
   const getAdminToken = useCallback(async () => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) throw new Error("Aucun compte Firebase connecté.");
-    const tokenResult = await currentUser.getIdTokenResult(true);
-    if (tokenResult.claims.admin !== true) {
-      setAuthorized(false);
-      throw new Error("Accès refusé : compte non administrateur.");
-    }
+  try {
+    const token = await getAdminTokenCached();
     setAuthorized(true);
-    return tokenResult.token;
-  }, []);
+    return token;
+  } catch (err) {
+    if (err.message?.includes("non administrateur")) {
+      setAuthorized(false);
+    }
+    throw err;
+  }
+}, []);
 
   const loadUsers = useCallback(async () => {
-    try {
-      setError("");
-      const token = await getAdminToken();
-      const response = await fetch(`${API_URL}/admin/users`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Impossible de charger les clients.");
-      setUsers(data.users || []);
-    } catch (err) {
-      setError(err.message || "Une erreur est survenue.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+  try {
+    setError("");
+    const data = await adminFetchOrThrow("/admin/users");
+    setAuthorized(true);   // ← AJOUT
+    setUsers(data.users || []);
+  } catch (err) {
+    setError(err.message || "Une erreur est survenue.");
+    // Si 401/403, c'est que pas admin → setAuthorized(false)
+    if (err.code === "SESSION_EXPIRED" || err.code === "ACCESS_DENIED") {
+      setAuthorized(false);
     }
-  }, [getAdminToken]);
+  } finally {
+    setLoading(false);
+    setRefreshing(false);
+  }
+}, []);
 
   const loadOrders = useCallback(async () => {
     try {
@@ -1716,14 +1722,23 @@ export default function AdminScreen({ navigation }) {
     );
   }
 
-  if (!authorized) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.title}>Accès refusé</Text>
-        <Text style={styles.error}>{error}</Text>
-      </View>
-    );
-  }
+  if (authorized === null) {
+  return (
+    <View style={styles.center}>
+      <ActivityIndicator size="large" color="#d4af37" />
+      <Text style={styles.loadingText}>Vérification administrateur...</Text>
+    </View>
+  );
+}
+
+if (authorized === false) {
+  return (
+    <View style={styles.center}>
+      <Text style={styles.title}>Accès refusé</Text>
+      <Text style={styles.error}>{error}</Text>
+    </View>
+  );
+}
 
   return (
     <View style={styles.container}>
