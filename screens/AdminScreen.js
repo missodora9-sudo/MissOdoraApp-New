@@ -31,6 +31,7 @@ import ProduitsTab from "./admin/tabs/ProduitsTab";
 import ClientsTab from "./admin/tabs/ClientsTab";
 import ClientDetailModal from "./admin/modals/ClientDetailModal";
 import OrderStatusModal from "./admin/modals/OrderStatusModal";
+import FlashStocksBlock from "./admin/tabs/FlashStocksBlock";
 import {
   contenancesTarifees,
   fusionnerCommandesClient,
@@ -1605,36 +1606,12 @@ if (authorized === false) {
             />
           }
         >
-          <View style={styles.formCard}>
-            <Text style={styles.sectionTitle}>Stocks flash</Text>
-            <Text style={styles.detail}>
-              Action temporaire : synchronise les projections publiques à
-              partir du stock canonique. Les réservations, commandes et
-              paiements ne sont pas modifiés.
-            </Text>
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={synchroniserStocksFlash}
-              disabled={flashSyncProjectionsEnCours}
-            >
-              <Text style={styles.primaryButtonText}>
-                {flashSyncProjectionsPhase === "requete"
-                  ? "Synchronisation..."
-                  : flashSyncProjectionsPhase === "confirmation"
-                    ? "Confirmation..."
-                    : "Synchroniser les stocks flash"}
-              </Text>
-            </TouchableOpacity>
-            {flashSyncProjectionsPhase === "requete" && (
-              <ActivityIndicator
-                color="#d4af37"
-                style={{ marginTop: 12 }}
-              />
-            )}
-            {!!flashSyncProjectionsResultat && (
-              <Text style={styles.detail}>{flashSyncProjectionsResultat}</Text>
-            )}
-          </View>
+          <FlashStocksBlock
+  flashSyncProjectionsEnCours={flashSyncProjectionsEnCours}
+  flashSyncProjectionsPhase={flashSyncProjectionsPhase}
+  flashSyncProjectionsResultat={flashSyncProjectionsResultat}
+  onSynchroniser={synchroniserStocksFlash}
+/>
           {flashCampagnesLoading ? (
             <View style={styles.center}>
               <ActivityIndicator size="large" color="#d4af37" />
