@@ -58,6 +58,9 @@ export default function OrdersTab({
   onRefresh,
   onChangeStatus,
   navigation,
+  curseurOrders,
+  chargementPageOrders,
+  onLoadMore,
 }) {
   const renderOrder = ({ item }) => (
     <View style={styles.orderCard}>
@@ -160,7 +163,7 @@ export default function OrdersTab({
           <Text style={styles.loadingText}>Chargement des commandes...</Text>
         </View>
       ) : (
-        <FlatList
+                <FlatList
           data={orders}
           keyExtractor={(item) => item.id}
           renderItem={renderOrder}
@@ -173,6 +176,19 @@ export default function OrdersTab({
           }
           ListEmptyComponent={
             <Text style={styles.empty}>Aucune commande trouvée.</Text>
+          }
+          ListFooterComponent={
+            curseurOrders ? (
+              <TouchableOpacity
+                style={[styles.primaryButton, { marginTop: 12, marginBottom: 12 }]}
+                disabled={chargementPageOrders}
+                onPress={onLoadMore}
+              >
+                <Text style={styles.primaryButtonText}>
+                  {chargementPageOrders ? "Chargement..." : "Voir plus de commandes"}
+                </Text>
+              </TouchableOpacity>
+            ) : null
           }
         />
       )}

@@ -100,10 +100,12 @@ export default function AdminScreen({ navigation }) {
   const generationCommandesRef = useRef(0);
   const verrouPageCommandes = useRef({ enCours: false });
 
-  const [orders, setOrders] = useState([]);
+    const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [searchOrders, setSearchOrders] = useState("");
   const [statutFilter, setStatutFilter] = useState("all");
+  const [curseurOrders, setCurseurOrders] = useState(null);
+  const [chargementPageOrders, setChargementPageOrders] = useState(false);
 
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(false);
@@ -217,6 +219,7 @@ export default function AdminScreen({ navigation }) {
 
     const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
     setOrders(data.orders || []);
+    setCurseurOrders(data.nextCursor || null);
   } catch (err) {
     setError(err.message || "Une erreur est survenue.");
   } finally {
@@ -224,6 +227,30 @@ export default function AdminScreen({ navigation }) {
     setRefreshing(false);
   }
 }, [statutFilter, searchOrders]);
+  const loadMoreOrders = useCallback(async () => {
+    if (!curseurOrders) return;
+    try {
+      setChargementPageOrders(true);
+
+      const params = new URLSearchParams();
+      params.set("limit", "100");
+      params.set("cursor", curseurOrders);
+      if (statutFilter !== "all") params.set("statut", statutFilter);
+      if (searchOrders.trim()) params.set("search", searchOrders.trim());
+
+      const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
+      setOrders((precedentes) => {
+        const connus = new Set(precedentes.map((o) => o.id));
+        const nouvelles = (data.orders || []).filter((o) => !connus.has(o.id));
+        return precedentes.concat(nouvelles);
+      });
+      setCurseurOrders(data.nextCursor || null);
+    } catch (err) {
+      setError(err.message || "Une erreur est survenue.");
+    } finally {
+      setChargementPageOrders(false);
+    }
+  }, [curseurOrders, statutFilter, searchOrders]);
 
   const loadStats = useCallback(async () => {
   try {
@@ -1548,23 +1575,26 @@ if (authorized === false) {
       )}
 
             {tab === "orders" && (
-        <OrdersTab
-          orders={orders}
-          ordersLoading={ordersLoading}
-          searchOrders={searchOrders}
-          onSearchChange={setSearchOrders}
-          onSubmitSearch={loadOrders}
-          statutFilter={statutFilter}
-          onFilterChange={setStatutFilter}
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadOrders();
-          }}
-          onChangeStatus={changeOrderStatus}
-          navigation={navigation}
-        />
-      )}
+  <OrdersTab
+    orders={orders}
+    ordersLoading={ordersLoading}
+    searchOrders={searchOrders}
+    onSearchChange={setSearchOrders}
+    onSubmitSearch={loadOrders}
+    statutFilter={statutFilter}
+    onFilterChange={setStatutFilter}
+    refreshing={refreshing}
+    onRefresh={() => {
+      setRefreshing(true);
+      loadOrders();
+    }}
+    onChangeStatus={changeOrderStatus}
+    navigation={navigation}
+    curseurOrders={curseurOrders}
+    chargementPageOrders={chargementPageOrders}
+    onLoadMore={loadMoreOrders}
+  />
+)}
 
       {tab === "stats" && (
   <StatsTab
