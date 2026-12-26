@@ -18,6 +18,7 @@ import {
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StripeProvider } from "@stripe/stripe-react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { auth } from "./src/firebaseConfig";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
   SafeAreaProvider,
@@ -385,8 +386,39 @@ function AuthStack() {
 }
 
 function AppStack() {
-  const { emailVerificationRequired, redirectAfterLogin, pendingCommande } =
-    useAuth();
+  const {
+    user,
+    emailVerificationRequired,
+    redirectAfterLogin,
+    pendingCommande,
+  } = useAuth();
+  const [isAdmin, setIsAdmin] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const checkAdmin = async () => {
+      const currentUser = auth.currentUser;
+      if (
+        !currentUser ||
+        !user ||
+        user.isGuest === true ||
+        String(user.uid || "").startsWith("guest_")
+      ) {
+        if (!cancelled) setIsAdmin(false);
+        return;
+      }
+      try {
+        const tokenResult = await currentUser.getIdTokenResult();
+        if (!cancelled) setIsAdmin(tokenResult.claims.admin === true);
+      } catch (_) {
+        if (!cancelled) setIsAdmin(false);
+      }
+    };
+    checkAdmin();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const hasPendingPayment =
     redirectAfterLogin === "Paiement" && !!pendingCommande;
@@ -413,7 +445,7 @@ function AppStack() {
     { name: "DetailCommande", component: DetailCommandeScreen },
     { name: "CloneCatalogue", component: CloneCatalogueScreen },
     { name: "Paiement", component: PaiementScreen },
-    { name: "Admin", component: AdminScreen },
+        ...(isAdmin ? [{ name: "Admin", component: AdminScreen }] : []),
   ];
 
   return (
