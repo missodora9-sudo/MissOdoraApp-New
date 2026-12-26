@@ -27,6 +27,8 @@ import { styles } from "./admin/styles";
 import StatsTab from "./admin/tabs/StatsTab";
 import OrdersTab from "./admin/tabs/OrdersTab";
 import PromosTab from "./admin/tabs/PromosTab";
+import ProduitsTab from "./admin/tabs/ProduitsTab";
+import ClientsTab from "./admin/tabs/ClientsTab";
 import {
   contenancesTarifees,
   fusionnerCommandesClient,
@@ -1523,46 +1525,19 @@ if (authorized === false) {
           </Text>
         )}
 
-      {tab === "clients" && (
-        <>
-          <View style={styles.searchContainer}>
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Rechercher un client, un e-mail ou un UID..."
-              placeholderTextColor="#999"
-              value={searchUsers}
-              onChangeText={setSearchUsers}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            {searchUsers.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchUsers("")}>
-                <Text style={styles.clearSearch}>✕</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-          <Text style={styles.searchCounter}>
-            {filteredUsers.length} résultat(s)
-          </Text>
-          <FlatList
-            data={filteredUsers}
-            keyExtractor={(item) => item.uid}
-            renderItem={renderUser}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={() => {
-                  setRefreshing(true);
-                  loadUsers();
-                }}
-                tintColor="#d4af37"
-              />
-            }
-            ListEmptyComponent={
-              <Text style={styles.empty}>Aucun client trouvé.</Text>
-            }
-          />
-        </>
+            {tab === "clients" && (
+        <ClientsTab
+          users={users}
+          searchUsers={searchUsers}
+          onSearchChange={setSearchUsers}
+          onOpenClient={ouvrirFicheClient}
+          onChangeStatus={changeUserStatus}
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadUsers();
+          }}
+        />
       )}
 
             {tab === "orders" && (
@@ -1965,94 +1940,21 @@ if (authorized === false) {
       )}
 
       {tab === "produits" && (
-        <View style={{ flex: 1 }}>
-          <View style={styles.searchContainer}>
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Rechercher un produit (nom ou ID)..."
-              placeholderTextColor="#999"
-              value={searchProduitsAdmin}
-              onChangeText={setSearchProduitsAdmin}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-          {!!produitsAdminErreur && (
-            <Text style={styles.error}>{produitsAdminErreur}</Text>
-          )}
-          {produitsAdminLoading ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color="#d4af37" />
-              <Text style={styles.loadingText}>Chargement...</Text>
-            </View>
-          ) : (
-            <FlatList
-              data={produitsAdmin.filter((produit) => {
-                const q = searchProduitsAdmin.trim().toLowerCase();
-                if (!q) return true;
-                return (
-                  String(produit.nom || "").toLowerCase().includes(q) ||
-                  String(produit.productId || "").toLowerCase().includes(q)
-                );
-              })}
-              keyExtractor={(item) => String(item.productId)}
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={() => {
-                    setRefreshing(true);
-                    loadProduitsAdmin();
-                  }}
-                  tintColor="#d4af37"
-                />
-              }
-              ListEmptyComponent={
-                <Text style={styles.empty}>Aucun produit à afficher.</Text>
-              }
-              renderItem={({ item }) => {
-                const enCours = produitEnCours === item.productId;
-                return (
-                  <View style={styles.formCard}>
-                    <Text style={styles.detail}>
-                      {item.nom || "Produit"} · {item.productId}
-                    </Text>
-                    <Text
-                      style={{
-                        color: item.disponible ? "#d4af37" : "#ffffff",
-                        marginVertical: 6,
-                        fontWeight: "700",
-                      }}
-                    >
-                      {item.disponible ? "Disponible" : "Indisponible"}
-                    </Text>
-                    <TouchableOpacity
-  style={[
-    styles.primaryButton,
-    !item.disponible && { backgroundColor: "#8b2525" },
-  ]}
-  disabled={!!produitEnCours}
-  onPress={() =>
-    changerDisponibiliteProduit(
-      item.productId,
-      item.disponible !== true,
-    )
-  }
->
-                      <Text style={styles.primaryButtonText}>
-                        {enCours
-                          ? "Enregistrement..."
-                          : item.disponible
-                            ? "Rendre indisponible"
-                            : "Remettre disponible"}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                );
-              }}
-            />
-          )}
-        </View>
-      )}
+  <ProduitsTab
+    produitsAdmin={produitsAdmin}
+    produitsAdminLoading={produitsAdminLoading}
+    produitsAdminErreur={produitsAdminErreur}
+    searchProduitsAdmin={searchProduitsAdmin}
+    onSearchChange={setSearchProduitsAdmin}
+    produitEnCours={produitEnCours}
+    onChangeDisponibilite={changerDisponibiliteProduit}
+    refreshing={refreshing}
+    onRefresh={() => {
+      setRefreshing(true);
+      loadProduitsAdmin();
+    }}
+  />
+)}
       <Modal
         visible={!!clientSelectionne && ecranAuPremierPlan}
         transparent={true}
