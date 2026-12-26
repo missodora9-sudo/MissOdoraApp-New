@@ -24,6 +24,8 @@ import { auth } from "../src/firebaseConfig";
 import { API_BASE_URL } from "../src/runtimeConfig";
 import { useIsFocused } from "@react-navigation/native";
 import { styles } from "./admin/styles";
+import StatsTab from "./admin/tabs/StatsTab";
+import OrdersTab from "./admin/tabs/OrdersTab";
 import {
   contenancesTarifees,
   fusionnerCommandesClient,
@@ -1562,131 +1564,36 @@ if (authorized === false) {
         </>
       )}
 
-      {tab === "orders" && (
-        <>
-          <View style={styles.searchContainer}>
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Rechercher (email, nom, n° commande)..."
-              placeholderTextColor="#999"
-              value={searchOrders}
-              onChangeText={setSearchOrders}
-              onSubmitEditing={loadOrders}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            {searchOrders.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchOrders("")}>
-                <Text style={styles.clearSearch}>✕</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.filtresWrapper}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filtresContent}
-            >
-              {STATUTS_FILTRES.map((f) => (
-                <TouchableOpacity
-                  key={f.key}
-                  style={[
-                    styles.filtreChip,
-                    statutFilter === f.key && styles.filtreChipActive,
-                  ]}
-                  onPress={() => setStatutFilter(f.key)}
-                >
-                  <Text
-                    style={[
-                      styles.filtreText,
-                      statutFilter === f.key && styles.filtreTextActive,
-                    ]}
-                  >
-                    {f.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-
-          {ordersLoading ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color="#d4af37" />
-              <Text style={styles.loadingText}>
-                Chargement des commandes...
-              </Text>
-            </View>
-          ) : (
-            <FlatList
-              data={orders}
-              keyExtractor={(item) => item.id}
-              renderItem={renderOrder}
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={() => {
-                    setRefreshing(true);
-                    loadOrders();
-                  }}
-                  tintColor="#d4af37"
-                />
-              }
-              ListEmptyComponent={
-                <Text style={styles.empty}>Aucune commande trouvée.</Text>
-              }
-            />
-          )}
-        </>
+            {tab === "orders" && (
+        <OrdersTab
+          orders={orders}
+          ordersLoading={ordersLoading}
+          searchOrders={searchOrders}
+          onSearchChange={setSearchOrders}
+          onSubmitSearch={loadOrders}
+          statutFilter={statutFilter}
+          onFilterChange={setStatutFilter}
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadOrders();
+          }}
+          onChangeStatus={changeOrderStatus}
+          navigation={navigation}
+        />
       )}
 
       {tab === "stats" && (
-        <ScrollView
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                loadStats();
-              }}
-              tintColor="#d4af37"
-            />
-          }
-        >
-          {statsLoading ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color="#d4af37" />
-              <Text style={styles.loadingText}>
-                Chargement des statistiques...
-              </Text>
-            </View>
-          ) : stats ? (
-            <>
-              <Text style={styles.sectionTitle}>Chiffre d'affaires</Text>
-              {renderStatCard(
-                "Total encaissé",
-                `${stats.chiffreAffaires.toFixed(2)} €`,
-                "#d4af37",
-              )}
-              <Text style={styles.sectionTitle}>Commandes</Text>
-              {renderStatCard("Total", stats.totalCommandes)}
-              {renderStatCard("Payées", stats.commandesPayees, "#246b45")}
-              {renderStatCard("Expédiées", stats.commandesExpediees, "#2a5b8b")}
-              {renderStatCard("Livrées", stats.commandesLivrees, "#246b45")}
-              {renderStatCard(
-                "En attente",
-                stats.commandesEnAttente,
-                "#8b6b25",
-              )}
-              {renderStatCard("Annulées", stats.commandesAnnulees, "#8b2525")}
-              <Text style={styles.sectionTitle}>Utilisateurs</Text>
-              {renderStatCard("Total inscrits", stats.totalUtilisateurs)}
-            </>
-          ) : (
-            <Text style={styles.empty}>Aucune statistique disponible.</Text>
-          )}
-        </ScrollView>
-      )}
+  <StatsTab
+    stats={stats}
+    statsLoading={statsLoading}
+    refreshing={refreshing}
+    onRefresh={() => {
+      setRefreshing(true);
+      loadStats();
+    }}
+  />
+)}
 
       {tab === "promos" && (
         <ScrollView
