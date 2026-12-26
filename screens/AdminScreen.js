@@ -30,6 +30,7 @@ import PromosTab from "./admin/tabs/PromosTab";
 import ProduitsTab from "./admin/tabs/ProduitsTab";
 import ClientsTab from "./admin/tabs/ClientsTab";
 import ClientDetailModal from "./admin/modals/ClientDetailModal";
+import OrderStatusModal from "./admin/modals/OrderStatusModal";
 import {
   contenancesTarifees,
   fusionnerCommandesClient,
@@ -1976,104 +1977,13 @@ if (authorized === false) {
           })
         }
       />
-      <Modal
+            <OrderStatusModal
         visible={!!orderToChange}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setOrderToChange(null)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(0,0,0,0.7)",
-            justifyContent: "center",
-            padding: 20,
-          }}
-        >
-          <View
-            style={{
-              backgroundColor: "#191d40",
-              borderRadius: 16,
-              padding: 20,
-              borderWidth: 1,
-              borderColor: "#d4af37",
-            }}
-          >
-            <Text
-              style={{
-                color: "#d4af37",
-                fontSize: 18,
-                fontWeight: "bold",
-                textAlign: "center",
-                marginBottom: 10,
-              }}
-            >
-              Changer le statut
-            </Text>
-            {orderToChange && (
-              <Text
-                style={{
-                  color: "#ffffff",
-                  textAlign: "center",
-                  marginBottom: 20,
-                }}
-              >
-                Commande #{orderToChange.id.slice(-8).toUpperCase()}
-                {"\n"}
-                Statut actuel : {orderToChange.statut}
-              </Text>
-            )}
-            {changingStatus ? (
-              <ActivityIndicator size="large" color="#d4af37" />
-            ) : (
-              <>
-                {STATUTS_DISPONIBLES.map((s) => (
-                  <TouchableOpacity
-                    key={s.key}
-                    style={{
-                      backgroundColor:
-                        s.key === "annulée" ? "#8b2525" : "#2a5b8b",
-                      paddingVertical: 14,
-                      borderRadius: 10,
-                      alignItems: "center",
-                      marginBottom: 10,
-                    }}
-                    onPress={() => {
-                      Alert.alert(
-                        "Confirmer",
-                        `Passer la commande au statut "${s.label}" ?`,
-                        [
-                          { text: "Non", style: "cancel" },
-                          {
-                            text: "Oui",
-                            onPress: () => confirmChangeStatus(s),
-                          },
-                        ],
-                      );
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: "#ffffff",
-                        fontWeight: "bold",
-                        fontSize: 16,
-                      }}
-                    >
-                      {s.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-                <TouchableOpacity
-                  style={{ paddingVertical: 12, alignItems: "center" }}
-                  onPress={() => setOrderToChange(null)}
-                >
-                  <Text style={{ color: "#cccccc", fontSize: 14 }}>Fermer</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
+        order={orderToChange}
+        changingStatus={changingStatus}
+        onClose={() => setOrderToChange(null)}
+        onConfirm={confirmChangeStatus}
+      />
     </View>
   );
 }
