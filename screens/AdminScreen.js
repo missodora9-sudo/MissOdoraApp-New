@@ -26,6 +26,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { styles } from "./admin/styles";
 import StatsTab from "./admin/tabs/StatsTab";
 import OrdersTab from "./admin/tabs/OrdersTab";
+import PromosTab from "./admin/tabs/PromosTab";
 import {
   contenancesTarifees,
   fusionnerCommandesClient,
@@ -1596,118 +1597,23 @@ if (authorized === false) {
 )}
 
       {tab === "promos" && (
-        <ScrollView
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                loadPromos();
-              }}
-              tintColor="#d4af37"
-            />
-          }
-        >
-          <Text style={styles.sectionTitle}>Créer un code promo</Text>
-          <View style={styles.formCard}>
-            <TextInput
-              style={styles.input}
-              placeholder="Code (ex: PROMO10)"
-              placeholderTextColor="#999"
-              value={newPromoCode}
-              onChangeText={setNewPromoCode}
-              autoCapitalize="characters"
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Réduction en % (1 à 99)"
-              placeholderTextColor="#999"
-              value={newPromoReduction}
-              onChangeText={setNewPromoReduction}
-              keyboardType="numeric"
-            />
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={createPromo}
-            >
-              <Text style={styles.primaryButtonText}>Créer le code</Text>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.sectionTitle}>Codes existants</Text>
-          {promosLoading ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color="#d4af37" />
-              <Text style={styles.loadingText}>Chargement...</Text>
-            </View>
-          ) : promos.length === 0 ? (
-            <Text style={styles.empty}>Aucun code promo.</Text>
-          ) : (
-            promos.map((p) => {
-              const estUtilise =
-                p.status === "used" || !!p.usedAt || !!p.usedByUid;
-
-              const estReserve =
-                p.status === "reserved" ||
-                !!p.reservedByUid ||
-                !!p.reservedCommandeId ||
-                !!p.reservedAttemptId ||
-                !!p.reservedPaymentIntentId;
-
-              const estDesactive =
-                p.isActive === false || p.status === "disabled";
-
-              const statut = estUtilise
-                ? "Utilisé"
-                : estReserve
-                  ? "Réservé"
-                  : estDesactive
-                    ? "Désactivé"
-                    : "Actif";
-
-              const peutDesactiver =
-                !estUtilise && !estReserve && !estDesactive;
-
-              return (
-                <View key={p.id} style={styles.promoCard}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.promoCode}>{p.code}</Text>
-
-                    <Text style={styles.detail}>
-                      {p.reduction}% de réduction
-                    </Text>
-
-                    <Text style={styles.detail}>Statut : {statut}</Text>
-                  </View>
-
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    {peutDesactiver && (
-                      <TouchableOpacity
-                        style={[styles.actionButton, styles.blockButton]}
-                        onPress={() => disablePromo(p)}
-                      >
-                        <Text style={styles.actionText}>Désactiver</Text>
-                      </TouchableOpacity>
-                    )}
-
-                    <TouchableOpacity
-                      disabled={estReserve}
-                      style={[
-                        styles.actionButton,
-                        { backgroundColor: "#333" },
-                        estReserve && { opacity: 0.4 },
-                      ]}
-                      onPress={() => deletePromo(p)}
-                    >
-                      <Text style={styles.actionText}>Supprimer</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              );
-            })
-          )}
-        </ScrollView>
-      )}
+  <PromosTab
+    promos={promos}
+    promosLoading={promosLoading}
+    refreshing={refreshing}
+    onRefresh={() => {
+      setRefreshing(true);
+      loadPromos();
+    }}
+    newPromoCode={newPromoCode}
+    onNewPromoCodeChange={setNewPromoCode}
+    newPromoReduction={newPromoReduction}
+    onNewPromoReductionChange={setNewPromoReduction}
+    onCreatePromo={createPromo}
+    onDisablePromo={disablePromo}
+    onDeletePromo={deletePromo}
+  />
+)}
 
       {tab === "flash" && (
         <ScrollView
