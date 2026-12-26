@@ -38,6 +38,7 @@ export default function ClientDetailModal({
   onChangeStatus,
   onChargerPlus,
   onOuvrirCommande,
+  children,
 }) {
   if (!client) return null;
 
@@ -163,6 +164,7 @@ export default function ClientDetailModal({
             </TouchableOpacity>
           </ScrollView>
         </View>
+        {children}
       </View>
     </Modal>
   );

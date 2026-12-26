@@ -342,8 +342,7 @@ export default function AdminScreen({ navigation }) {
         ),
       );
       loadProduitsAdmin({ silencieux: true });
-      Alert.alert(
-        "Disponibilité",
+      showToast(
         disponible
           ? "Le produit est de nouveau disponible."
           : "Le produit est maintenant indisponible.",
@@ -361,7 +360,7 @@ export default function AdminScreen({ navigation }) {
       setProduitEnCours("");
     }
   },
-  [loadProduitsAdmin],
+  [loadProduitsAdmin, showToast],
 );
 
   const loadFlashCampaigns = useCallback(() => {
@@ -535,7 +534,7 @@ export default function AdminScreen({ navigation }) {
             `/admin/users/${encodeURIComponent(item.uid)}/${action}`,
             { method: "POST" },
           );
-          Alert.alert("MissOdora", data.message || "Modification effectuée.");
+          showToast(data.message || "Modification effectuée.");
           setClientSelectionne((prev) =>
             prev && prev.uid === item.uid
               ? { ...prev, disabled: !item.disabled }
@@ -567,7 +566,7 @@ export default function AdminScreen({ navigation }) {
         body: JSON.stringify({ statut: newStatut.key }),
       },
     );
-    Alert.alert("MissOdora", `Statut mis à jour : ${newStatut.label}`);
+    showToast(`Statut mis à jour : ${newStatut.label}`);
     setOrderToChange(null);
     await loadOrders();
   } catch (err) {
@@ -595,7 +594,7 @@ export default function AdminScreen({ navigation }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code, reduction }),
     });
-    Alert.alert("MissOdora", `Code ${code} créé (${reduction}%)`);
+    showToast(`Code ${code} créé (${reduction}%)`);
     setNewPromoCode("");
     setNewPromoReduction("");
     await loadPromos();
@@ -616,7 +615,7 @@ export default function AdminScreen({ navigation }) {
             `/admin/promos/${encodeURIComponent(promo.code)}/disable`,
             { method: "POST" },
           );
-          Alert.alert("MissOdora", `Code ${promo.code} désactivé`);
+          showToast(`Code ${promo.code} désactivé`);
           await loadPromos();
         } catch (err) {
           Alert.alert("Erreur", err.message);
@@ -641,10 +640,7 @@ export default function AdminScreen({ navigation }) {
               `/admin/promos/${encodeURIComponent(promo.code)}`,
               { method: "DELETE" },
             );
-            Alert.alert(
-              "MissOdora",
-              `Code ${promo.code} supprimé définitivement`,
-            );
+            showToast(`Code ${promo.code} supprimé définitivement`);
             await loadPromos();
           } catch (err) {
             Alert.alert("Erreur", err.message);
@@ -766,8 +762,7 @@ export default function AdminScreen({ navigation }) {
         );
       }
 
-      Alert.alert(
-        "MissOdora",
+      showToast(
         `Campagne brouillon créée (${data.campagne.campaignId}). Elle n'est pas publiée.`,
       );
       setFlashProduits([]);
@@ -813,7 +808,7 @@ export default function AdminScreen({ navigation }) {
 
             if (status === 200 && data?.success === true && data?.complete === true) {
               setFlashSyncProjectionsResultat(resume);
-              Alert.alert("Synchronisation terminée", resume);
+              showToast(resume || "Synchronisation terminée");
               return;
             }
 
@@ -910,8 +905,7 @@ export default function AdminScreen({ navigation }) {
                 "Le serveur n'a pas confirmé la fermeture sans publication.",
               );
             }
-            Alert.alert(
-              "MissOdora",
+            showToast(
               data.dejaFermee === true
                 ? "Cette campagne était déjà fermée."
                 : "Campagne fermée. Elle n'est pas publiée.",
@@ -990,8 +984,7 @@ export default function AdminScreen({ navigation }) {
                 (item) => String(item?.campaignId || "") !== campaignId,
               ),
             );
-            Alert.alert(
-              "MissOdora",
+            showToast(
               data.dejaArchivee === true
                 ? "Cette campagne était déjà retirée de l'historique."
                 : "Campagne retirée de l'historique. Les données associées sont conservées.",
@@ -1087,8 +1080,7 @@ export default function AdminScreen({ navigation }) {
                 "Le serveur n'a pas confirmé la publication de la campagne.",
               );
             }
-            Alert.alert(
-              "MissOdora",
+            showToast(
               "Campagne publiée. La vente flash est accessible aux clients.",
             );
             await loadFlashCampaigns();
@@ -1727,7 +1719,13 @@ if (authorized === false) {
             commande: { ...commande, _adminView: true },
           })
         }
-      />
+      >
+        <Toast
+          visible={toast.visible}
+          message={toast.message}
+          onHide={() => setToast({ visible: false, message: "" })}
+        />
+      </ClientDetailModal>
       <OrderStatusModal
         visible={!!orderToChange}
         order={orderToChange}
