@@ -80,9 +80,19 @@ const STATUTS_DISPONIBLES = [
   { key: "annulée", label: "Annulée" },
 ];
 
+function estRefusAccesAdmin(err) {
+  const message = String(err?.message || "");
+  return (
+    err?.code === "SESSION_EXPIRED" ||
+    err?.code === "ACCESS_DENIED" ||
+    message.includes("non administrateur") ||
+    message.includes("Aucun compte Firebase connecté")
+  );
+}
+
 export default function AdminScreen({ navigation }) {
   const ecranAuPremierPlan = useIsFocused();
-  const [tab, setTab] = useState("clients");
+  const [tab, setTab] = useState("stats");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [authorized, setAuthorized] = useState(null);
@@ -90,6 +100,7 @@ export default function AdminScreen({ navigation }) {
   const [toast, setToast] = useState({ visible: false, message: "" });
 
   const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
   const [searchUsers, setSearchUsers] = useState("");
   const [clientSelectionne, setClientSelectionne] = useState(null);
   const [commandesClient, setCommandesClient] = useState([]);
@@ -101,6 +112,13 @@ export default function AdminScreen({ navigation }) {
   const commandesClientRef = useRef([]);
   const generationCommandesRef = useRef(0);
   const verrouPageCommandes = useRef({ enCours: false });
+  const [usersChargesUneFois, setUsersChargesUneFois] = useState(false);
+  const chargementUsersRef = useRef({
+    enCours: false,
+    relancer: false,
+    promesse: null,
+  });
+  const [echecChargementUsers, setEchecChargementUsers] = useState(false);
 
     const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -187,7 +205,7 @@ export default function AdminScreen({ navigation }) {
     setAuthorized(true);
     return token;
   } catch (err) {
-    if (err.message?.includes("non administrateur")) {
+    if (estRefusAccesAdmin(err)) {
       setAuthorized(false);
     }
     throw err;
@@ -195,22 +213,60 @@ export default function AdminScreen({ navigation }) {
 }, []);
 
   const loadUsers = useCallback(async () => {
-  try {
-    setError("");
-    const data = await adminFetchOrThrow("/admin/users");
-    setAuthorized(true);   // ← AJOUT
-    setUsers(data.users || []);
-  } catch (err) {
-    setError(err.message || "Une erreur est survenue.");
-    // Si 401/403, c'est que pas admin → setAuthorized(false)
-    if (err.code === "SESSION_EXPIRED" || err.code === "ACCESS_DENIED") {
-      setAuthorized(false);
+    if (chargementUsersRef.current.enCours) {
+      chargementUsersRef.current.relancer = true;
+      return chargementUsersRef.current.promesse;
     }
-  } finally {
-    setLoading(false);
-    setRefreshing(false);
-  }
-}, []);
+    chargementUsersRef.current.enCours = true;
+    const travail = (async () => {
+      try {
+        do {
+          chargementUsersRef.current.relancer = false;
+          try {
+            setError("");
+            setEchecChargementUsers(false);
+            setUsersLoading(true);
+            const data = await adminFetchOrThrow("/admin/users");
+            setAuthorized(true);
+            setUsers(data.users || []);
+            setUsersChargesUneFois(true);
+            setEchecChargementUsers(false);
+          } catch (err) {
+            setError(err.message || "Une erreur est survenue.");
+            setEchecChargementUsers(true);
+            if (estRefusAccesAdmin(err)) {
+              setAuthorized(false);
+            }
+          }
+        } while (chargementUsersRef.current.relancer);
+      } finally {
+        chargementUsersRef.current.enCours = false;
+        chargementUsersRef.current.promesse = null;
+        setUsersLoading(false);
+        setRefreshing(false);
+      }
+    })();
+    chargementUsersRef.current.promesse = travail;
+    return travail;
+  }, []);
+
+  const verifierAccesAdmin = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      await getAdminToken();
+      setAuthorized(true);
+    } catch (err) {
+      setError(err?.message || "Une erreur est survenue.");
+      if (estRefusAccesAdmin(err)) {
+        setAuthorized(false);
+      } else {
+        setAuthorized(null);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [getAdminToken]);
 
   const loadOrders = useCallback(async () => {
   try {
@@ -448,8 +504,34 @@ export default function AdminScreen({ navigation }) {
   }, [getAdminToken]);
 
   useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+    let actif = true;
+    (async () => {
+      try {
+        await getAdminToken();
+        if (!actif) return;
+        setAuthorized(true);
+      } catch (err) {
+        if (!actif) return;
+        setError(err?.message || "Une erreur est survenue.");
+        if (estRefusAccesAdmin(err)) {
+          setAuthorized(false);
+        } else {
+          setAuthorized(null);
+        }
+      } finally {
+        if (actif) setLoading(false);
+      }
+    })();
+    return () => {
+      actif = false;
+    };
+  }, [getAdminToken]);
+
+  useEffect(() => {
+    if (tab === "clients" && !usersChargesUneFois) {
+      loadUsers();
+    }
+  }, [tab, loadUsers, usersChargesUneFois]);
 
   useEffect(() => {
     if (tab === "orders") loadOrders();
@@ -1418,13 +1500,19 @@ export default function AdminScreen({ navigation }) {
   }
 
   if (authorized === null) {
-  return (
-    <View style={styles.center}>
-      <ActivityIndicator size="large" color="#d4af37" />
-      <Text style={styles.loadingText}>Vérification administrateur...</Text>
-    </View>
-  );
-}
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>Vérification administrateur</Text>
+        <Text style={styles.error}>{error}</Text>
+        <TouchableOpacity
+          style={[styles.primaryButton, { marginTop: 16, paddingHorizontal: 24 }]}
+          onPress={verifierAccesAdmin}
+        >
+          <Text style={styles.primaryButtonText}>Réessayer</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
 if (authorized === false) {
   return (
@@ -1479,7 +1567,7 @@ if (authorized === false) {
             <Text
               style={[styles.tabText, tab === "stats" && styles.tabTextActive]}
             >
-              Stats
+              Dashboard
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1540,7 +1628,14 @@ if (authorized === false) {
         </View>
       </View>
 
-      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!error &&
+        tab !== "stats" &&
+        !(
+          tab === "clients" &&
+          !usersChargesUneFois &&
+          echecChargementUsers &&
+          !usersLoading
+        ) && <Text style={styles.error}>{error}</Text>}
       {(tab === "flash" || tab === "historique") &&
         !!avertissementReconciliation && (
           <Text style={styles.avertissement}>
@@ -1556,20 +1651,43 @@ if (authorized === false) {
           </Text>
         )}
 
-            {tab === "clients" && (
-        <ClientsTab
-          users={users}
-          searchUsers={searchUsers}
-          onSearchChange={setSearchUsers}
-          onOpenClient={ouvrirFicheClient}
-          onChangeStatus={changeUserStatus}
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadUsers();
-          }}
-        />
-      )}
+            {tab === "clients" &&
+        (!usersChargesUneFois ? (
+          echecChargementUsers && !usersLoading ? (
+            <View style={styles.center}>
+              <Text style={styles.error}>
+                {error || "Impossible de charger les clients."}
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.primaryButton,
+                  { marginTop: 16, paddingHorizontal: 24 },
+                ]}
+                onPress={() => loadUsers()}
+              >
+                <Text style={styles.primaryButtonText}>Réessayer</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.center}>
+              <ActivityIndicator size="large" color="#d4af37" />
+              <Text style={styles.loadingText}>Chargement...</Text>
+            </View>
+          )
+        ) : (
+          <ClientsTab
+            users={users}
+            searchUsers={searchUsers}
+            onSearchChange={setSearchUsers}
+            onOpenClient={ouvrirFicheClient}
+            onChangeStatus={changeUserStatus}
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadUsers();
+            }}
+          />
+        ))}
 
             {tab === "orders" && (
   <OrdersTab
@@ -1597,6 +1715,7 @@ if (authorized === false) {
   <StatsTab
     stats={stats}
     statsLoading={statsLoading}
+    error={error}
     refreshing={refreshing}
     onRefresh={() => {
       setRefreshing(true);
