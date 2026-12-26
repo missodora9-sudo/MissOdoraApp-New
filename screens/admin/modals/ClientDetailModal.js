@@ -25,6 +25,28 @@ function formatDate(iso) {
   }
 }
 
+function valeurRenseignee(valeur) {
+  return valeur !== undefined && valeur !== null && valeur !== "";
+}
+
+function formaterEuros(valeurEuros) {
+  if (!Number.isFinite(valeurEuros)) return "—";
+  const signe = valeurEuros < 0 ? "-" : "";
+  const [entier, decimales] = Math.abs(valeurEuros).toFixed(2).split(".");
+  const entierFormate = entier.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return `${signe}${entierFormate},${decimales} €`;
+}
+
+function formaterMontantCommande(montantRecalcule, total) {
+  if (valeurRenseignee(montantRecalcule)) {
+    return formaterEuros(Number(montantRecalcule) / 100);
+  }
+  if (valeurRenseignee(total)) {
+    return formaterEuros(Number(total));
+  }
+  return "—";
+}
+
 export default function ClientDetailModal({
   visible,
   client,
@@ -130,12 +152,10 @@ export default function ClientDetailModal({
                     {commande.statut} • {formatDate(commande.createdAt)}
                   </Text>
                   <Text style={styles.orderTotal}>
-                    {(
-                      commande.montantRecalcule ||
-                      commande.total ||
-                      0
-                    ).toFixed(2)}{" "}
-                    €
+                    {formaterMontantCommande(
+                      commande.montantRecalcule,
+                      commande.total
+                    )}
                   </Text>
                 </TouchableOpacity>
               ))
