@@ -35,6 +35,7 @@ import FlashStocksBlock from "./admin/tabs/FlashStocksBlock";
 import FlashCampagnesBlock from "./admin/tabs/FlashCampagnesBlock";
 import FlashProduitsDispoBlock from "./admin/tabs/FlashProduitsDispoBlock";
 import FlashCreateForm from "./admin/tabs/FlashCreateForm";
+import HistoriqueTab from "./admin/tabs/HistoriqueTab";
 import {
   contenancesTarifees,
   fusionnerCommandesClient,
@@ -1659,83 +1660,19 @@ if (authorized === false) {
         </ScrollView>
       )}
 
-      {tab === "historique" && (
-        <ScrollView
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                loadFlashCampaigns();
-              }}
-              tintColor="#d4af37"
-            />
-          }
-        >
-          <Text style={styles.sectionTitle}>Historique des ventes flash</Text>
-          <Text style={styles.detail}>
-            Les campagnes terminées peuvent être retirées de cette liste. Les
-            données de commande, paiement, facture et réservation sont
-            conservées.
-          </Text>
-          {flashCampagnesLoading ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color="#d4af37" />
-              <Text style={styles.loadingText}>Chargement...</Text>
-            </View>
-          ) : campagnesHistorique.length > 0 ? (
-            campagnesHistorique.map((campagne, index) =>
-              renduCampagneHistorique(campagne, index),
-            )
-          ) : (
-            <Text style={styles.empty}>Aucune campagne dans l'historique.</Text>
-          )}
-        </ScrollView>
+            {tab === "historique" && (
+        <HistoriqueTab
+          campagnesHistorique={campagnesHistorique}
+          flashCampagnesLoading={flashCampagnesLoading}
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadFlashCampaigns();
+          }}
+          flashArchiveHistoriqueId={flashArchiveHistoriqueId}
+          onSupprimer={supprimerCampagneHistorique}
+        />
       )}
-
-      {tab === "produits" && (
-  <ProduitsTab
-    produitsAdmin={produitsAdmin}
-    produitsAdminLoading={produitsAdminLoading}
-    produitsAdminErreur={produitsAdminErreur}
-    searchProduitsAdmin={searchProduitsAdmin}
-    onSearchChange={setSearchProduitsAdmin}
-    produitEnCours={produitEnCours}
-    onChangeDisponibilite={changerDisponibiliteProduit}
-    refreshing={refreshing}
-    onRefresh={() => {
-      setRefreshing(true);
-      loadProduitsAdmin();
-    }}
-  />
-)}
-            <ClientDetailModal
-        visible={!!clientSelectionne && ecranAuPremierPlan}
-        client={clientSelectionne}
-        commandesClient={commandesClient}
-        commandesClientLoading={commandesClientLoading}
-        chargementPageCommandes={chargementPageCommandes}
-        curseurCommandesClient={curseurCommandesClient}
-        erreurCommandesClient={erreurCommandesClient}
-        erreurPageCommandes={erreurPageCommandes}
-        onClose={() => setClientSelectionne(null)}
-        onChangeStatus={changeUserStatus}
-        onChargerPlus={() =>
-          chargerCommandesClient(clientSelectionne, curseurCommandesClient)
-        }
-        onOuvrirCommande={(commande) =>
-          navigation.navigate("DetailCommande", {
-            commande: { ...commande, _adminView: true },
-          })
-        }
-      />
-            <OrderStatusModal
-        visible={!!orderToChange}
-        order={orderToChange}
-        changingStatus={changingStatus}
-        onClose={() => setOrderToChange(null)}
-        onConfirm={confirmChangeStatus}
-      />
     </View>
   );
 }
