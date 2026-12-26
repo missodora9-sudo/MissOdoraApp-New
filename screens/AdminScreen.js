@@ -36,6 +36,7 @@ import FlashCampagnesBlock from "./admin/tabs/FlashCampagnesBlock";
 import FlashProduitsDispoBlock from "./admin/tabs/FlashProduitsDispoBlock";
 import FlashCreateForm from "./admin/tabs/FlashCreateForm";
 import HistoriqueTab from "./admin/tabs/HistoriqueTab";
+import Toast from "./admin/Toast";
 import {
   contenancesTarifees,
   fusionnerCommandesClient,
@@ -86,6 +87,7 @@ export default function AdminScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [authorized, setAuthorized] = useState(null);
   const [error, setError] = useState("");
+  const [toast, setToast] = useState({ visible: false, message: "" });
 
   const [users, setUsers] = useState([]);
   const [searchUsers, setSearchUsers] = useState("");
@@ -175,6 +177,9 @@ export default function AdminScreen({ navigation }) {
     if (options.includes(flashContenance)) return;
     setFlashContenance(options.length === 1 ? options[0] : "");
   }, [catalogueProduits, flashProductId, flashContenance]);
+    const showToast = (message) => {
+    setToast({ visible: true, message });
+  };
 
   const getAdminToken = useCallback(async () => {
   try {
@@ -1702,8 +1707,41 @@ if (authorized === false) {
           flashArchiveHistoriqueId={flashArchiveHistoriqueId}
           onSupprimer={supprimerCampagneHistorique}
         />
-      )}
+            )}
+      <ClientDetailModal
+        visible={!!clientSelectionne && ecranAuPremierPlan}
+        client={clientSelectionne}
+        commandesClient={commandesClient}
+        commandesClientLoading={commandesClientLoading}
+        chargementPageCommandes={chargementPageCommandes}
+        curseurCommandesClient={curseurCommandesClient}
+        erreurCommandesClient={erreurCommandesClient}
+        erreurPageCommandes={erreurPageCommandes}
+        onClose={() => setClientSelectionne(null)}
+        onChangeStatus={changeUserStatus}
+        onChargerPlus={() =>
+          chargerCommandesClient(clientSelectionne, curseurCommandesClient)
+        }
+        onOuvrirCommande={(commande) =>
+          navigation.navigate("DetailCommande", {
+            commande: { ...commande, _adminView: true },
+          })
+        }
+      />
+      <OrderStatusModal
+        visible={!!orderToChange}
+        order={orderToChange}
+        changingStatus={changingStatus}
+        onClose={() => setOrderToChange(null)}
+        onConfirm={confirmChangeStatus}
+      />
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        onHide={() => setToast({ visible: false, message: "" })}
+      />
     </View>
   );
 }
+
 
