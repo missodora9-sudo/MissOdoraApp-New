@@ -29,6 +29,7 @@ import OrdersTab from "./admin/tabs/OrdersTab";
 import PromosTab from "./admin/tabs/PromosTab";
 import ProduitsTab from "./admin/tabs/ProduitsTab";
 import ClientsTab from "./admin/tabs/ClientsTab";
+import ClientDetailModal from "./admin/modals/ClientDetailModal";
 import {
   contenancesTarifees,
   fusionnerCommandesClient,
@@ -1955,146 +1956,26 @@ if (authorized === false) {
     }}
   />
 )}
-      <Modal
+            <ClientDetailModal
         visible={!!clientSelectionne && ecranAuPremierPlan}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setClientSelectionne(null)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(0,0,0,0.7)",
-            justifyContent: "center",
-            padding: 16,
-          }}
-        >
-          <View
-            style={{
-              backgroundColor: "#191d40",
-              borderRadius: 16,
-              padding: 18,
-              borderWidth: 1,
-              borderColor: "#d4af37",
-              maxHeight: "88%",
-            }}
-          >
-            <ScrollView>
-              <Text style={styles.userName}>
-                {clientSelectionne?.displayName || "Client MissOdora"}
-              </Text>
-              <Text style={styles.email}>
-                {clientSelectionne?.email || "E-mail non renseigné"}
-              </Text>
-              <Text style={styles.detail}>
-                Identifiant : {clientSelectionne?.uid}
-              </Text>
-              <Text style={styles.detail}>
-                Création : {formatDate(clientSelectionne?.creationTime)}
-              </Text>
-              <Text style={styles.detail}>
-                Dernière connexion :{" "}
-                {formatDate(clientSelectionne?.lastSignInTime)}
-              </Text>
-              <Text style={styles.detail}>
-                Compte : {clientSelectionne?.disabled ? "Bloqué" : "Actif"}
-              </Text>
-              <Text style={styles.detail}>
-                E-mail Firebase :{" "}
-                {clientSelectionne?.emailVerified ? "Vérifié" : "Non vérifié"}
-              </Text>
-              <Text style={styles.detail}>
-                E-mail contact :{" "}
-                {clientSelectionne?.emailContactVerified
-                  ? "Vérifié"
-                  : "Non vérifié"}
-              </Text>
-              {clientSelectionne && !clientSelectionne.isAdmin ? (
-                <TouchableOpacity
-                  style={[
-                    styles.actionButton,
-                    clientSelectionne.disabled
-                      ? styles.unblockButton
-                      : styles.blockButton,
-                    { marginTop: 14 },
-                  ]}
-                  onPress={() => changeUserStatus(clientSelectionne)}
-                >
-                  <Text style={styles.actionText}>
-                    {clientSelectionne.disabled ? "Débloquer" : "Bloquer"}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-              <Text style={[styles.userName, { marginTop: 18, fontSize: 16 }]}>
-                Commandes
-              </Text>
-              {commandesClientLoading ? (
-                <ActivityIndicator color="#d4af37" style={{ marginTop: 16 }} />
-              ) : erreurCommandesClient ? (
-                <Text style={styles.error}>{erreurCommandesClient}</Text>
-              ) : commandesClient.length === 0 ? (
-                <Text style={styles.empty}>
-                  Ce client n'a aucune commande enregistrée.
-                </Text>
-              ) : (
-                commandesClient.map((commande) => (
-                  <TouchableOpacity
-                    key={commande.id}
-                    style={[styles.orderCard, { marginTop: 10 }]}
-                    onPress={() =>
-                      navigation.navigate("DetailCommande", {
-                        commande: { ...commande, _adminView: true },
-                      })
-                    }
-                  >
-                    <Text style={styles.orderId}>
-                      #{String(commande.id).slice(-8).toUpperCase()}
-                    </Text>
-                    <Text style={styles.detail}>
-                      {commande.statut} • {formatDate(commande.createdAt)}
-                    </Text>
-                    <Text style={styles.orderTotal}>
-                      {(
-                        commande.montantRecalcule ||
-                        commande.total ||
-                        0
-                      ).toFixed(2)}{" "}
-                      €
-                    </Text>
-                  </TouchableOpacity>
-                ))
-              )}
-              {erreurPageCommandes ? (
-                <Text style={styles.error}>{erreurPageCommandes}</Text>
-              ) : null}
-              {curseurCommandesClient ? (
-                <TouchableOpacity
-                  style={[styles.primaryButton, { marginTop: 12 }]}
-                  disabled={chargementPageCommandes}
-                  onPress={() =>
-                    chargerCommandesClient(
-                      clientSelectionne,
-                      curseurCommandesClient,
-                    )
-                  }
-                >
-                  <Text style={styles.primaryButtonText}>
-                    {chargementPageCommandes
-                      ? "Chargement..."
-                      : "Voir les commandes plus anciennes"}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-              <TouchableOpacity
-                style={{ paddingVertical: 14, alignItems: "center" }}
-                onPress={() => setClientSelectionne(null)}
-              >
-                <Text style={{ color: "#cccccc", fontSize: 14 }}>Fermer</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+        client={clientSelectionne}
+        commandesClient={commandesClient}
+        commandesClientLoading={commandesClientLoading}
+        chargementPageCommandes={chargementPageCommandes}
+        curseurCommandesClient={curseurCommandesClient}
+        erreurCommandesClient={erreurCommandesClient}
+        erreurPageCommandes={erreurPageCommandes}
+        onClose={() => setClientSelectionne(null)}
+        onChangeStatus={changeUserStatus}
+        onChargerPlus={() =>
+          chargerCommandesClient(clientSelectionne, curseurCommandesClient)
+        }
+        onOuvrirCommande={(commande) =>
+          navigation.navigate("DetailCommande", {
+            commande: { ...commande, _adminView: true },
+          })
+        }
+      />
       <Modal
         visible={!!orderToChange}
         transparent={true}
