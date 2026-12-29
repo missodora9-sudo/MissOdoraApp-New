@@ -128,6 +128,8 @@ export default function AdminScreen({ navigation }) {
   const [statutFilter, setStatutFilter] = useState("all");
   const [curseurOrders, setCurseurOrders] = useState(null);
   const [chargementPageOrders, setChargementPageOrders] = useState(false);
+  const [erreurListeOrders, setErreurListeOrders] = useState("");
+  const [erreurPageOrders, setErreurPageOrders] = useState("");
   const generationOrdersRef = useRef(0);
   const generationListeOrdersRef = useRef(0);
   const statutListeOrdersRef = useRef("all");
@@ -275,11 +277,16 @@ export default function AdminScreen({ navigation }) {
     }
   }, [getAdminToken]);
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (rechercheForcee) => {
     const generation = ++generationOrdersRef.current;
     verrouPageOrdersRef.current = null;
-    setCurseurOrders(null);
+    const recherche =
+      typeof rechercheForcee === "string"
+        ? rechercheForcee.trim()
+        : searchOrders.trim();
     setError("");
+    setErreurListeOrders("");
+    setErreurPageOrders("");
     setOrdersLoading(true);
     setChargementPageOrders(false);
 
@@ -287,19 +294,28 @@ export default function AdminScreen({ navigation }) {
       const params = new URLSearchParams();
       params.set("limit", "100");
       if (statutFilter !== "all") params.set("statut", statutFilter);
-      if (searchOrders.trim()) params.set("search", searchOrders.trim());
+      if (recherche) params.set("search", recherche);
 
       const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
       if (!estGenerationOrdersActive(generation, generationOrdersRef.current)) return;
 
       statutListeOrdersRef.current = statutFilter;
-      rechercheListeOrdersRef.current = searchOrders.trim();
+      rechercheListeOrdersRef.current = recherche;
       generationListeOrdersRef.current = generation;
+      setErreurListeOrders("");
+      setErreurPageOrders("");
       setOrders(data.orders || []);
       setCurseurOrders(data.nextCursor || null);
     } catch (err) {
       if (estGenerationOrdersActive(generation, generationOrdersRef.current)) {
-        setError(err.message || "Une erreur est survenue.");
+        setErreurListeOrders(err.message || "Une erreur est survenue.");
+        const dejaChargee = generationListeOrdersRef.current > 0;
+        const memeFiltres =
+          statutListeOrdersRef.current === statutFilter &&
+          rechercheListeOrdersRef.current === recherche;
+        if (dejaChargee && memeFiltres) {
+          generationListeOrdersRef.current = generation;
+        }
       }
     } finally {
       if (estGenerationOrdersActive(generation, generationOrdersRef.current)) {
@@ -321,6 +337,7 @@ export default function AdminScreen({ navigation }) {
 
     try {
       setChargementPageOrders(true);
+      setErreurPageOrders("");
 
       const params = new URLSearchParams();
       params.set("limit", "100");
@@ -344,6 +361,7 @@ export default function AdminScreen({ navigation }) {
         return;
       }
 
+      setErreurPageOrders("");
       setOrders((precedentes) => {
         const connus = new Set(precedentes.map((o) => o.id));
         const nouvelles = (data.orders || []).filter((o) => !connus.has(o.id));
@@ -359,7 +377,7 @@ export default function AdminScreen({ navigation }) {
           verrou,
         )
       ) {
-        setError(err.message || "Une erreur est survenue.");
+        setErreurPageOrders(err.message || "Une erreur est survenue.");
       }
     } finally {
       if (
@@ -1692,6 +1710,7 @@ if (authorized === false) {
 
       {!!error &&
         tab !== "stats" &&
+        tab !== "orders" &&
         !(
           tab === "clients" &&
           !usersChargesUneFois &&
@@ -1758,6 +1777,10 @@ if (authorized === false) {
     searchOrders={searchOrders}
     onSearchChange={setSearchOrders}
     onSubmitSearch={loadOrders}
+    onClearSearch={() => {
+      setSearchOrders("");
+      loadOrders("");
+    }}
     statutFilter={statutFilter}
     onFilterChange={setStatutFilter}
     refreshing={refreshing}
@@ -1770,6 +1793,15 @@ if (authorized === false) {
     curseurOrders={curseurOrders}
     chargementPageOrders={chargementPageOrders}
     onLoadMore={loadMoreOrders}
+    dejaChargee={generationListeOrdersRef.current > 0}
+    rechercheAppliquee={rechercheListeOrdersRef.current}
+    erreurListeOrders={erreurListeOrders}
+    erreurPageOrders={erreurPageOrders}
+    onRetry={loadOrders}
+    paginationPossible={
+      !!curseurOrders &&
+      generationOrdersRef.current === generationListeOrdersRef.current
+    }
   />
 )}
 

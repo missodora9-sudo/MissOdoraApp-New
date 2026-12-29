@@ -74,6 +74,7 @@ export default function OrdersTab({
   searchOrders,
   onSearchChange,
   onSubmitSearch,
+  onClearSearch,
   statutFilter,
   onFilterChange,
   refreshing,
@@ -83,6 +84,12 @@ export default function OrdersTab({
   curseurOrders,
   chargementPageOrders,
   onLoadMore,
+  dejaChargee,
+  rechercheAppliquee,
+  erreurListeOrders,
+  erreurPageOrders,
+  onRetry,
+  paginationPossible,
 }) {
   const renderOrder = ({ item }) => (
     <View style={styles.orderCard}>
@@ -145,7 +152,7 @@ export default function OrdersTab({
           autoCorrect={false}
         />
         {searchOrders.length > 0 && (
-          <TouchableOpacity onPress={() => onSearchChange("")}>
+          <TouchableOpacity onPress={onClearSearch}>
             <Text style={styles.clearSearch}>✕</Text>
           </TouchableOpacity>
         )}
@@ -179,40 +186,95 @@ export default function OrdersTab({
         </ScrollView>
       </View>
 
-      {ordersLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#d4af37" />
-          <Text style={styles.loadingText}>Chargement des commandes...</Text>
-        </View>
+      {!dejaChargee ? (
+        erreurListeOrders && !ordersLoading ? (
+          <View style={styles.center}>
+            <Text style={styles.error}>{erreurListeOrders}</Text>
+            <TouchableOpacity
+              style={[
+                styles.primaryButton,
+                { marginTop: 16, paddingHorizontal: 24 },
+              ]}
+              disabled={ordersLoading}
+              onPress={onRetry}
+            >
+              <Text style={styles.primaryButtonText}>Réessayer</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color="#d4af37" />
+            <Text style={styles.loadingText}>Chargement des commandes...</Text>
+          </View>
+        )
       ) : (
-                <FlatList
-          data={orders}
-          keyExtractor={(item) => item.id}
-          renderItem={renderOrder}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor="#d4af37"
-            />
-          }
-          ListEmptyComponent={
-            <Text style={styles.empty}>Aucune commande trouvée.</Text>
-          }
-          ListFooterComponent={
-            curseurOrders ? (
+        <>
+          {ordersLoading && !refreshing ? (
+            <View style={{ alignItems: "center", paddingVertical: 8 }}>
+              <ActivityIndicator size="small" color="#d4af37" />
+              <Text style={styles.loadingText}>Mise à jour...</Text>
+            </View>
+          ) : null}
+          {erreurListeOrders && !ordersLoading ? (
+            <View style={{ alignItems: "center", marginBottom: 8 }}>
+              <Text style={styles.error}>{erreurListeOrders}</Text>
               <TouchableOpacity
-                style={[styles.primaryButton, { marginTop: 12, marginBottom: 12 }]}
-                disabled={chargementPageOrders}
-                onPress={onLoadMore}
+                style={[
+                  styles.primaryButton,
+                  { marginTop: 12, paddingHorizontal: 24 },
+                ]}
+                disabled={ordersLoading}
+                onPress={onRetry}
               >
-                <Text style={styles.primaryButtonText}>
-                  {chargementPageOrders ? "Chargement..." : "Voir plus de commandes"}
-                </Text>
+                <Text style={styles.primaryButtonText}>Réessayer</Text>
               </TouchableOpacity>
-            ) : null
-          }
-        />
+            </View>
+          ) : null}
+          <FlatList
+            data={orders}
+            keyExtractor={(item) => item.id}
+            renderItem={renderOrder}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor="#d4af37"
+              />
+            }
+            ListEmptyComponent={
+              ordersLoading ? null : (
+                <Text style={styles.empty}>
+                  {rechercheAppliquee
+                    ? "Aucun résultat pour cette recherche."
+                    : "Aucune commande."}
+                </Text>
+              )
+            }
+            ListFooterComponent={
+              <>
+                {erreurPageOrders ? (
+                  <Text style={styles.error}>{erreurPageOrders}</Text>
+                ) : null}
+                {paginationPossible ? (
+                  <TouchableOpacity
+                    style={[
+                      styles.primaryButton,
+                      { marginTop: 12, marginBottom: 12 },
+                    ]}
+                    disabled={chargementPageOrders || ordersLoading}
+                    onPress={onLoadMore}
+                  >
+                    <Text style={styles.primaryButtonText}>
+                      {chargementPageOrders
+                        ? "Chargement..."
+                        : "Voir plus de commandes"}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </>
+            }
+          />
+        </>
       )}
     </>
   );
