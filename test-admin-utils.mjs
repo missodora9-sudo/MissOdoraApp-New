@@ -1,0 +1,276 @@
+﻿import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  fusionnerCommandesClient,
+  appliquerPageCommandesClient,
+  reserverChargementPage,
+  libererChargementPage,
+  doitChargerCampagnesFlash,
+  campagneBrouillonNonPubliee,
+  prixFlashAcceptable,
+  entierStrict,
+  nombrePrix,
+  messageReponseApi,
+  quantiteDisponibleFlash,
+  brouillonFerme,
+  prixOfficielContenance,
+  instantCampagne,
+  avertissementReconciliationPartielle,
+  formaterResultatSyncProjections,
+  trierCampagnesHistorique,
+} from "./screens/admin/utils.js";
+
+test("fusionnerCommandesClient fusionne sans doublon", () => {
+  const precedentes = [{ id: "a" }, { id: "sans-id" }];
+  const resultat = fusionnerCommandesClient(
+    precedentes,
+    [{ id: "a" }, { id: "b" }, null, undefined],
+  );
+
+  assert.deepEqual(resultat, [
+    { id: "a" },
+    { id: "sans-id" },
+    { id: "b" },
+  ]);
+  assert.equal(precedentes.length, 2);
+});
+
+test("appliquerPageCommandesClient remplace la première page", () => {
+  const resultat = appliquerPageCommandesClient({
+    suite: false,
+    precedentes: [{ id: "ancien" }],
+    curseurActuel: "c1",
+    ok: true,
+    commandes: [{ id: "nouveau" }],
+    nextCursor: "",
+    message: "",
+  });
+
+  assert.deepEqual(resultat.commandes, [{ id: "nouveau" }]);
+  assert.equal(resultat.curseur, null);
+  assert.equal(resultat.erreurListe, "");
+  assert.equal(resultat.erreurPage, "");
+});
+
+test("appliquerPageCommandesClient fusionne une page suivante", () => {
+  const resultat = appliquerPageCommandesClient({
+    suite: true,
+    precedentes: [{ id: "a" }],
+    curseurActuel: "c1",
+    ok: true,
+    commandes: [{ id: "a" }, { id: "b" }],
+    nextCursor: "c2",
+    message: "",
+  });
+
+  assert.deepEqual(resultat.commandes, [{ id: "a" }, { id: "b" }]);
+  assert.equal(resultat.curseur, "c2");
+});
+
+test("échec de première page : liste vidée et erreur conservée", () => {
+  const resultat = appliquerPageCommandesClient({
+    suite: false,
+    precedentes: [{ id: "a" }],
+    curseurActuel: "c1",
+    ok: false,
+    commandes: [],
+    nextCursor: null,
+    message: "invalide",
+  });
+
+  assert.deepEqual(resultat.commandes, []);
+  assert.equal(resultat.curseur, null);
+  assert.equal(resultat.erreurListe, "invalide");
+  assert.equal(resultat.erreurPage, "");
+});
+
+test("échec de page suivante : liste et curseur conservés", () => {
+  const resultat = appliquerPageCommandesClient({
+    suite: true,
+    precedentes: [{ id: "a" }],
+    curseurActuel: "c1",
+    ok: false,
+    commandes: [],
+    nextCursor: null,
+    message: "réseau",
+  });
+
+  assert.deepEqual(resultat.commandes, [{ id: "a" }]);
+  assert.equal(resultat.curseur, "c1");
+  assert.match(resultat.erreurPage, /réseau/);
+  assert.equal(resultat.erreurListe, "");
+});
+
+test("verrou de pagination : un seul chargement simultané", () => {
+  const verrou = { enCours: false };
+
+  assert.equal(reserverChargementPage(verrou), true);
+  assert.equal(verrou.enCours, true);
+  assert.equal(reserverChargementPage(verrou), false);
+
+  libererChargementPage(verrou);
+  assert.equal(verrou.enCours, false);
+  assert.equal(reserverChargementPage(verrou), true);
+});
+
+test("doitChargerCampagnesFlash détecte uniquement l'entrée dans la zone", () => {
+  assert.equal(doitChargerCampagnesFlash("stats", "flash"), true);
+  assert.equal(doitChargerCampagnesFlash("clients", "historique"), true);
+  assert.equal(doitChargerCampagnesFlash("flash", "historique"), false);
+  assert.equal(doitChargerCampagnesFlash("historique", "flash"), false);
+  assert.equal(doitChargerCampagnesFlash("flash", "stats"), false);
+});
+
+test("campagneBrouillonNonPubliee exige les cinq conditions", () => {
+  const payload = {
+    published: false,
+    status: "draft",
+    campagne: {
+      status: "draft",
+      published: false,
+      campaignId: "c1",
+    },
+  };
+
+  assert.equal(campagneBrouillonNonPubliee(payload), true);
+  assert.equal(
+    campagneBrouillonNonPubliee({
+      ...payload,
+      campagne: { ...payload.campagne, campaignId: "  " },
+    }),
+    false,
+  );
+  assert.equal(
+    campagneBrouillonNonPubliee({
+      ...payload,
+      campagne: { ...payload.campagne, published: true },
+    }),
+    false,
+  );
+  assert.equal(
+    campagneBrouillonNonPubliee({
+      ...payload,
+      status: "active",
+    }),
+    false,
+  );
+});
+
+test("prixFlashAcceptable valide les prix en centimes", () => {
+  assert.equal(prixFlashAcceptable(149.98, 149.99), true);
+  assert.equal(prixFlashAcceptable(149.99, 149.99), false);
+  assert.equal(prixFlashAcceptable(0, 20), false);
+  assert.equal(prixFlashAcceptable(10.001, 20), false);
+  assert.equal(prixFlashAcceptable(Number.NaN, 20), false);
+  assert.equal(prixFlashAcceptable(10, 0), false);
+});
+
+test("entierStrict accepte uniquement les chaînes entières sûres", () => {
+  assert.equal(entierStrict("12"), 12);
+  assert.equal(entierStrict(" 08 "), 8);
+  assert.equal(entierStrict("12.5"), null);
+  assert.equal(entierStrict(12), null);
+  assert.equal(entierStrict("-1"), null);
+  assert.equal(entierStrict("9007199254740992"), null);
+});
+
+test("nombrePrix accepte les décimales avec virgule ou point", () => {
+  assert.equal(nombrePrix("12,5"), 12.5);
+  assert.equal(nombrePrix("12.5"), 12.5);
+  assert.equal(nombrePrix(".5"), null);
+  assert.equal(nombrePrix("12."), null);
+  assert.equal(nombrePrix("-1"), null);
+  assert.equal(nombrePrix(12), null);
+});
+
+test("messageReponseApi combine message, code et statut", () => {
+  assert.equal(
+    messageReponseApi(
+      { status: 409 },
+      { error: "X", message: "occupé" },
+      "secours",
+    ),
+    "occupé (409 X)",
+  );
+  assert.equal(
+    messageReponseApi({ status: 401 }, { message: "Refusé" }, "secours"),
+    "Refusé (401)",
+  );
+  assert.equal(
+    messageReponseApi({ status: 503 }, {}, "Indisponible"),
+    "Indisponible (503)",
+  );
+});
+
+test("quantiteDisponibleFlash calcule le stock restant", () => {
+  assert.equal(
+    quantiteDisponibleFlash({
+      quotaInitial: 5,
+      quantiteReservee: 1,
+      quantiteConsommee: 2,
+    }),
+    2,
+  );
+  assert.equal(quantiteDisponibleFlash({ quotaInitial: 2, quantiteReservee: 5 }), 0);
+  assert.equal(quantiteDisponibleFlash({ quotaInitial: "x" }), "—");
+});
+
+test("brouillonFerme tient compte de la publication", () => {
+  assert.equal(brouillonFerme({ status: "closed" }), true);
+  assert.equal(brouillonFerme({ status: "closed", published: true }), false);
+  assert.equal(brouillonFerme({ status: "draft" }), false);
+});
+
+test("instantCampagne accepte nombres, dates et timestamps", () => {
+  assert.equal(instantCampagne(1000), 1000);
+  assert.equal(instantCampagne("1970-01-01T00:00:01.000Z"), 1000);
+  assert.equal(instantCampagne({ seconds: 1, nanoseconds: 5000000 }), 1005);
+  assert.equal(instantCampagne({ _seconds: 1 }), 1000);
+  assert.equal(instantCampagne("date invalide"), null);
+  assert.equal(instantCampagne(null), null);
+});
+
+test("trierCampagnesHistorique trie sans muter la liste initiale", () => {
+  const liste = [
+    { campaignId: "b", createdAt: 1000 },
+    { campaignId: "a", createdAt: 1000 },
+    { campaignId: "c", createdAt: 2000 },
+  ];
+
+  const resultat = trierCampagnesHistorique(liste);
+
+  assert.deepEqual(resultat.map((item) => item.campaignId), ["c", "a", "b"]);
+  assert.equal(liste[0].campaignId, "b");
+});
+
+test("avertissementReconciliationPartielle décrit les erreurs", () => {
+  const resultat = avertissementReconciliationPartielle({
+    erreurs: [{ campaignId: "c1", code: "X", message: "échec" }],
+  });
+
+  assert.match(resultat, /c1 : X : échec/);
+});
+
+test("formaterResultatSyncProjections affiche les compteurs", () => {
+  const resultat = formaterResultatSyncProjections({
+    examinees: 3,
+    creees: 1,
+    actualisees: 1,
+    inchangees: 1,
+    ignorees: 0,
+    erreurs: [],
+  });
+
+  assert.match(resultat, /Campagnes examinées : 3/);
+  assert.match(resultat, /Projections créées : 1/);
+  assert.match(resultat, /Campagnes ignorées : 0/);
+});
+
+test("prixOfficielContenance lit le catalogue réel", () => {
+  assert.equal(
+    prixOfficielContenance({ nom: "DUBAI OUD ROYAL" }, "100ml"),
+    149.99,
+  );
+  assert.equal(prixOfficielContenance({ nom: "INCONNU" }, "100ml"), null);
+});

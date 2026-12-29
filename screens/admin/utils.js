@@ -1,5 +1,5 @@
 // screens/admin/utils.js
-import { getPrixParContenance } from "../../data/prixParContenance";
+import { getPrixParContenance } from "../../data/prixParContenance.js";
 
 export function contenancesTarifees(produit) {
   if (!produit || typeof produit.nom !== "string") return [];
