@@ -6,6 +6,7 @@ import {
   ScrollView,
   RefreshControl,
   ActivityIndicator,
+  TouchableOpacity,
   StyleSheet,
 } from "react-native";
 import { styles } from "../styles";
@@ -36,15 +37,36 @@ function KpiCard({ label, value, color, large }) {
   );
 }
 
+function BlocErreurStats({ message, loading, onRetry }) {
+  if (!message) return null;
+  return (
+    <View style={{ alignItems: "center", marginBottom: 8 }}>
+      <Text style={styles.error}>{message}</Text>
+      <TouchableOpacity
+        style={[
+          styles.primaryButton,
+          { marginTop: 12, paddingHorizontal: 24 },
+        ]}
+        disabled={loading}
+        onPress={onRetry}
+      >
+        <Text style={styles.primaryButtonText}>Réessayer</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 export default function StatsTab({
   stats,
   statsLoading,
-  error,
+  statsErreur,
   refreshing,
   onRefresh,
+  onRetry,
 }) {
   const afficherChargement = statsLoading && !stats;
-  const messageErreur = typeof error === "string" ? error.trim() : "";
+  const messageErreur =
+    typeof statsErreur === "string" ? statsErreur.trim() : "";
 
   return (
     <ScrollView
@@ -69,9 +91,11 @@ export default function StatsTab({
         </View>
       ) : stats ? (
         <>
-          {!!messageErreur && (
-            <Text style={styles.error}>{messageErreur}</Text>
-          )}
+          <BlocErreurStats
+            message={messageErreur}
+            loading={statsLoading}
+            onRetry={onRetry}
+          />
 
           <Text style={styles.sectionTitle}>Chiffre d'affaires</Text>
           <KpiCard
@@ -121,13 +145,22 @@ export default function StatsTab({
             value={formaterEntier(stats.totalUtilisateurs)}
           />
         </>
+      ) : messageErreur ? (
+        <View style={styles.center}>
+          <Text style={styles.error}>{messageErreur}</Text>
+          <TouchableOpacity
+            style={[
+              styles.primaryButton,
+              { marginTop: 16, paddingHorizontal: 24 },
+            ]}
+            disabled={statsLoading}
+            onPress={onRetry}
+          >
+            <Text style={styles.primaryButtonText}>Réessayer</Text>
+          </TouchableOpacity>
+        </View>
       ) : (
-        <>
-          {!!messageErreur && (
-            <Text style={styles.error}>{messageErreur}</Text>
-          )}
-          <Text style={styles.empty}>Aucune statistique disponible.</Text>
-        </>
+        <Text style={styles.empty}>Aucune statistique disponible.</Text>
       )}
     </ScrollView>
   );

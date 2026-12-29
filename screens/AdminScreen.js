@@ -138,6 +138,7 @@ export default function AdminScreen({ navigation }) {
 
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(false);
+  const [statsErreur, setStatsErreur] = useState("");
 
   const [promos, setPromos] = useState([]);
   const [promosLoading, setPromosLoading] = useState(false);
@@ -395,12 +396,18 @@ export default function AdminScreen({ navigation }) {
   }, [curseurOrders]);
   const loadStats = useCallback(async () => {
   try {
-    setError("");
+    setStatsErreur("");
     setStatsLoading(true);
     const data = await adminFetchOrThrow("/admin/stats");
     setStats(data.stats || null);
+    setStatsErreur("");
   } catch (err) {
-    setError(err.message || "Une erreur est survenue.");
+    const message = String(err?.message || "");
+    setStatsErreur(
+      /network|failed to fetch|network request failed|réseau/i.test(message)
+        ? "Erreur réseau. Impossible de charger le dashboard."
+        : message || "Une erreur est survenue.",
+    );
   } finally {
     setStatsLoading(false);
     setRefreshing(false);
@@ -1809,12 +1816,13 @@ if (authorized === false) {
   <StatsTab
     stats={stats}
     statsLoading={statsLoading}
-    error={error}
+    statsErreur={statsErreur}
     refreshing={refreshing}
     onRefresh={() => {
       setRefreshing(true);
       loadStats();
     }}
+    onRetry={loadStats}
   />
 )}
 
