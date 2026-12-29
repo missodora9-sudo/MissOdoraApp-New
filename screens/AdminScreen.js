@@ -126,6 +126,11 @@ export default function AdminScreen({ navigation }) {
   const [statutFilter, setStatutFilter] = useState("all");
   const [curseurOrders, setCurseurOrders] = useState(null);
   const [chargementPageOrders, setChargementPageOrders] = useState(false);
+  const generationOrdersRef = useRef(0);
+  const generationListeOrdersRef = useRef(0);
+  const statutListeOrdersRef = useRef("all");
+  const rechercheListeOrdersRef = useRef("");
+  const verrouPageOrdersRef = useRef(null);
 
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(false);
@@ -269,37 +274,65 @@ export default function AdminScreen({ navigation }) {
   }, [getAdminToken]);
 
   const loadOrders = useCallback(async () => {
-  try {
+    const generation = ++generationOrdersRef.current;
+    verrouPageOrdersRef.current = null;
+    setCurseurOrders(null);
     setError("");
     setOrdersLoading(true);
+    setChargementPageOrders(false);
 
-    const params = new URLSearchParams();
-    params.set("limit", "100");
-    if (statutFilter !== "all") params.set("statut", statutFilter);
-    if (searchOrders.trim()) params.set("search", searchOrders.trim());
+    try {
+      const params = new URLSearchParams();
+      params.set("limit", "100");
+      if (statutFilter !== "all") params.set("statut", statutFilter);
+      if (searchOrders.trim()) params.set("search", searchOrders.trim());
 
-    const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
-    setOrders(data.orders || []);
-    setCurseurOrders(data.nextCursor || null);
-  } catch (err) {
-    setError(err.message || "Une erreur est survenue.");
-  } finally {
-    setOrdersLoading(false);
-    setRefreshing(false);
-  }
-}, [statutFilter, searchOrders]);
+      const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
+      if (generation !== generationOrdersRef.current) return;
+
+      statutListeOrdersRef.current = statutFilter;
+      rechercheListeOrdersRef.current = searchOrders.trim();
+      generationListeOrdersRef.current = generation;
+      setOrders(data.orders || []);
+      setCurseurOrders(data.nextCursor || null);
+    } catch (err) {
+      if (generation === generationOrdersRef.current) {
+        setError(err.message || "Une erreur est survenue.");
+      }
+    } finally {
+      if (generation === generationOrdersRef.current) {
+        setOrdersLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [statutFilter, searchOrders]);
+
   const loadMoreOrders = useCallback(async () => {
-    if (!curseurOrders) return;
+    const generation = generationOrdersRef.current;
+    if (generation !== generationListeOrdersRef.current) return;
+
+    const curseur = curseurOrders;
+    if (!curseur || verrouPageOrdersRef.current?.generation === generation) return;
+
+    const verrou = { generation };
+    verrouPageOrdersRef.current = verrou;
+
     try {
       setChargementPageOrders(true);
 
       const params = new URLSearchParams();
       params.set("limit", "100");
-      params.set("cursor", curseurOrders);
-      if (statutFilter !== "all") params.set("statut", statutFilter);
-      if (searchOrders.trim()) params.set("search", searchOrders.trim());
+      params.set("cursor", curseur);
+      if (statutListeOrdersRef.current !== "all") {
+        params.set("statut", statutListeOrdersRef.current);
+      }
+      if (rechercheListeOrdersRef.current) {
+        params.set("search", rechercheListeOrdersRef.current);
+      }
 
       const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
+      if (generation !== generationOrdersRef.current || verrouPageOrdersRef.current !== verrou) return;
+
       setOrders((precedentes) => {
         const connus = new Set(precedentes.map((o) => o.id));
         const nouvelles = (data.orders || []).filter((o) => !connus.has(o.id));
@@ -307,12 +340,18 @@ export default function AdminScreen({ navigation }) {
       });
       setCurseurOrders(data.nextCursor || null);
     } catch (err) {
-      setError(err.message || "Une erreur est survenue.");
+      if (generation === generationOrdersRef.current && verrouPageOrdersRef.current === verrou) {
+        setError(err.message || "Une erreur est survenue.");
+      }
     } finally {
-      setChargementPageOrders(false);
+      if (verrouPageOrdersRef.current === verrou) {
+        verrouPageOrdersRef.current = null;
+        if (generation === generationOrdersRef.current) {
+          setChargementPageOrders(false);
+        }
+      }
     }
-  }, [curseurOrders, statutFilter, searchOrders]);
-
+  }, [curseurOrders]);
   const loadStats = useCallback(async () => {
   try {
     setError("");
