@@ -1831,13 +1831,9 @@ if (authorized === false) {
           echecChargementUsers &&
           !usersLoading
         ) && <Text style={styles.error}>{error}</Text>}
-      {tab === "historique" &&
-        !!erreurListeFlash &&
-        !flashCampagnesLoading && (
-          <Text style={styles.error}>{erreurListeFlash}</Text>
-        )}
       {(tab === "flash" || tab === "historique") &&
-        !!avertissementReconciliation && (
+        !!avertissementReconciliation &&
+        !erreurListeFlash && (
           <Text style={styles.avertissement}>
             {avertissementReconciliation}
           </Text>
@@ -2070,12 +2066,15 @@ if (authorized === false) {
         <HistoriqueTab
           campagnesHistorique={campagnesHistorique}
           flashCampagnesLoading={flashCampagnesLoading}
+          flashDejaChargees={flashDejaChargees}
+          erreurListeFlash={erreurListeFlash}
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
             refreshFlashDemandeRef.current = true;
             loadFlashCampaigns();
           }}
+          onRetry={() => loadFlashCampaigns()}
           flashArchiveHistoriqueId={flashArchiveHistoriqueId}
           onSupprimer={supprimerCampagneHistorique}
         />

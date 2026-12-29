@@ -19,8 +19,11 @@ import {
 export default function HistoriqueTab({
   campagnesHistorique,
   flashCampagnesLoading,
+  flashDejaChargees,
+  erreurListeFlash,
   refreshing,
   onRefresh,
+  onRetry,
   flashArchiveHistoriqueId,
   onSupprimer,
 }) {
@@ -122,17 +125,60 @@ export default function HistoriqueTab({
         Les campagnes terminées peuvent être retirées de cette liste. Les
         données de commande, paiement, facture et réservation sont conservées.
       </Text>
-      {flashCampagnesLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#d4af37" />
-          <Text style={styles.loadingText}>Chargement...</Text>
-        </View>
-      ) : campagnesHistorique.length > 0 ? (
-        campagnesHistorique.map((campagne, index) =>
-          renduCampagneHistorique(campagne, index),
+      {!flashDejaChargees ? (
+        erreurListeFlash && !flashCampagnesLoading ? (
+          <View style={styles.center}>
+            <Text style={styles.error}>{erreurListeFlash}</Text>
+            <TouchableOpacity
+              style={[
+                styles.primaryButton,
+                { marginTop: 16, paddingHorizontal: 24 },
+              ]}
+              disabled={flashCampagnesLoading}
+              onPress={onRetry}
+            >
+              <Text style={styles.primaryButtonText}>Réessayer</Text>
+            </TouchableOpacity>
+          </View>
+        ) : refreshing ? null : (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color="#d4af37" />
+            <Text style={styles.loadingText}>Chargement...</Text>
+          </View>
         )
       ) : (
-        <Text style={styles.empty}>Aucune campagne dans l'historique.</Text>
+        <>
+          {flashCampagnesLoading && !refreshing ? (
+            <View style={{ alignItems: "center", paddingVertical: 8 }}>
+              <ActivityIndicator size="small" color="#d4af37" />
+              <Text style={styles.loadingText}>Mise à jour...</Text>
+            </View>
+          ) : null}
+          {erreurListeFlash && !flashCampagnesLoading ? (
+            <View style={{ alignItems: "center", marginBottom: 8 }}>
+              <Text style={styles.error}>{erreurListeFlash}</Text>
+              <TouchableOpacity
+                style={[
+                  styles.primaryButton,
+                  { marginTop: 12, paddingHorizontal: 24 },
+                ]}
+                disabled={flashCampagnesLoading}
+                onPress={onRetry}
+              >
+                <Text style={styles.primaryButtonText}>Réessayer</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {!flashCampagnesLoading &&
+          !erreurListeFlash &&
+          campagnesHistorique.length === 0 ? (
+            <Text style={styles.empty}>Aucune campagne dans l'historique.</Text>
+          ) : (
+            campagnesHistorique.map((campagne, index) =>
+              renduCampagneHistorique(campagne, index),
+            )
+          )}
+        </>
       )}
     </ScrollView>
   );
