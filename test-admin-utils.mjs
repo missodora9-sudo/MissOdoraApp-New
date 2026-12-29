@@ -19,6 +19,8 @@ import {
   avertissementReconciliationPartielle,
   formaterResultatSyncProjections,
   trierCampagnesHistorique,
+  estGenerationOrdersActive,
+  estVerrouPageOrdersActif,
 } from "./screens/admin/utils.js";
 
 test("fusionnerCommandesClient fusionne sans doublon", () => {
@@ -273,4 +275,36 @@ test("prixOfficielContenance lit le catalogue réel", () => {
     149.99,
   );
   assert.equal(prixOfficielContenance({ nom: "INCONNU" }, "100ml"), null);
+});
+
+test("génération active : les générations identiques sont acceptées", () => {
+  assert.equal(estGenerationOrdersActive(3, 3), true);
+});
+
+test("ancienne génération rejetée", () => {
+  assert.equal(estGenerationOrdersActive(2, 3), false);
+});
+
+test("verrou attendu accepté", () => {
+  const verrou = { generation: 4 };
+  assert.equal(estVerrouPageOrdersActif(4, 4, verrou, verrou), true);
+});
+
+test("verrou remplacé rejeté", () => {
+  const verrouAttendu = { generation: 4 };
+  const verrouRemplace = { generation: 4 };
+  assert.equal(
+    estVerrouPageOrdersActif(4, 4, verrouRemplace, verrouAttendu),
+    false,
+  );
+});
+
+test("génération périmée rejetée même si le verrou est identique", () => {
+  const verrou = { generation: 4 };
+  assert.equal(estVerrouPageOrdersActif(4, 5, verrou, verrou), false);
+});
+
+test("verrou null rejeté", () => {
+  const verrouAttendu = { generation: 4 };
+  assert.equal(estVerrouPageOrdersActif(4, 4, null, verrouAttendu), false);
 });

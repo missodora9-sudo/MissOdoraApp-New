@@ -158,6 +158,22 @@ export function libererChargementPage(verrou) {
   verrou.enCours = false;
 }
 
+export function estGenerationOrdersActive(generation, generationCourante) {
+  return generation === generationCourante;
+}
+
+export function estVerrouPageOrdersActif(
+  generation,
+  generationCourante,
+  verrouActuel,
+  verrouAttendu,
+) {
+  return (
+    estGenerationOrdersActive(generation, generationCourante) &&
+    verrouActuel === verrouAttendu
+  );
+}
+
 export function prixOfficielContenance(produit, contenance) {
   if (!produit || !contenance) return null;
   const prix = getPrixParContenance(produit.nom)[contenance];

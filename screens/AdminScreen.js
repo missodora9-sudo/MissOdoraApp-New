@@ -59,6 +59,8 @@ import {
   nombreResultatSync,
   formaterResultatSyncProjections,
   campagneBrouillonNonPubliee,
+  estGenerationOrdersActive,
+  estVerrouPageOrdersActif,
 } from "./admin/utils";
 
 const API_URL = API_BASE_URL;
@@ -288,7 +290,7 @@ export default function AdminScreen({ navigation }) {
       if (searchOrders.trim()) params.set("search", searchOrders.trim());
 
       const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
-      if (generation !== generationOrdersRef.current) return;
+      if (!estGenerationOrdersActive(generation, generationOrdersRef.current)) return;
 
       statutListeOrdersRef.current = statutFilter;
       rechercheListeOrdersRef.current = searchOrders.trim();
@@ -296,11 +298,11 @@ export default function AdminScreen({ navigation }) {
       setOrders(data.orders || []);
       setCurseurOrders(data.nextCursor || null);
     } catch (err) {
-      if (generation === generationOrdersRef.current) {
+      if (estGenerationOrdersActive(generation, generationOrdersRef.current)) {
         setError(err.message || "Une erreur est survenue.");
       }
     } finally {
-      if (generation === generationOrdersRef.current) {
+      if (estGenerationOrdersActive(generation, generationOrdersRef.current)) {
         setOrdersLoading(false);
         setRefreshing(false);
       }
@@ -309,7 +311,7 @@ export default function AdminScreen({ navigation }) {
 
   const loadMoreOrders = useCallback(async () => {
     const generation = generationOrdersRef.current;
-    if (generation !== generationListeOrdersRef.current) return;
+    if (!estGenerationOrdersActive(generation, generationListeOrdersRef.current)) return;
 
     const curseur = curseurOrders;
     if (!curseur || verrouPageOrdersRef.current?.generation === generation) return;
@@ -331,7 +333,16 @@ export default function AdminScreen({ navigation }) {
       }
 
       const data = await adminFetchOrThrow(`/admin/orders?${params.toString()}`);
-      if (generation !== generationOrdersRef.current || verrouPageOrdersRef.current !== verrou) return;
+      if (
+        !estVerrouPageOrdersActif(
+          generation,
+          generationOrdersRef.current,
+          verrouPageOrdersRef.current,
+          verrou,
+        )
+      ) {
+        return;
+      }
 
       setOrders((precedentes) => {
         const connus = new Set(precedentes.map((o) => o.id));
@@ -340,15 +351,27 @@ export default function AdminScreen({ navigation }) {
       });
       setCurseurOrders(data.nextCursor || null);
     } catch (err) {
-      if (generation === generationOrdersRef.current && verrouPageOrdersRef.current === verrou) {
+      if (
+        estVerrouPageOrdersActif(
+          generation,
+          generationOrdersRef.current,
+          verrouPageOrdersRef.current,
+          verrou,
+        )
+      ) {
         setError(err.message || "Une erreur est survenue.");
       }
     } finally {
-      if (verrouPageOrdersRef.current === verrou) {
+      if (
+        estVerrouPageOrdersActif(
+          generation,
+          generationOrdersRef.current,
+          verrouPageOrdersRef.current,
+          verrou,
+        )
+      ) {
         verrouPageOrdersRef.current = null;
-        if (generation === generationOrdersRef.current) {
-          setChargementPageOrders(false);
-        }
+        setChargementPageOrders(false);
       }
     }
   }, [curseurOrders]);
