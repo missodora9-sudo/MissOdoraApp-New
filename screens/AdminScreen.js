@@ -121,6 +121,7 @@ export default function AdminScreen({ navigation }) {
     promesse: null,
   });
   const [echecChargementUsers, setEchecChargementUsers] = useState(false);
+  const [erreurListeUsers, setErreurListeUsers] = useState("");
 
     const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -246,18 +247,21 @@ export default function AdminScreen({ navigation }) {
         do {
           chargementUsersRef.current.relancer = false;
           try {
-            setError("");
+            setErreurListeUsers("");
             setEchecChargementUsers(false);
             setUsersLoading(true);
             const data = await adminFetchOrThrow("/admin/users");
             setAuthorized(true);
             setUsers(data.users || []);
             setUsersChargesUneFois(true);
+            setErreurListeUsers("");
             setEchecChargementUsers(false);
           } catch (err) {
-            setError(err.message || "Une erreur est survenue.");
+            const message = err.message || "Une erreur est survenue.";
+            setErreurListeUsers(message);
             setEchecChargementUsers(true);
             if (estRefusAccesAdmin(err)) {
+              setError(message);
               setAuthorized(false);
             }
           }
@@ -1825,12 +1829,7 @@ if (authorized === false) {
         tab !== "promos" &&
         tab !== "flash" &&
         tab !== "historique" &&
-        !(
-          tab === "clients" &&
-          !usersChargesUneFois &&
-          echecChargementUsers &&
-          !usersLoading
-        ) && <Text style={styles.error}>{error}</Text>}
+        tab !== "clients" && <Text style={styles.error}>{error}</Text>}
       {(tab === "flash" || tab === "historique") &&
         !!avertissementReconciliation &&
         !erreurListeFlash && (
@@ -1852,7 +1851,7 @@ if (authorized === false) {
           echecChargementUsers && !usersLoading ? (
             <View style={styles.center}>
               <Text style={styles.error}>
-                {error || "Impossible de charger les clients."}
+                {erreurListeUsers || "Impossible de charger les clients."}
               </Text>
               <TouchableOpacity
                 style={[
@@ -1877,11 +1876,14 @@ if (authorized === false) {
             onSearchChange={setSearchUsers}
             onOpenClient={ouvrirFicheClient}
             onChangeStatus={changeUserStatus}
+            usersLoading={usersLoading}
+            erreurListeUsers={erreurListeUsers}
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
               loadUsers();
             }}
+            onRetry={() => loadUsers()}
           />
         ))}
 

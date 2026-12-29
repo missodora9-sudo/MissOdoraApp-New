@@ -16,8 +16,11 @@ export default function ClientsTab({
   onSearchChange,
   onOpenClient,
   onChangeStatus,
+  usersLoading,
+  erreurListeUsers,
   refreshing,
   onRefresh,
+  onRetry,
 }) {
   const filteredUsers = users.filter((item) => {
     const q = searchUsers.trim().toLowerCase();
@@ -96,6 +99,21 @@ export default function ClientsTab({
       <Text style={styles.searchCounter}>
         {filteredUsers.length} résultat(s)
       </Text>
+      {erreurListeUsers && !usersLoading ? (
+        <View style={{ alignItems: "center", marginBottom: 8 }}>
+          <Text style={styles.error}>{erreurListeUsers}</Text>
+          <TouchableOpacity
+            style={[
+              styles.primaryButton,
+              { marginTop: 12, paddingHorizontal: 24 },
+            ]}
+            disabled={usersLoading}
+            onPress={onRetry}
+          >
+            <Text style={styles.primaryButtonText}>Réessayer</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
       <FlatList
         data={filteredUsers}
         keyExtractor={(item) => item.uid}
@@ -108,7 +126,9 @@ export default function ClientsTab({
           />
         }
         ListEmptyComponent={
-          <Text style={styles.empty}>Aucun client trouvé.</Text>
+          erreurListeUsers ? null : (
+            <Text style={styles.empty}>Aucun client trouvé.</Text>
+          )
         }
       />
     </>
