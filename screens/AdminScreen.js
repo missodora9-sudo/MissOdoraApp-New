@@ -1881,6 +1881,22 @@ if (authorized === false) {
           onSupprimer={supprimerCampagneHistorique}
         />
             )}
+      {tab === "produits" && (
+        <ProduitsTab
+          produitsAdmin={produitsAdmin}
+          produitsAdminLoading={produitsAdminLoading}
+          produitsAdminErreur={produitsAdminErreur}
+          searchProduitsAdmin={searchProduitsAdmin}
+          onSearchChange={setSearchProduitsAdmin}
+          produitEnCours={produitEnCours}
+          onChangeDisponibilite={changerDisponibiliteProduit}
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadProduitsAdmin();
+          }}
+        />
+      )}
       <ClientDetailModal
         visible={!!clientSelectionne && ecranAuPremierPlan}
         client={clientSelectionne}
