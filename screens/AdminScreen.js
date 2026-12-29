@@ -142,8 +142,17 @@ export default function AdminScreen({ navigation }) {
 
   const [promos, setPromos] = useState([]);
   const [promosLoading, setPromosLoading] = useState(false);
+  const [erreurListePromos, setErreurListePromos] = useState("");
+  const [promosDejaChargees, setPromosDejaChargees] = useState(false);
   const [newPromoCode, setNewPromoCode] = useState("");
   const [newPromoReduction, setNewPromoReduction] = useState("");
+  const [promoCreationEnCours, setPromoCreationEnCours] = useState(false);
+  const [promoMutationCode, setPromoMutationCode] = useState("");
+  const [promoMutationType, setPromoMutationType] = useState("");
+  const promoCreationRef = useRef(false);
+  const promoMutationRef = useRef("");
+  const promoConfirmationRef = useRef("");
+  const generationPromosRef = useRef(0);
 
   const [flashCampagnes, setFlashCampagnes] = useState([]);
   const [flashCampagnesLoading, setFlashCampagnesLoading] = useState(false);
@@ -415,16 +424,23 @@ export default function AdminScreen({ navigation }) {
 }, []);
 
   const loadPromos = useCallback(async () => {
+  const generation = ++generationPromosRef.current;
   try {
-    setError("");
+    setErreurListePromos("");
     setPromosLoading(true);
     const data = await adminFetchOrThrow("/admin/promos");
+    if (generation !== generationPromosRef.current) return;
     setPromos(data.promos || []);
+    setErreurListePromos("");
+    setPromosDejaChargees(true);
   } catch (err) {
-    setError(err.message || "Une erreur est survenue.");
+    if (generation !== generationPromosRef.current) return;
+    setErreurListePromos(err.message || "Une erreur est survenue.");
   } finally {
-    setPromosLoading(false);
-    setRefreshing(false);
+    if (generation === generationPromosRef.current) {
+      setPromosLoading(false);
+      setRefreshing(false);
+    }
   }
 }, []);
 
@@ -756,7 +772,10 @@ export default function AdminScreen({ navigation }) {
     Alert.alert("Erreur", "La réduction doit être entre 1 et 99.");
     return;
   }
+  if (promoCreationRef.current) return;
 
+  promoCreationRef.current = true;
+  setPromoCreationEnCours(true);
   try {
     await adminFetchOrThrow("/admin/promos", {
       method: "POST",
@@ -769,16 +788,56 @@ export default function AdminScreen({ navigation }) {
     await loadPromos();
   } catch (err) {
     Alert.alert("Erreur", err.message);
+  } finally {
+    promoCreationRef.current = false;
+    setPromoCreationEnCours(false);
   }
 };
 
+  const libererMutationPromo = (code) => {
+    if (promoMutationRef.current !== code) return;
+    promoMutationRef.current = "";
+    setPromoMutationCode("");
+    setPromoMutationType("");
+  };
+
+  const libererConfirmationPromo = (code) => {
+    if (promoConfirmationRef.current === code) {
+      promoConfirmationRef.current = "";
+    }
+  };
+
+  const transfererConfirmationVersMutation = (code, type) => {
+    if (promoConfirmationRef.current !== code) return false;
+    if (promoMutationRef.current) {
+      libererConfirmationPromo(code);
+      return false;
+    }
+    promoMutationRef.current = code;
+    promoConfirmationRef.current = "";
+    setPromoMutationCode(code);
+    setPromoMutationType(type);
+    return true;
+  };
+
   const disablePromo = (promo) => {
+  const code = String(promo.code || "");
+  if (!code || promoMutationRef.current || promoConfirmationRef.current) return;
+  promoConfirmationRef.current = code;
+  let demandeLancee = false;
+
   Alert.alert("Désactiver", `Désactiver le code ${promo.code} ?`, [
-    { text: "Annuler", style: "cancel" },
+    {
+      text: "Annuler",
+      style: "cancel",
+      onPress: () => libererConfirmationPromo(code),
+    },
     {
       text: "Désactiver",
       style: "destructive",
       onPress: async () => {
+        demandeLancee = true;
+        if (!transfererConfirmationVersMutation(code, "disable")) return;
         try {
           await adminFetchOrThrow(
             `/admin/promos/${encodeURIComponent(promo.code)}/disable`,
@@ -788,22 +847,40 @@ export default function AdminScreen({ navigation }) {
           await loadPromos();
         } catch (err) {
           Alert.alert("Erreur", err.message);
+        } finally {
+          libererMutationPromo(code);
         }
       },
     },
-  ]);
+  ], {
+    cancelable: true,
+    onDismiss: () => {
+      if (!demandeLancee) libererConfirmationPromo(code);
+    },
+  });
 };
 
   const deletePromo = (promo) => {
+  const code = String(promo.code || "");
+  if (!code || promoMutationRef.current || promoConfirmationRef.current) return;
+  promoConfirmationRef.current = code;
+  let demandeLancee = false;
+
   Alert.alert(
     "Supprimer définitivement",
     `Supprimer le code ${promo.code} ? Cette action est irréversible.`,
     [
-      { text: "Annuler", style: "cancel" },
+      {
+        text: "Annuler",
+        style: "cancel",
+        onPress: () => libererConfirmationPromo(code),
+      },
       {
         text: "Supprimer",
         style: "destructive",
         onPress: async () => {
+          demandeLancee = true;
+          if (!transfererConfirmationVersMutation(code, "delete")) return;
           try {
             await adminFetchOrThrow(
               `/admin/promos/${encodeURIComponent(promo.code)}`,
@@ -813,10 +890,18 @@ export default function AdminScreen({ navigation }) {
             await loadPromos();
           } catch (err) {
             Alert.alert("Erreur", err.message);
+          } finally {
+            libererMutationPromo(code);
           }
         },
       },
     ],
+    {
+      cancelable: true,
+      onDismiss: () => {
+        if (!demandeLancee) libererConfirmationPromo(code);
+      },
+    },
   );
 };
   const addFlashProduct = () => {
@@ -1718,6 +1803,7 @@ if (authorized === false) {
       {!!error &&
         tab !== "stats" &&
         tab !== "orders" &&
+        tab !== "promos" &&
         !(
           tab === "clients" &&
           !usersChargesUneFois &&
@@ -1830,18 +1916,24 @@ if (authorized === false) {
   <PromosTab
     promos={promos}
     promosLoading={promosLoading}
+    promosDejaChargees={promosDejaChargees}
+    erreurListePromos={erreurListePromos}
     refreshing={refreshing}
     onRefresh={() => {
       setRefreshing(true);
       loadPromos();
     }}
+    onRetry={loadPromos}
     newPromoCode={newPromoCode}
     onNewPromoCodeChange={setNewPromoCode}
     newPromoReduction={newPromoReduction}
     onNewPromoReductionChange={setNewPromoReduction}
     onCreatePromo={createPromo}
+    promoCreationEnCours={promoCreationEnCours}
     onDisablePromo={disablePromo}
     onDeletePromo={deletePromo}
+    promoMutationCode={promoMutationCode}
+    promoMutationType={promoMutationType}
   />
 )}
       {tab === "flash" && (
