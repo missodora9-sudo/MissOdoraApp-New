@@ -156,6 +156,8 @@ export default function AdminScreen({ navigation }) {
 
   const [flashCampagnes, setFlashCampagnes] = useState([]);
   const [flashCampagnesLoading, setFlashCampagnesLoading] = useState(false);
+  const [erreurListeFlash, setErreurListeFlash] = useState("");
+  const [flashDejaChargees, setFlashDejaChargees] = useState(false);
   const [flashFermetureId, setFlashFermetureId] = useState("");
   const [flashFermeturePhase, setFlashFermeturePhase] = useState("");
   const [flashPublicationId, setFlashPublicationId] = useState("");
@@ -169,10 +171,12 @@ export default function AdminScreen({ navigation }) {
     relancer: false,
     promesse: null,
   });
+  const refreshFlashDemandeRef = useRef(false);
   const ongletFlashPrecedentRef = useRef("");
   const [avertissementReconciliation, setAvertissementReconciliation] =
     useState("");
   const [flashCreationEnCours, setFlashCreationEnCours] = useState(false);
+  const flashCreationRef = useRef(false);
   const [flashSyncProjectionsEnCours, setFlashSyncProjectionsEnCours] =
     useState(false);
   const [flashSyncProjectionsPhase, setFlashSyncProjectionsPhase] =
@@ -536,7 +540,6 @@ export default function AdminScreen({ navigation }) {
     chargementFlashRef.current.promesse = travail;
 
     const executerPasse = async () => {
-      setError("");
       const token = await getAdminToken();
       let avertissement = "";
 
@@ -581,6 +584,8 @@ export default function AdminScreen({ navigation }) {
         );
       }
       setFlashCampagnes(Array.isArray(data.campagnes) ? data.campagnes : []);
+      setErreurListeFlash("");
+      setFlashDejaChargees(true);
     };
 
     (async () => {
@@ -591,14 +596,20 @@ export default function AdminScreen({ navigation }) {
           try {
             await executerPasse();
           } catch (err) {
-            setError(err?.message || "Une erreur est survenue.");
+            setErreurListeFlash(err?.message || "Une erreur est survenue.");
           }
         } while (chargementFlashRef.current.relancer);
       } finally {
         chargementFlashRef.current.enCours = false;
         chargementFlashRef.current.promesse = null;
         setFlashCampagnesLoading(false);
-        setRefreshing(false);
+        if (refreshFlashDemandeRef.current) {
+          refreshFlashDemandeRef.current = false;
+          const onglet = ongletFlashPrecedentRef.current;
+          if (onglet === "flash" || onglet === "historique") {
+            setRefreshing(false);
+          }
+        }
         terminerChargement();
       }
     })();
@@ -655,6 +666,11 @@ export default function AdminScreen({ navigation }) {
   useEffect(() => {
     const precedent = ongletFlashPrecedentRef.current;
     ongletFlashPrecedentRef.current = tab;
+    const zoneFlash = (onglet) => onglet === "flash" || onglet === "historique";
+    if (zoneFlash(precedent) && !zoneFlash(tab)) {
+      refreshFlashDemandeRef.current = false;
+      setRefreshing(false);
+    }
     if (doitChargerCampagnesFlash(precedent, tab)) {
       loadFlashCampaigns();
     }
@@ -905,6 +921,7 @@ export default function AdminScreen({ navigation }) {
   );
 };
   const addFlashProduct = () => {
+    if (flashCreationRef.current) return;
     const productId = flashProductId.trim();
     const produit = catalogueProduits.find(
       (item) => String(item.id) === productId,
@@ -991,10 +1008,11 @@ export default function AdminScreen({ navigation }) {
       quota: ligne.quota,
     }));
 
-    if (flashCreationEnCours) return;
+    if (flashCreationRef.current) return;
+    flashCreationRef.current = true;
+    setFlashCreationEnCours(true);
 
     try {
-      setFlashCreationEnCours(true);
       const token = await getAdminToken();
       const response = await fetch(`${API_URL}/admin/flash-campaigns`, {
         method: "POST",
@@ -1024,6 +1042,7 @@ export default function AdminScreen({ navigation }) {
     } catch (err) {
       Alert.alert("Erreur", err.message);
     } finally {
+      flashCreationRef.current = false;
       setFlashCreationEnCours(false);
     }
   };
@@ -1804,12 +1823,19 @@ if (authorized === false) {
         tab !== "stats" &&
         tab !== "orders" &&
         tab !== "promos" &&
+        tab !== "flash" &&
+        tab !== "historique" &&
         !(
           tab === "clients" &&
           !usersChargesUneFois &&
           echecChargementUsers &&
           !usersLoading
         ) && <Text style={styles.error}>{error}</Text>}
+      {tab === "historique" &&
+        !!erreurListeFlash &&
+        !flashCampagnesLoading && (
+          <Text style={styles.error}>{erreurListeFlash}</Text>
+        )}
       {(tab === "flash" || tab === "historique") &&
         !!avertissementReconciliation && (
           <Text style={styles.avertissement}>
@@ -1943,6 +1969,7 @@ if (authorized === false) {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
+                refreshFlashDemandeRef.current = true;
                 loadFlashCampaigns();
               }}
               tintColor="#d4af37"
@@ -1955,21 +1982,60 @@ if (authorized === false) {
   flashSyncProjectionsResultat={flashSyncProjectionsResultat}
   onSynchroniser={synchroniserStocksFlash}
 />
-          {flashCampagnesLoading ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color="#d4af37" />
-              <Text style={styles.loadingText}>Chargement...</Text>
-            </View>
-                    ) : (
-            <FlashCampagnesBlock
-              campagnesEnCours={campagnesEnCours}
-              flashPublicationId={flashPublicationId}
-              flashPublicationPhase={flashPublicationPhase}
-              flashFermetureId={flashFermetureId}
-              flashFermeturePhase={flashFermeturePhase}
-              onPublish={publishFlashCampaign}
-              onClose={closeFlashCampaign}
-            />
+          {!flashDejaChargees ? (
+            erreurListeFlash && !flashCampagnesLoading ? (
+              <View style={styles.center}>
+                <Text style={styles.error}>{erreurListeFlash}</Text>
+                <TouchableOpacity
+                  style={[
+                    styles.primaryButton,
+                    { marginTop: 16, paddingHorizontal: 24 },
+                  ]}
+                  disabled={flashCampagnesLoading}
+                  onPress={() => loadFlashCampaigns()}
+                >
+                  <Text style={styles.primaryButtonText}>Réessayer</Text>
+                </TouchableOpacity>
+              </View>
+            ) : refreshing ? null : (
+              <View style={styles.center}>
+                <ActivityIndicator size="large" color="#d4af37" />
+                <Text style={styles.loadingText}>Chargement...</Text>
+              </View>
+            )
+          ) : (
+            <>
+              {flashCampagnesLoading && !refreshing ? (
+                <View style={{ alignItems: "center", paddingVertical: 8 }}>
+                  <ActivityIndicator size="small" color="#d4af37" />
+                  <Text style={styles.loadingText}>Mise à jour...</Text>
+                </View>
+              ) : null}
+              {erreurListeFlash && !flashCampagnesLoading ? (
+                <View style={{ alignItems: "center", marginBottom: 8 }}>
+                  <Text style={styles.error}>{erreurListeFlash}</Text>
+                  <TouchableOpacity
+                    style={[
+                      styles.primaryButton,
+                      { marginTop: 12, paddingHorizontal: 24 },
+                    ]}
+                    disabled={flashCampagnesLoading}
+                    onPress={() => loadFlashCampaigns()}
+                  >
+                    <Text style={styles.primaryButtonText}>Réessayer</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+              <FlashCampagnesBlock
+                campagnesEnCours={campagnesEnCours}
+                flashPublicationId={flashPublicationId}
+                flashPublicationPhase={flashPublicationPhase}
+                flashFermetureId={flashFermetureId}
+                flashFermeturePhase={flashFermeturePhase}
+                onPublish={publishFlashCampaign}
+                onClose={closeFlashCampaign}
+              />
+            </>
           )}
                     <FlashProduitsDispoBlock
             catalogueProduits={catalogueProduits}
@@ -2007,6 +2073,7 @@ if (authorized === false) {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
+            refreshFlashDemandeRef.current = true;
             loadFlashCampaigns();
           }}
           flashArchiveHistoriqueId={flashArchiveHistoriqueId}

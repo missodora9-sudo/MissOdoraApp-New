@@ -98,7 +98,11 @@ export default function FlashCreateForm({
           onChangeText={onFlashQuotaChange}
           keyboardType="number-pad"
         />
-        <TouchableOpacity style={styles.primaryButton} onPress={onAddFlashProduct}>
+        <TouchableOpacity
+          style={styles.primaryButton}
+          onPress={onAddFlashProduct}
+          disabled={flashCreationEnCours}
+        >
           <Text style={styles.primaryButtonText}>Ajouter ce produit</Text>
         </TouchableOpacity>
 
