@@ -64,6 +64,9 @@ export default function ClientDetailModal({
   onChangeStatus,
   onChargerPlus,
   onOuvrirCommande,
+  estFacturePdfEligible,
+  idsFacturesEnCours,
+  onTelechargerFacture,
   children,
 }) {
   if (!client) return null;
@@ -185,26 +188,76 @@ export default function ClientDetailModal({
                 Ce client n'a aucune commande enregistrée.
               </Text>
             ) : (
-              commandesClient.map((commande) => (
-                <TouchableOpacity
-                  key={commande.id}
-                  style={[styles.orderCard, { marginTop: 10 }]}
-                  onPress={() => onOuvrirCommande(commande)}
-                >
-                  <Text style={styles.orderId}>
-                    #{String(commande.id).slice(-8).toUpperCase()}
-                  </Text>
-                  <Text style={styles.detail}>
-                    {commande.statut} • {formatDate(commande.createdAt)}
-                  </Text>
-                  <Text style={styles.orderTotal}>
-                    {formaterMontantCommande(
-                      commande.montantRecalcule,
-                      commande.total
-                    )}
-                  </Text>
-                </TouchableOpacity>
-              ))
+              commandesClient.map((commande) => {
+                const pdfEligible =
+                  typeof estFacturePdfEligible === "function" &&
+                  estFacturePdfEligible(commande);
+                const telechargementEnCours =
+                  typeof idsFacturesEnCours?.has === "function" &&
+                  idsFacturesEnCours.has(commande.id);
+                return (
+                  <TouchableOpacity
+                    key={commande.id}
+                    style={[styles.orderCard, { marginTop: 10 }]}
+                    onPress={() => onOuvrirCommande(commande)}
+                  >
+                    <Text style={styles.orderId}>
+                      #{String(commande.id).slice(-8).toUpperCase()}
+                    </Text>
+                    <Text style={styles.detail}>
+                      {commande.statut} • {formatDate(commande.createdAt)}
+                    </Text>
+                    <Text style={styles.orderTotal}>
+                      {formaterMontantCommande(
+                        commande.montantRecalcule,
+                        commande.total
+                      )}
+                    </Text>
+                    {pdfEligible ? (
+                      <TouchableOpacity
+                        style={[
+                          styles.changeStatutButton,
+                          telechargementEnCours ? { opacity: 0.65 } : null,
+                        ]}
+                        disabled={telechargementEnCours}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          if (typeof onTelechargerFacture === "function") {
+                            onTelechargerFacture(commande);
+                          }
+                        }}
+                      >
+                        {telechargementEnCours ? (
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            <ActivityIndicator
+                              color="#ffffff"
+                              size="small"
+                            />
+                            <Text
+                              style={[
+                                styles.changeStatutText,
+                                { marginLeft: 8 },
+                              ]}
+                            >
+                              Téléchargement...
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text style={styles.changeStatutText}>
+                            Facture PDF
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })
             )}
             {erreurPageCommandes ? (
               <Text style={styles.error}>{erreurPageCommandes}</Text>

@@ -15,9 +15,12 @@ import {
 import {
   adminFetch,
   adminFetchOrThrow,
+  adminTelechargerFichier,
   clearAdminTokenCache,
   getAdminToken as getAdminTokenCached,
 } from "../src/api/adminApi";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
 import { getAllProduits } from "../data/produitsData";
 import { getPrixParContenance } from "../data/prixParContenance";
 import { auth } from "../src/firebaseConfig";
@@ -62,6 +65,7 @@ import {
   estGenerationOrdersActive,
   estVerrouPageOrdersActif,
   validerResumeCommercial,
+  statutFactureAdminTelechargeable,
 } from "./admin/utils";
 
 const API_URL = API_BASE_URL;
@@ -93,6 +97,57 @@ function estRefusAccesAdmin(err) {
   );
 }
 
+function factureAdminEligibleTelechargement(commande) {
+  if (typeof commande?.id !== "string" || commande.id.trim() === "") {
+    return false;
+  }
+  if (!statutFactureAdminTelechargeable(commande.statut)) return false;
+  if (typeof commande?.stripePaymentIntentId !== "string") return false;
+  return commande.stripePaymentIntentId.trim() !== "";
+}
+
+function messageErreurFactureAdmin(error) {
+  const status = Number(error?.status);
+  const code = error?.code;
+  if (status === 401 || code === "SESSION_EXPIRED") {
+    return "Session administrateur expirée. Reconnectez-vous.";
+  }
+  if (status === 403 || code === "ACCESS_DENIED") {
+    return "Accès administrateur refusé.";
+  }
+  if (status === 404) {
+    return "Facture indisponible.";
+  }
+  if (code === "FACTURE_EN_COURS") {
+    return "La facture est toujours en cours de génération. Réessayez dans quelques instants.";
+  }
+  if (status === 409) {
+    const message = String(error?.message || "").trim();
+    return message || "Facture indisponible pour cette commande.";
+  }
+  if (status === 503) {
+    return "Audit ou service indisponible, action refusée.";
+  }
+  const message = String(error?.message || "").trim();
+  return message || "Impossible de télécharger la facture.";
+}
+
+let sequenceUriFactureAdmin = 0;
+
+function uriCacheFactureAdmin(idSanitise) {
+  sequenceUriFactureAdmin += 1;
+  return (
+    FileSystem.cacheDirectory +
+    "MissOdora-Facture-Admin-" +
+    idSanitise +
+    "-" +
+    Date.now() +
+    "-" +
+    sequenceUriFactureAdmin +
+    ".pdf"
+  );
+}
+
 export default function AdminScreen({ navigation }) {
   const ecranAuPremierPlan = useIsFocused();
   const [tab, setTab] = useState("stats");
@@ -115,6 +170,9 @@ export default function AdminScreen({ navigation }) {
   const commandesClientRef = useRef([]);
   const generationCommandesRef = useRef(0);
   const verrouPageCommandes = useRef({ enCours: false });
+  const verrouFacturesRef = useRef(new Set());
+  const adminMonteRef = useRef(true);
+  const [idsFacturesEnCours, setIdsFacturesEnCours] = useState(() => new Set());
   const [resumeCommercial, setResumeCommercial] = useState(null);
   const [resumeCommercialLoading, setResumeCommercialLoading] = useState(false);
   const [erreurResumeCommercial, setErreurResumeCommercial] = useState("");
@@ -1503,6 +1561,115 @@ export default function AdminScreen({ navigation }) {
     }
   };
 
+  useEffect(() => {
+    adminMonteRef.current = true;
+    return () => {
+      adminMonteRef.current = false;
+    };
+  }, []);
+
+  const marquerFactureEnCours = (commandeId, enCours) => {
+    if (enCours) {
+      verrouFacturesRef.current.add(commandeId);
+    } else {
+      verrouFacturesRef.current.delete(commandeId);
+    }
+    if (!adminMonteRef.current) return;
+    setIdsFacturesEnCours((precedents) => {
+      const suivants = new Set(precedents);
+      if (enCours) suivants.add(commandeId);
+      else suivants.delete(commandeId);
+      return suivants;
+    });
+  };
+
+  const telechargerFactureAdmin = async (commande) => {
+    if (!factureAdminEligibleTelechargement(commande)) {
+      Alert.alert(
+        "Facture",
+        "Cette commande n'a pas de facture téléchargeable.",
+      );
+      return;
+    }
+    const commandeId = commande.id.trim();
+    if (verrouFacturesRef.current.has(commandeId)) return;
+
+    marquerFactureEnCours(commandeId, true);
+    let uriReussie = null;
+    try {
+      if (!FileSystem.cacheDirectory) {
+        Alert.alert(
+          "Facture",
+          "Espace de cache indisponible. Impossible d'enregistrer la facture.",
+        );
+        return;
+      }
+
+      const idSanitise = commandeId.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const tenterTelechargement = () => {
+        const destination = uriCacheFactureAdmin(idSanitise);
+        return adminTelechargerFichier(
+          "/admin/factures/" +
+            encodeURIComponent(commandeId) +
+            "/telecharger",
+          destination,
+        );
+      };
+
+      let resultat;
+      try {
+        resultat = await tenterTelechargement();
+      } catch (error) {
+        if (error?.code !== "FACTURE_EN_COURS") throw error;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        resultat = await tenterTelechargement();
+      }
+
+      const uri =
+        typeof resultat?.uri === "string" ? resultat.uri.trim() : "";
+      if (!uri) {
+        throw new Error("Le fichier PDF téléchargé est invalide.");
+      }
+      uriReussie = uri;
+
+      const partageDisponible = await Sharing.isAvailableAsync();
+      if (partageDisponible) {
+        await Sharing.shareAsync(uriReussie, {
+          mimeType: "application/pdf",
+          dialogTitle: "Facture MissOdora",
+          UTI: "com.adobe.pdf",
+        });
+      } else {
+        Alert.alert(
+          "Facture",
+          "Le partage de fichiers n'est pas disponible sur cet appareil.",
+        );
+      }
+    } catch (error) {
+      Alert.alert("Facture", messageErreurFactureAdmin(error));
+      if (estRefusAccesAdmin(error) && adminMonteRef.current) {
+        setAuthorized(false);
+        setError(messageErreurFactureAdmin(error));
+      }
+    } finally {
+      if (uriReussie) {
+        try {
+          await FileSystem.deleteAsync(uriReussie, { idempotent: true });
+        } catch (_) {
+          // Le nettoyage ne masque pas l'erreur métier.
+        }
+      }
+      verrouFacturesRef.current.delete(commandeId);
+      if (adminMonteRef.current) {
+        setIdsFacturesEnCours((precedents) => {
+          const suivants = new Set(precedents);
+          suivants.delete(commandeId);
+          return suivants;
+        });
+      }
+    }
+  };
+
   const fermerFicheClient = () => {
     generationCommandesRef.current += 1;
     generationResumeRef.current += 1;
@@ -2186,6 +2353,9 @@ if (authorized === false) {
             commande: { ...commande, _adminView: true },
           })
         }
+        estFacturePdfEligible={factureAdminEligibleTelechargement}
+        idsFacturesEnCours={idsFacturesEnCours}
+        onTelechargerFacture={telechargerFactureAdmin}
       >
         <Toast
           visible={toast.visible}
