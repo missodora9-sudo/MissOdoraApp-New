@@ -212,7 +212,7 @@ export default function AdminScreen({ navigation }) {
   const verrouPageOrdersRef = useRef(null);
 
   const [stats, setStats] = useState(null);
-  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [statsErreur, setStatsErreur] = useState("");
   const generationStatsRef = useRef(0);
 

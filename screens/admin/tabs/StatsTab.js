@@ -64,7 +64,7 @@ export default function StatsTab({
   onRefresh,
   onRetry,
 }) {
-  const afficherChargement = statsLoading && !stats;
+  const afficherChargement = statsLoading && !stats && !refreshing;
   const messageErreur =
     typeof statsErreur === "string" ? statsErreur.trim() : "";
 
@@ -91,6 +91,12 @@ export default function StatsTab({
         </View>
       ) : stats ? (
         <>
+          {statsLoading && !refreshing ? (
+            <View style={{ alignItems: "center", paddingVertical: 8 }}>
+              <ActivityIndicator size="small" color="#d4af37" />
+              <Text style={styles.loadingText}>Mise à jour...</Text>
+            </View>
+          ) : null}
           <BlocErreurStats
             message={messageErreur}
             loading={statsLoading}
@@ -159,7 +165,7 @@ export default function StatsTab({
             <Text style={styles.primaryButtonText}>Réessayer</Text>
           </TouchableOpacity>
         </View>
-      ) : (
+      ) : refreshing ? null : (
         <Text style={styles.empty}>Aucune statistique disponible.</Text>
       )}
     </ScrollView>
