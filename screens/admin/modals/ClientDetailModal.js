@@ -60,6 +60,7 @@ export default function ClientDetailModal({
   resumeCommercialLoading,
   erreurResumeCommercial,
   onRetryResume,
+  onRetryCommandes,
   onClose,
   onChangeStatus,
   onChargerPlus,
@@ -201,7 +202,16 @@ export default function ClientDetailModal({
             {commandesClientLoading ? (
               <ActivityIndicator color="#d4af37" style={{ marginTop: 16 }} />
             ) : erreurCommandesClient ? (
-              <Text style={styles.error}>{erreurCommandesClient}</Text>
+              <>
+                <Text style={styles.error}>{erreurCommandesClient}</Text>
+                <TouchableOpacity
+                  style={[styles.primaryButton, { marginTop: 12 }]}
+                  disabled={commandesClientLoading}
+                  onPress={onRetryCommandes}
+                >
+                  <Text style={styles.primaryButtonText}>Réessayer</Text>
+                </TouchableOpacity>
+              </>
             ) : commandesClient.length === 0 ? (
               <Text style={styles.empty}>
                 Ce client n'a aucune commande enregistrée.

@@ -2353,6 +2353,7 @@ if (authorized === false) {
         resumeCommercialLoading={resumeCommercialLoading}
         erreurResumeCommercial={erreurResumeCommercial}
         onRetryResume={() => chargerResumeCommercial(clientSelectionne)}
+        onRetryCommandes={() => chargerCommandesClient(clientSelectionne, null)}
         onClose={fermerFicheClient}
         onChangeStatus={changeUserStatus}
         onChargerPlus={() =>
