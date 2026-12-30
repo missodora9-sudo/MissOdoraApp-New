@@ -63,6 +63,8 @@ export default function ClientDetailModal({
   onRetryCommandes,
   onClose,
   onChangeStatus,
+  userMutationUid,
+  userConfirmationUid,
   onChargerPlus,
   onOuvrirCommande,
   estFacturePdfEligible,
@@ -128,10 +130,15 @@ export default function ClientDetailModal({
                   client.disabled ? styles.unblockButton : styles.blockButton,
                   { marginTop: 14 },
                 ]}
+                disabled={!!userMutationUid || !!userConfirmationUid}
                 onPress={() => onChangeStatus(client)}
               >
                 <Text style={styles.actionText}>
-                  {client.disabled ? "Débloquer" : "Bloquer"}
+                  {userMutationUid === client.uid
+                    ? "Enregistrement..."
+                    : client.disabled
+                      ? "Débloquer"
+                      : "Bloquer"}
                 </Text>
               </TouchableOpacity>
             ) : null}

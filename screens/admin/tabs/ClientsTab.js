@@ -17,6 +17,8 @@ export default function ClientsTab({
   onSearchChange,
   onOpenClient,
   onChangeStatus,
+  userMutationUid,
+  userConfirmationUid,
   usersLoading,
   erreurListeUsers,
   refreshing,
@@ -71,10 +73,15 @@ export default function ClientsTab({
             styles.actionButton,
             item.disabled ? styles.unblockButton : styles.blockButton,
           ]}
+          disabled={!!userMutationUid || !!userConfirmationUid}
           onPress={() => onChangeStatus(item)}
         >
           <Text style={styles.actionText}>
-            {item.disabled ? "Débloquer" : "Bloquer"}
+            {userMutationUid === item.uid
+              ? "Enregistrement..."
+              : item.disabled
+                ? "Débloquer"
+                : "Bloquer"}
           </Text>
         </TouchableOpacity>
       )}

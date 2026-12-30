@@ -196,6 +196,10 @@ export default function AdminScreen({ navigation }) {
   });
   const [echecChargementUsers, setEchecChargementUsers] = useState(false);
   const [erreurListeUsers, setErreurListeUsers] = useState("");
+  const userMutationRef = useRef("");
+  const userConfirmationRef = useRef("");
+  const [userMutationUid, setUserMutationUid] = useState("");
+  const [userConfirmationUid, setUserConfirmationUid] = useState("");
 
     const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -849,6 +853,31 @@ export default function AdminScreen({ navigation }) {
     return "#4b4329";
   };
 
+  const libererMutationUtilisateur = (uid) => {
+    if (userMutationRef.current !== uid) return;
+    userMutationRef.current = "";
+    setUserMutationUid("");
+  };
+
+  const libererConfirmationUtilisateur = (uid) => {
+    if (userConfirmationRef.current !== uid) return;
+    userConfirmationRef.current = "";
+    setUserConfirmationUid("");
+  };
+
+  const transfererConfirmationVersMutationUtilisateur = (uid) => {
+    if (userConfirmationRef.current !== uid) return false;
+    if (userMutationRef.current) {
+      libererConfirmationUtilisateur(uid);
+      return false;
+    }
+    userMutationRef.current = uid;
+    userConfirmationRef.current = "";
+    setUserMutationUid(uid);
+    setUserConfirmationUid("");
+    return true;
+  };
+
   const changeUserStatus = async (item) => {
   if (item.isAdmin) {
     Alert.alert(
@@ -857,17 +886,30 @@ export default function AdminScreen({ navigation }) {
     );
     return;
   }
+  const uid = typeof item?.uid === "string" ? item.uid.trim() : "";
+  if (!uid || userMutationRef.current || userConfirmationRef.current) return;
+
+  userConfirmationRef.current = uid;
+  setUserConfirmationUid(uid);
+  let demandeLancee = false;
+
   const action = item.disabled ? "unblock" : "block";
   const message = item.disabled
     ? "Voulez-vous réactiver ce compte ?"
     : "Voulez-vous bloquer ce client ?";
 
   Alert.alert(item.disabled ? "Débloquer" : "Bloquer", message, [
-    { text: "Annuler", style: "cancel" },
+    {
+      text: "Annuler",
+      style: "cancel",
+      onPress: () => libererConfirmationUtilisateur(uid),
+    },
     {
       text: item.disabled ? "Débloquer" : "Bloquer",
       style: item.disabled ? "default" : "destructive",
       onPress: async () => {
+        demandeLancee = true;
+        if (!transfererConfirmationVersMutationUtilisateur(uid)) return;
         try {
           const data = await adminFetchOrThrow(
             `/admin/users/${encodeURIComponent(item.uid)}/${action}`,
@@ -882,10 +924,17 @@ export default function AdminScreen({ navigation }) {
           await loadUsers();
         } catch (err) {
           Alert.alert("Erreur", err.message);
+        } finally {
+          libererMutationUtilisateur(uid);
         }
       },
     },
-  ]);
+  ], {
+    cancelable: true,
+    onDismiss: () => {
+      if (!demandeLancee) libererConfirmationUtilisateur(uid);
+    },
+  });
 };
 
   const changeOrderStatus = (item) => {
@@ -2180,6 +2229,8 @@ if (authorized === false) {
             onSearchChange={setSearchUsers}
             onOpenClient={ouvrirFicheClient}
             onChangeStatus={changeUserStatus}
+            userMutationUid={userMutationUid}
+            userConfirmationUid={userConfirmationUid}
             usersLoading={usersLoading}
             erreurListeUsers={erreurListeUsers}
             refreshing={refreshVisiblePourOnglet(refreshActif, "clients")}
@@ -2411,6 +2462,8 @@ if (authorized === false) {
         onRetryCommandes={() => chargerCommandesClient(clientSelectionne, null)}
         onClose={fermerFicheClient}
         onChangeStatus={changeUserStatus}
+        userMutationUid={userMutationUid}
+        userConfirmationUid={userConfirmationUid}
         onChargerPlus={() =>
           chargerCommandesClient(clientSelectionne, curseurCommandesClient)
         }
