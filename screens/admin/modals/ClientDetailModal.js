@@ -152,10 +152,29 @@ export default function ClientDetailModal({
               </>
             ) : resumeCommercial ? (
               <>
-                <Text style={styles.detail}>
-                  Chiffre d'affaires (payées, expédiées, livrées) :{" "}
-                  {formaterEuros(resumeCommercial.chiffreAffaires)}
-                </Text>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    alignItems: "baseline",
+                    marginTop: 5,
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.detail,
+                      { marginTop: 0, flexShrink: 1, marginRight: 4 },
+                    ]}
+                  >
+                    Chiffre d'affaires (payées, expédiées, livrées) :
+                  </Text>
+                  <Text
+                    style={[styles.detail, { marginTop: 0, flexShrink: 0 }]}
+                    numberOfLines={1}
+                  >
+                    {formaterEuros(resumeCommercial.chiffreAffaires)}
+                  </Text>
+                </View>
                 <Text style={styles.detail}>
                   Total commandes : {resumeCommercial.totalCommandes}
                 </Text>
