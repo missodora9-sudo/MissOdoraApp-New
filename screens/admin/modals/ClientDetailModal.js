@@ -56,6 +56,10 @@ export default function ClientDetailModal({
   curseurCommandesClient,
   erreurCommandesClient,
   erreurPageCommandes,
+  resumeCommercial,
+  resumeCommercialLoading,
+  erreurResumeCommercial,
+  onRetryResume,
   onClose,
   onChangeStatus,
   onChargerPlus,
@@ -126,6 +130,48 @@ export default function ClientDetailModal({
                   {client.disabled ? "Débloquer" : "Bloquer"}
                 </Text>
               </TouchableOpacity>
+            ) : null}
+            <Text style={[styles.userName, { marginTop: 18, fontSize: 16 }]}>
+              Résumé commercial
+            </Text>
+            {resumeCommercialLoading ? (
+              <ActivityIndicator color="#d4af37" style={{ marginTop: 16 }} />
+            ) : erreurResumeCommercial ? (
+              <>
+                <Text style={styles.error}>{erreurResumeCommercial}</Text>
+                <TouchableOpacity
+                  style={[styles.primaryButton, { marginTop: 12 }]}
+                  disabled={resumeCommercialLoading}
+                  onPress={onRetryResume}
+                >
+                  <Text style={styles.primaryButtonText}>Réessayer</Text>
+                </TouchableOpacity>
+              </>
+            ) : resumeCommercial ? (
+              <>
+                <Text style={styles.detail}>
+                  Chiffre d'affaires (payées, expédiées, livrées) :{" "}
+                  {formaterEuros(resumeCommercial.chiffreAffaires)}
+                </Text>
+                <Text style={styles.detail}>
+                  Total commandes : {resumeCommercial.totalCommandes}
+                </Text>
+                <Text style={styles.detail}>
+                  Payées : {resumeCommercial.commandesPayees}
+                </Text>
+                <Text style={styles.detail}>
+                  Expédiées : {resumeCommercial.commandesExpediees}
+                </Text>
+                <Text style={styles.detail}>
+                  Livrées : {resumeCommercial.commandesLivrees}
+                </Text>
+                <Text style={styles.detail}>
+                  En attente : {resumeCommercial.commandesEnAttente}
+                </Text>
+                <Text style={styles.detail}>
+                  Annulées : {resumeCommercial.commandesAnnulees}
+                </Text>
+              </>
             ) : null}
             <Text style={[styles.userName, { marginTop: 18, fontSize: 16 }]}>
               Commandes

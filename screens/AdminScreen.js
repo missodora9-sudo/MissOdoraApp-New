@@ -61,6 +61,7 @@ import {
   campagneBrouillonNonPubliee,
   estGenerationOrdersActive,
   estVerrouPageOrdersActif,
+  validerResumeCommercial,
 } from "./admin/utils";
 
 const API_URL = API_BASE_URL;
@@ -114,6 +115,10 @@ export default function AdminScreen({ navigation }) {
   const commandesClientRef = useRef([]);
   const generationCommandesRef = useRef(0);
   const verrouPageCommandes = useRef({ enCours: false });
+  const [resumeCommercial, setResumeCommercial] = useState(null);
+  const [resumeCommercialLoading, setResumeCommercialLoading] = useState(false);
+  const [erreurResumeCommercial, setErreurResumeCommercial] = useState("");
+  const generationResumeRef = useRef(0);
   const [usersChargesUneFois, setUsersChargesUneFois] = useState(false);
   const chargementUsersRef = useRef({
     enCours: false,
@@ -1457,7 +1462,68 @@ export default function AdminScreen({ navigation }) {
   }
 };
 
-  const ouvrirFicheClient = (item) => chargerCommandesClient(item, null);
+  const chargerResumeCommercial = async (item) => {
+    const uid = String(item?.uid || "").trim();
+    if (
+      !uid ||
+      uid.includes("@") ||
+      /\s/.test(uid) ||
+      uid.startsWith("guest_")
+    ) {
+      return;
+    }
+    generationResumeRef.current += 1;
+    const generation = generationResumeRef.current;
+    setResumeCommercial(null);
+    setErreurResumeCommercial("");
+    setResumeCommercialLoading(true);
+    try {
+      const data = await adminFetchOrThrow(
+        `/admin/users/${encodeURIComponent(uid)}/commercial-summary`,
+      );
+      if (generationResumeRef.current !== generation) return;
+      const resultat = validerResumeCommercial(data, uid);
+      if (!resultat.ok) {
+        setResumeCommercial(null);
+        setErreurResumeCommercial("Résumé commercial invalide.");
+        return;
+      }
+      setResumeCommercial(resultat.summary);
+      setErreurResumeCommercial("");
+    } catch (err) {
+      if (generationResumeRef.current !== generation) return;
+      setResumeCommercial(null);
+      setErreurResumeCommercial(
+        err.message || "Impossible de charger le résumé commercial.",
+      );
+    } finally {
+      if (generationResumeRef.current === generation) {
+        setResumeCommercialLoading(false);
+      }
+    }
+  };
+
+  const fermerFicheClient = () => {
+    generationCommandesRef.current += 1;
+    generationResumeRef.current += 1;
+    libererChargementPage(verrouPageCommandes.current);
+    setClientSelectionne(null);
+    commandesClientRef.current = [];
+    setCommandesClient([]);
+    setCurseurCommandesClient(null);
+    setErreurCommandesClient("");
+    setErreurPageCommandes("");
+    setCommandesClientLoading(false);
+    setChargementPageCommandes(false);
+    setResumeCommercial(null);
+    setErreurResumeCommercial("");
+    setResumeCommercialLoading(false);
+  };
+
+  const ouvrirFicheClient = (item) => {
+    chargerCommandesClient(item, null);
+    chargerResumeCommercial(item);
+  };
 
   const renderUser = ({ item }) => (
     <View style={styles.userCard}>
@@ -2106,7 +2172,11 @@ if (authorized === false) {
         curseurCommandesClient={curseurCommandesClient}
         erreurCommandesClient={erreurCommandesClient}
         erreurPageCommandes={erreurPageCommandes}
-        onClose={() => setClientSelectionne(null)}
+        resumeCommercial={resumeCommercial}
+        resumeCommercialLoading={resumeCommercialLoading}
+        erreurResumeCommercial={erreurResumeCommercial}
+        onRetryResume={() => chargerResumeCommercial(clientSelectionne)}
+        onClose={fermerFicheClient}
         onChangeStatus={changeUserStatus}
         onChargerPlus={() =>
           chargerCommandesClient(clientSelectionne, curseurCommandesClient)
