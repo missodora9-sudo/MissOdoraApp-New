@@ -610,7 +610,7 @@ export default function AdminScreen({ navigation }) {
     );
   } finally {
     if (generation === generationProduitsRef.current) {
-      if (!silencieux) setProduitsAdminLoading(false);
+      setProduitsAdminLoading(false);
     }
   }
 }, []);
