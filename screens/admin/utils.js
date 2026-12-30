@@ -162,6 +162,24 @@ export function estGenerationOrdersActive(generation, generationCourante) {
   return generation === generationCourante;
 }
 
+export function deciderEffetsChargementStats(generation, generationCourante, phase) {
+  const active = estGenerationOrdersActive(generation, generationCourante);
+  if (!active) {
+    return {
+      appliquer: false,
+      ecrireStats: false,
+      ecrireErreur: false,
+      ecrireLoadingFalse: false,
+    };
+  }
+  return {
+    appliquer: true,
+    ecrireStats: phase === "succes",
+    ecrireErreur: phase === "succes" || phase === "erreur",
+    ecrireLoadingFalse: phase === "finally",
+  };
+}
+
 export function estVerrouPageOrdersActif(
   generation,
   generationCourante,

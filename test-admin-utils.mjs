@@ -20,6 +20,7 @@ import {
   formaterResultatSyncProjections,
   trierCampagnesHistorique,
   estGenerationOrdersActive,
+  deciderEffetsChargementStats,
   estVerrouPageOrdersActif,
   validerResumeCommercial,
   statutFactureAdminTelechargeable,
@@ -291,6 +292,53 @@ test("génération active : les générations identiques sont acceptées", () =>
 
 test("ancienne génération rejetée", () => {
   assert.equal(estGenerationOrdersActive(2, 3), false);
+});
+
+test("chargement stats : ancienne génération après succès récent ignorée", () => {
+  const effets = deciderEffetsChargementStats(1, 2, "succes");
+  assert.equal(effets.appliquer, false);
+  assert.equal(effets.ecrireStats, false);
+  assert.equal(effets.ecrireErreur, false);
+  assert.equal(effets.ecrireLoadingFalse, false);
+});
+
+test("chargement stats : ancienne génération après erreur récente ignorée", () => {
+  const effets = deciderEffetsChargementStats(1, 2, "erreur");
+  assert.equal(effets.appliquer, false);
+  assert.equal(effets.ecrireStats, false);
+  assert.equal(effets.ecrireErreur, false);
+  assert.equal(effets.ecrireLoadingFalse, false);
+});
+
+test("chargement stats : génération courante en erreur conserve les KPI", () => {
+  const effets = deciderEffetsChargementStats(3, 3, "erreur");
+  assert.equal(effets.appliquer, true);
+  assert.equal(effets.ecrireErreur, true);
+  assert.equal(effets.ecrireStats, false);
+  assert.equal(effets.ecrireLoadingFalse, false);
+});
+
+test("chargement stats : deux générations dans le désordre, seule la courante s'applique", () => {
+  const generationCourante = 2;
+  const reponseAncienne = deciderEffetsChargementStats(1, generationCourante, "succes");
+  const reponseRecente = deciderEffetsChargementStats(2, generationCourante, "succes");
+  const finallyAncien = deciderEffetsChargementStats(1, generationCourante, "finally");
+  const finallyRecent = deciderEffetsChargementStats(2, generationCourante, "finally");
+
+  assert.equal(reponseAncienne.ecrireStats, false);
+  assert.equal(reponseAncienne.ecrireErreur, false);
+  assert.equal(reponseRecente.ecrireStats, true);
+  assert.equal(reponseRecente.ecrireErreur, true);
+  assert.equal(finallyAncien.ecrireLoadingFalse, false);
+  assert.equal(finallyRecent.ecrireLoadingFalse, true);
+});
+
+test("chargement stats : finally d'une génération périmée n'éteint pas le loading", () => {
+  const effets = deciderEffetsChargementStats(4, 5, "finally");
+  assert.equal(effets.appliquer, false);
+  assert.equal(effets.ecrireLoadingFalse, false);
+  assert.equal(effets.ecrireStats, false);
+  assert.equal(effets.ecrireErreur, false);
 });
 
 test("verrou attendu accepté", () => {

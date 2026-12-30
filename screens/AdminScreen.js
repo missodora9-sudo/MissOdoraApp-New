@@ -63,6 +63,7 @@ import {
   formaterResultatSyncProjections,
   campagneBrouillonNonPubliee,
   estGenerationOrdersActive,
+  deciderEffetsChargementStats,
   estVerrouPageOrdersActif,
   validerResumeCommercial,
   statutFactureAdminTelechargeable,
@@ -213,6 +214,7 @@ export default function AdminScreen({ navigation }) {
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsErreur, setStatsErreur] = useState("");
+  const generationStatsRef = useRef(0);
 
   const [promos, setPromos] = useState([]);
   const [promosLoading, setPromosLoading] = useState(false);
@@ -518,21 +520,47 @@ export default function AdminScreen({ navigation }) {
     }
   }, [curseurOrders]);
   const loadStats = useCallback(async () => {
+  const generation = ++generationStatsRef.current;
   try {
     setStatsErreur("");
     setStatsLoading(true);
     const data = await adminFetchOrThrow("/admin/stats");
-    setStats(data.stats || null);
-    setStatsErreur("");
-  } catch (err) {
-    const message = String(err?.message || "");
-    setStatsErreur(
-      /network|failed to fetch|network request failed|réseau/i.test(message)
-        ? "Erreur réseau. Impossible de charger le dashboard."
-        : message || "Une erreur est survenue.",
+    const effets = deciderEffetsChargementStats(
+      generation,
+      generationStatsRef.current,
+      "succes",
     );
+    if (!effets.appliquer) return;
+    if (effets.ecrireStats) {
+      setStats(data.stats || null);
+    }
+    if (effets.ecrireErreur) {
+      setStatsErreur("");
+    }
+  } catch (err) {
+    const effets = deciderEffetsChargementStats(
+      generation,
+      generationStatsRef.current,
+      "erreur",
+    );
+    if (!effets.appliquer) return;
+    if (effets.ecrireErreur) {
+      const message = String(err?.message || "");
+      setStatsErreur(
+        /network|failed to fetch|network request failed|réseau/i.test(message)
+          ? "Erreur réseau. Impossible de charger le dashboard."
+          : message || "Une erreur est survenue.",
+      );
+    }
   } finally {
-    setStatsLoading(false);
+    const effets = deciderEffetsChargementStats(
+      generation,
+      generationStatsRef.current,
+      "finally",
+    );
+    if (effets.ecrireLoadingFalse) {
+      setStatsLoading(false);
+    }
   }
 }, []);
 
