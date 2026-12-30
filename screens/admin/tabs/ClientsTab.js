@@ -6,6 +6,7 @@ import {
   TextInput,
   FlatList,
   TouchableOpacity,
+  ActivityIndicator,
   RefreshControl,
 } from "react-native";
 import { styles } from "../styles";
@@ -22,8 +23,8 @@ export default function ClientsTab({
   onRefresh,
   onRetry,
 }) {
+  const q = searchUsers.trim().toLowerCase();
   const filteredUsers = users.filter((item) => {
-    const q = searchUsers.trim().toLowerCase();
     if (!q) return true;
     return (
       (item.displayName || "").toLowerCase().includes(q) ||
@@ -31,6 +32,8 @@ export default function ClientsTab({
       (item.uid || "").toLowerCase().includes(q)
     );
   });
+  const listeVideSansErreur =
+    !usersLoading && !erreurListeUsers && filteredUsers.length === 0;
 
   const renderUser = ({ item }) => (
     <View style={styles.userCard}>
@@ -99,6 +102,12 @@ export default function ClientsTab({
       <Text style={styles.searchCounter}>
         {filteredUsers.length} résultat(s)
       </Text>
+      {usersLoading && !refreshing ? (
+        <View style={{ alignItems: "center", paddingVertical: 8 }}>
+          <ActivityIndicator size="small" color="#d4af37" />
+          <Text style={styles.loadingText}>Mise à jour...</Text>
+        </View>
+      ) : null}
       {erreurListeUsers && !usersLoading ? (
         <View style={{ alignItems: "center", marginBottom: 8 }}>
           <Text style={styles.error}>{erreurListeUsers}</Text>
@@ -126,9 +135,13 @@ export default function ClientsTab({
           />
         }
         ListEmptyComponent={
-          erreurListeUsers ? null : (
-            <Text style={styles.empty}>Aucun client trouvé.</Text>
-          )
+          listeVideSansErreur ? (
+            <Text style={styles.empty}>
+              {q
+                ? "Aucun résultat pour cette recherche."
+                : "Aucun client à afficher."}
+            </Text>
+          ) : null
         }
       />
     </>
