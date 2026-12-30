@@ -259,6 +259,8 @@ export default function AdminScreen({ navigation }) {
   const [produitsAdmin, setProduitsAdmin] = useState([]);
   const [produitsAdminLoading, setProduitsAdminLoading] = useState(false);
   const [produitsAdminErreur, setProduitsAdminErreur] = useState("");
+  const [produitsDejaCharges, setProduitsDejaCharges] = useState(false);
+  const generationProduitsRef = useRef(0);
   const [searchProduitsAdmin, setSearchProduitsAdmin] = useState("");
   const [produitEnCours, setProduitEnCours] = useState("");
   const produitEnCoursRef = useRef("");
@@ -517,18 +519,22 @@ export default function AdminScreen({ navigation }) {
 
   const loadProduitsAdmin = useCallback(async (options = {}) => {
   const silencieux = options?.silencieux === true;
+  const generation = ++generationProduitsRef.current;
   try {
     if (!silencieux) {
       setProduitsAdminErreur("");
       setProduitsAdminLoading(true);
     }
     const data = await adminFetchOrThrow("/admin/products");
+    if (generation !== generationProduitsRef.current) return;
     if (!Array.isArray(data?.products)) {
       throw new Error("Réponse serveur invalide.");
     }
     setProduitsAdmin(data.products);
+    setProduitsAdminErreur("");
+    setProduitsDejaCharges(true);
   } catch (err) {
-    if (!silencieux) setProduitsAdmin([]);
+    if (generation !== generationProduitsRef.current) return;
     const message = String(err?.message || "");
     setProduitsAdminErreur(
       /network|failed to fetch|network request failed/i.test(message)
@@ -536,8 +542,10 @@ export default function AdminScreen({ navigation }) {
         : message || "Erreur serveur inattendue.",
     );
   } finally {
-    if (!silencieux) setProduitsAdminLoading(false);
-    setRefreshing(false);
+    if (generation === generationProduitsRef.current) {
+      if (!silencieux) setProduitsAdminLoading(false);
+      setRefreshing(false);
+    }
   }
 }, []);
 
@@ -2319,6 +2327,7 @@ if (authorized === false) {
           produitsAdmin={produitsAdmin}
           produitsAdminLoading={produitsAdminLoading}
           produitsAdminErreur={produitsAdminErreur}
+          produitsDejaCharges={produitsDejaCharges}
           searchProduitsAdmin={searchProduitsAdmin}
           onSearchChange={setSearchProduitsAdmin}
           produitEnCours={produitEnCours}
@@ -2328,6 +2337,7 @@ if (authorized === false) {
             setRefreshing(true);
             loadProduitsAdmin();
           }}
+          onRetry={loadProduitsAdmin}
         />
       )}
       <ClientDetailModal
