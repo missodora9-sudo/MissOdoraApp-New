@@ -144,7 +144,11 @@ export default function ProduitsTab({
           }
           ListEmptyComponent={
             listeVideSansErreur ? (
-              <Text style={styles.empty}>Aucun produit à afficher.</Text>
+              <Text style={styles.empty}>
+                {searchProduitsAdmin.trim()
+                  ? "Aucun résultat pour cette recherche."
+                  : "Aucun produit à afficher."}
+              </Text>
             ) : null
           }
           renderItem={renderItem}
