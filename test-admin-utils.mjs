@@ -23,6 +23,12 @@ import {
   estVerrouPageOrdersActif,
   validerResumeCommercial,
   statutFactureAdminTelechargeable,
+  proprietaireRefreshPourOnglet,
+  demarrerOperationRefresh,
+  operationRefreshEncoreActive,
+  terminerOperationRefresh,
+  libererRefreshHorsZone,
+  refreshVisiblePourOnglet,
 } from "./screens/admin/utils.js";
 
 test("fusionnerCommandesClient fusionne sans doublon", () => {
@@ -460,4 +466,77 @@ test("statuts PDF admin refusés : attente, annulée, inconnu, casse et sous-cha
   assert.equal(statutFactureAdminTelechargeable("pay"), false);
   assert.equal(statutFactureAdminTelechargeable("paid"), false);
   assert.equal(statutFactureAdminTelechargeable("commande payée"), false);
+});
+
+test("proprietaireRefreshPourOnglet isole les onglets et partage flash-zone", () => {
+  assert.equal(proprietaireRefreshPourOnglet("stats"), "stats");
+  assert.equal(proprietaireRefreshPourOnglet("orders"), "orders");
+  assert.equal(proprietaireRefreshPourOnglet("clients"), "clients");
+  assert.equal(proprietaireRefreshPourOnglet("promos"), "promos");
+  assert.equal(proprietaireRefreshPourOnglet("produits"), "produits");
+  assert.equal(proprietaireRefreshPourOnglet("flash"), "flash-zone");
+  assert.equal(proprietaireRefreshPourOnglet("historique"), "flash-zone");
+  assert.equal(proprietaireRefreshPourOnglet("inconnu"), null);
+});
+
+test("refreshVisiblePourOnglet n'affiche le spinner que pour le propriétaire actif", () => {
+  const stats = demarrerOperationRefresh(1, "stats");
+  assert.equal(refreshVisiblePourOnglet(stats, "stats"), true);
+  assert.equal(refreshVisiblePourOnglet(stats, "orders"), false);
+  assert.equal(refreshVisiblePourOnglet(stats, "clients"), false);
+
+  const flash = demarrerOperationRefresh(2, "flash-zone");
+  assert.equal(refreshVisiblePourOnglet(flash, "flash"), true);
+  assert.equal(refreshVisiblePourOnglet(flash, "historique"), true);
+  assert.equal(refreshVisiblePourOnglet(flash, "stats"), false);
+});
+
+test("terminerOperationRefresh exige le même identifiant", () => {
+  const actif = demarrerOperationRefresh(4, "orders");
+  const ignore = terminerOperationRefresh(actif, 3);
+  assert.equal(ignore, actif);
+  assert.equal(operationRefreshEncoreActive(ignore, 4), true);
+
+  const termine = terminerOperationRefresh(actif, 4);
+  assert.equal(termine.proprietaire, null);
+  assert.equal(termine.identifiant, 4);
+  assert.equal(operationRefreshEncoreActive(termine, 4), false);
+});
+
+test("une opération plus récente du même onglet n'est pas éteinte par l'ancienne", () => {
+  const premiere = demarrerOperationRefresh(1, "clients");
+  const seconde = demarrerOperationRefresh(2, "clients");
+  const apresFinTardive = terminerOperationRefresh(seconde, premiere.identifiant);
+  assert.equal(apresFinTardive, seconde);
+  assert.equal(refreshVisiblePourOnglet(apresFinTardive, "clients"), true);
+
+  const apresFinCourante = terminerOperationRefresh(seconde, 2);
+  assert.equal(refreshVisiblePourOnglet(apresFinCourante, "clients"), false);
+});
+
+test("libererRefreshHorsZone conserve flash-zone et invalide hors zone", () => {
+  const flash = demarrerOperationRefresh(7, "flash-zone");
+  assert.equal(libererRefreshHorsZone(flash, "historique", 8), flash);
+  assert.equal(libererRefreshHorsZone(flash, "flash", 8), flash);
+
+  const horsZone = libererRefreshHorsZone(flash, "stats", 8);
+  assert.equal(horsZone.proprietaire, null);
+  assert.equal(horsZone.identifiant, 8);
+  assert.equal(operationRefreshEncoreActive(horsZone, 7), false);
+  assert.equal(refreshVisiblePourOnglet(horsZone, "stats"), false);
+
+  const stats = demarrerOperationRefresh(9, "stats");
+  const versOrders = libererRefreshHorsZone(stats, "orders", 10);
+  assert.equal(versOrders.proprietaire, null);
+  assert.equal(versOrders.identifiant, 10);
+  const versClients = libererRefreshHorsZone(stats, "clients", 11);
+  assert.equal(versClients.proprietaire, null);
+  assert.equal(terminerOperationRefresh(versOrders, 9), versOrders);
+});
+
+test("un chargement sans identifiant actif ne peut pas éteindre le spinner", () => {
+  const actif = demarrerOperationRefresh(5, "produits");
+  assert.equal(terminerOperationRefresh(actif, 0), actif);
+  assert.equal(terminerOperationRefresh(actif, undefined), actif);
+  assert.equal(refreshVisiblePourOnglet(actif, "produits"), true);
 });

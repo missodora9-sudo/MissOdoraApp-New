@@ -311,3 +311,69 @@ export function validerResumeCommercial(data, uid) {
 export function statutFactureAdminTelechargeable(statut) {
   return statut === "payée" || statut === "expédiée" || statut === "livrée";
 }
+
+export const PROPRIETAIRE_REFRESH_FLASH = "flash-zone";
+
+const PROPRIETAIRES_REFRESH_PAR_ONGLET = {
+  stats: "stats",
+  orders: "orders",
+  clients: "clients",
+  promos: "promos",
+  produits: "produits",
+  flash: PROPRIETAIRE_REFRESH_FLASH,
+  historique: PROPRIETAIRE_REFRESH_FLASH,
+};
+
+export function etatRefreshInactif(identifiant = 0) {
+  return { proprietaire: null, identifiant };
+}
+
+export function proprietaireRefreshPourOnglet(onglet) {
+  return PROPRIETAIRES_REFRESH_PAR_ONGLET[onglet] || null;
+}
+
+export function demarrerOperationRefresh(identifiant, proprietaire) {
+  if (
+    typeof proprietaire !== "string" ||
+    proprietaire.trim() === "" ||
+    !Number.isInteger(identifiant) ||
+    identifiant <= 0
+  ) {
+    return etatRefreshInactif(0);
+  }
+  return { proprietaire, identifiant };
+}
+
+export function operationRefreshEncoreActive(etat, identifiant) {
+  return (
+    !!etat &&
+    etat.proprietaire !== null &&
+    etat.identifiant === identifiant
+  );
+}
+
+export function terminerOperationRefresh(etat, identifiant) {
+  if (!operationRefreshEncoreActive(etat, identifiant)) {
+    return etat;
+  }
+  return { proprietaire: null, identifiant: etat.identifiant };
+}
+
+export function libererRefreshHorsZone(etat, ongletAffiche, identifiantInvalide) {
+  if (!etat || etat.proprietaire === null) {
+    return etat;
+  }
+  const zone = proprietaireRefreshPourOnglet(ongletAffiche);
+  if (etat.proprietaire === zone) {
+    return etat;
+  }
+  if (!Number.isInteger(identifiantInvalide) || identifiantInvalide <= 0) {
+    return etatRefreshInactif(etat.identifiant);
+  }
+  return etatRefreshInactif(identifiantInvalide);
+}
+
+export function refreshVisiblePourOnglet(etat, onglet) {
+  const zone = proprietaireRefreshPourOnglet(onglet);
+  return !!etat && etat.proprietaire !== null && etat.proprietaire === zone;
+}

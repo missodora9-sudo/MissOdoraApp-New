@@ -66,6 +66,11 @@ import {
   estVerrouPageOrdersActif,
   validerResumeCommercial,
   statutFactureAdminTelechargeable,
+  demarrerOperationRefresh,
+  operationRefreshEncoreActive,
+  terminerOperationRefresh,
+  libererRefreshHorsZone,
+  refreshVisiblePourOnglet,
 } from "./admin/utils";
 
 const API_URL = API_BASE_URL;
@@ -152,7 +157,12 @@ export default function AdminScreen({ navigation }) {
   const ecranAuPremierPlan = useIsFocused();
   const [tab, setTab] = useState("stats");
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const refreshSeqRef = useRef(0);
+  const refreshActifRef = useRef({ proprietaire: null, identifiant: 0 });
+  const [refreshActif, setRefreshActif] = useState({
+    proprietaire: null,
+    identifiant: 0,
+  });
   const [authorized, setAuthorized] = useState(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState({ visible: false, message: "" });
@@ -235,7 +245,6 @@ export default function AdminScreen({ navigation }) {
     relancer: false,
     promesse: null,
   });
-  const refreshFlashDemandeRef = useRef(false);
   const ongletFlashPrecedentRef = useRef("");
   const [avertissementReconciliation, setAvertissementReconciliation] =
     useState("");
@@ -288,6 +297,40 @@ export default function AdminScreen({ navigation }) {
     setToast({ visible: true, message });
   };
 
+  const appliquerEtatRefresh = (suivant) => {
+    refreshActifRef.current = suivant;
+    setRefreshActif(suivant);
+  };
+
+  const demarrerRafraichissementAdmin = (proprietaire) => {
+    const identifiant = refreshSeqRef.current + 1;
+    refreshSeqRef.current = identifiant;
+    appliquerEtatRefresh(demarrerOperationRefresh(identifiant, proprietaire));
+    return identifiant;
+  };
+
+  const terminerRafraichissementAdmin = (identifiant) => {
+    const actuel = refreshActifRef.current;
+    if (!operationRefreshEncoreActive(actuel, identifiant)) {
+      return;
+    }
+    appliquerEtatRefresh(terminerOperationRefresh(actuel, identifiant));
+  };
+
+  const lancerRafraichissementAdmin = (proprietaire, charger) => {
+    const identifiant = demarrerRafraichissementAdmin(proprietaire);
+    Promise.resolve()
+      .then(() => charger())
+      .catch(() => {
+        showToast(
+          "Une erreur inattendue est survenue pendant le rafraîchissement.",
+        );
+      })
+      .finally(() => {
+        terminerRafraichissementAdmin(identifiant);
+      });
+  };
+
   const getAdminToken = useCallback(async () => {
   try {
     const token = await getAdminTokenCached();
@@ -335,7 +378,6 @@ export default function AdminScreen({ navigation }) {
         chargementUsersRef.current.enCours = false;
         chargementUsersRef.current.promesse = null;
         setUsersLoading(false);
-        setRefreshing(false);
       }
     })();
     chargementUsersRef.current.promesse = travail;
@@ -403,7 +445,6 @@ export default function AdminScreen({ navigation }) {
     } finally {
       if (estGenerationOrdersActive(generation, generationOrdersRef.current)) {
         setOrdersLoading(false);
-        setRefreshing(false);
       }
     }
   }, [statutFilter, searchOrders]);
@@ -492,7 +533,6 @@ export default function AdminScreen({ navigation }) {
     );
   } finally {
     setStatsLoading(false);
-    setRefreshing(false);
   }
 }, []);
 
@@ -512,7 +552,6 @@ export default function AdminScreen({ navigation }) {
   } finally {
     if (generation === generationPromosRef.current) {
       setPromosLoading(false);
-      setRefreshing(false);
     }
   }
 }, []);
@@ -544,7 +583,6 @@ export default function AdminScreen({ navigation }) {
   } finally {
     if (generation === generationProduitsRef.current) {
       if (!silencieux) setProduitsAdminLoading(false);
-      setRefreshing(false);
     }
   }
 }, []);
@@ -678,13 +716,6 @@ export default function AdminScreen({ navigation }) {
         chargementFlashRef.current.enCours = false;
         chargementFlashRef.current.promesse = null;
         setFlashCampagnesLoading(false);
-        if (refreshFlashDemandeRef.current) {
-          refreshFlashDemandeRef.current = false;
-          const onglet = ongletFlashPrecedentRef.current;
-          if (onglet === "flash" || onglet === "historique") {
-            setRefreshing(false);
-          }
-        }
         terminerChargement();
       }
     })();
@@ -739,13 +770,17 @@ export default function AdminScreen({ navigation }) {
   }, [tab, loadProduitsAdmin]);
 
   useEffect(() => {
+    const actuel = refreshActifRef.current;
+    const identifiantInvalide = refreshSeqRef.current + 1;
+    const suivant = libererRefreshHorsZone(actuel, tab, identifiantInvalide);
+    if (suivant === actuel) return;
+    refreshSeqRef.current = identifiantInvalide;
+    appliquerEtatRefresh(suivant);
+  }, [tab]);
+
+  useEffect(() => {
     const precedent = ongletFlashPrecedentRef.current;
     ongletFlashPrecedentRef.current = tab;
-    const zoneFlash = (onglet) => onglet === "flash" || onglet === "historique";
-    if (zoneFlash(precedent) && !zoneFlash(tab)) {
-      refreshFlashDemandeRef.current = false;
-      setRefreshing(false);
-    }
     if (doitChargerCampagnesFlash(precedent, tab)) {
       loadFlashCampaigns();
     }
@@ -2119,10 +2154,9 @@ if (authorized === false) {
             onChangeStatus={changeUserStatus}
             usersLoading={usersLoading}
             erreurListeUsers={erreurListeUsers}
-            refreshing={refreshing}
+            refreshing={refreshVisiblePourOnglet(refreshActif, "clients")}
             onRefresh={() => {
-              setRefreshing(true);
-              loadUsers();
+              lancerRafraichissementAdmin("clients", loadUsers);
             }}
             onRetry={() => loadUsers()}
           />
@@ -2141,10 +2175,9 @@ if (authorized === false) {
     }}
     statutFilter={statutFilter}
     onFilterChange={setStatutFilter}
-    refreshing={refreshing}
+    refreshing={refreshVisiblePourOnglet(refreshActif, "orders")}
     onRefresh={() => {
-      setRefreshing(true);
-      loadOrders();
+      lancerRafraichissementAdmin("orders", loadOrders);
     }}
     onChangeStatus={changeOrderStatus}
     navigation={navigation}
@@ -2168,10 +2201,9 @@ if (authorized === false) {
     stats={stats}
     statsLoading={statsLoading}
     statsErreur={statsErreur}
-    refreshing={refreshing}
+    refreshing={refreshVisiblePourOnglet(refreshActif, "stats")}
     onRefresh={() => {
-      setRefreshing(true);
-      loadStats();
+      lancerRafraichissementAdmin("stats", loadStats);
     }}
     onRetry={loadStats}
   />
@@ -2183,10 +2215,9 @@ if (authorized === false) {
     promosLoading={promosLoading}
     promosDejaChargees={promosDejaChargees}
     erreurListePromos={erreurListePromos}
-    refreshing={refreshing}
+    refreshing={refreshVisiblePourOnglet(refreshActif, "promos")}
     onRefresh={() => {
-      setRefreshing(true);
-      loadPromos();
+      lancerRafraichissementAdmin("promos", loadPromos);
     }}
     onRetry={loadPromos}
     newPromoCode={newPromoCode}
@@ -2205,11 +2236,9 @@ if (authorized === false) {
         <ScrollView
           refreshControl={
             <RefreshControl
-              refreshing={refreshing}
+              refreshing={refreshVisiblePourOnglet(refreshActif, "flash")}
               onRefresh={() => {
-                setRefreshing(true);
-                refreshFlashDemandeRef.current = true;
-                loadFlashCampaigns();
+                lancerRafraichissementAdmin("flash-zone", loadFlashCampaigns);
               }}
               tintColor="#d4af37"
             />
@@ -2236,7 +2265,7 @@ if (authorized === false) {
                   <Text style={styles.primaryButtonText}>Réessayer</Text>
                 </TouchableOpacity>
               </View>
-            ) : refreshing ? null : (
+            ) : refreshVisiblePourOnglet(refreshActif, "flash") ? null : (
               <View style={styles.center}>
                 <ActivityIndicator size="large" color="#d4af37" />
                 <Text style={styles.loadingText}>Chargement...</Text>
@@ -2244,7 +2273,8 @@ if (authorized === false) {
             )
           ) : (
             <>
-              {flashCampagnesLoading && !refreshing ? (
+              {flashCampagnesLoading &&
+              !refreshVisiblePourOnglet(refreshActif, "flash") ? (
                 <View style={{ alignItems: "center", paddingVertical: 8 }}>
                   <ActivityIndicator size="small" color="#d4af37" />
                   <Text style={styles.loadingText}>Mise à jour...</Text>
@@ -2311,11 +2341,9 @@ if (authorized === false) {
           flashCampagnesLoading={flashCampagnesLoading}
           flashDejaChargees={flashDejaChargees}
           erreurListeFlash={erreurListeFlash}
-          refreshing={refreshing}
+          refreshing={refreshVisiblePourOnglet(refreshActif, "historique")}
           onRefresh={() => {
-            setRefreshing(true);
-            refreshFlashDemandeRef.current = true;
-            loadFlashCampaigns();
+            lancerRafraichissementAdmin("flash-zone", loadFlashCampaigns);
           }}
           onRetry={() => loadFlashCampaigns()}
           flashArchiveHistoriqueId={flashArchiveHistoriqueId}
@@ -2332,10 +2360,9 @@ if (authorized === false) {
           onSearchChange={setSearchProduitsAdmin}
           produitEnCours={produitEnCours}
           onChangeDisponibilite={changerDisponibiliteProduit}
-          refreshing={refreshing}
+          refreshing={refreshVisiblePourOnglet(refreshActif, "produits")}
           onRefresh={() => {
-            setRefreshing(true);
-            loadProduitsAdmin();
+            lancerRafraichissementAdmin("produits", loadProduitsAdmin);
           }}
           onRetry={loadProduitsAdmin}
         />
