@@ -270,3 +270,44 @@ export function campagneBrouillonNonPubliee(data) {
     data.campagne.campaignId.trim() !== ""
   );
 }
+
+const COMPTEURS_RESUME_COMMERCIAL = [
+  "commandesPayees",
+  "commandesExpediees",
+  "commandesLivrees",
+  "commandesAnnulees",
+  "commandesEnAttente",
+  "totalCommandes",
+];
+
+function objetSimple(valeur) {
+  return Boolean(valeur) && typeof valeur === "object" && !Array.isArray(valeur);
+}
+
+function nombreFiniNonNegatif(valeur) {
+  return typeof valeur === "number" && Number.isFinite(valeur) && valeur >= 0;
+}
+
+function entierFiniNonNegatif(valeur) {
+  return typeof valeur === "number" && Number.isSafeInteger(valeur) && valeur >= 0;
+}
+
+export function validerResumeCommercial(data, uid) {
+  if (!objetSimple(data) || data.success !== true || data.userId !== uid) {
+    return { ok: false };
+  }
+  const summary = data.summary;
+  if (!objetSimple(summary) || !nombreFiniNonNegatif(summary.chiffreAffaires)) {
+    return { ok: false };
+  }
+  for (const compteur of COMPTEURS_RESUME_COMMERCIAL) {
+    if (!entierFiniNonNegatif(summary[compteur])) {
+      return { ok: false };
+    }
+  }
+  return { ok: true, summary };
+}
+
+export function statutFactureAdminTelechargeable(statut) {
+  return statut === "payée" || statut === "expédiée" || statut === "livrée";
+}

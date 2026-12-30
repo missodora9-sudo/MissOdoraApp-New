@@ -21,6 +21,8 @@ import {
   trierCampagnesHistorique,
   estGenerationOrdersActive,
   estVerrouPageOrdersActif,
+  validerResumeCommercial,
+  statutFactureAdminTelechargeable,
 } from "./screens/admin/utils.js";
 
 test("fusionnerCommandesClient fusionne sans doublon", () => {
@@ -307,4 +309,155 @@ test("génération périmée rejetée même si le verrou est identique", () => {
 test("verrou null rejeté", () => {
   const verrouAttendu = { generation: 4 };
   assert.equal(estVerrouPageOrdersActif(4, 4, null, verrouAttendu), false);
+});
+
+const UID_RESUME = "uid-client-1";
+const COMPTEURS_RESUME = [
+  "commandesPayees",
+  "commandesExpediees",
+  "commandesLivrees",
+  "commandesAnnulees",
+  "commandesEnAttente",
+  "totalCommandes",
+];
+
+function payloadResumeValide(extraSummary = {}) {
+  return {
+    success: true,
+    userId: UID_RESUME,
+    summary: {
+      chiffreAffaires: 41.49,
+      commandesPayees: 1,
+      commandesExpediees: 1,
+      commandesLivrees: 1,
+      commandesAnnulees: 0,
+      commandesEnAttente: 2,
+      totalCommandes: 5,
+      ...extraSummary,
+    },
+  };
+}
+
+test("résumé commercial valide est accepté sans transformation", () => {
+  const data = payloadResumeValide();
+  const resultat = validerResumeCommercial(data, UID_RESUME);
+
+  assert.equal(resultat.ok, true);
+  assert.equal(resultat.summary, data.summary);
+  assert.equal(resultat.summary.chiffreAffaires, 41.49);
+  assert.equal(resultat.summary.commandesPayees, 1);
+  assert.equal(resultat.summary.totalCommandes, 5);
+  assert.deepEqual(data, payloadResumeValide());
+});
+
+test("résumé commercial refusé si l'UID diffère", () => {
+  assert.equal(validerResumeCommercial(payloadResumeValide(), "autre-uid").ok, false);
+  assert.equal(
+    validerResumeCommercial(
+      { ...payloadResumeValide(), userId: "uid-client-1 " },
+      UID_RESUME,
+    ).ok,
+    false,
+  );
+});
+
+test("résumé commercial refusé si success est absent ou false", () => {
+  const sansSuccess = payloadResumeValide();
+  delete sansSuccess.success;
+  assert.equal(validerResumeCommercial(sansSuccess, UID_RESUME).ok, false);
+  assert.equal(
+    validerResumeCommercial({ ...payloadResumeValide(), success: false }, UID_RESUME)
+      .ok,
+    false,
+  );
+  assert.equal(
+    validerResumeCommercial({ ...payloadResumeValide(), success: "true" }, UID_RESUME)
+      .ok,
+    false,
+  );
+});
+
+test("résumé commercial refusé si summary est absent", () => {
+  const sansSummary = payloadResumeValide();
+  delete sansSummary.summary;
+  assert.equal(validerResumeCommercial(sansSummary, UID_RESUME).ok, false);
+  assert.equal(
+    validerResumeCommercial({ ...payloadResumeValide(), summary: null }, UID_RESUME)
+      .ok,
+    false,
+  );
+  assert.equal(
+    validerResumeCommercial({ ...payloadResumeValide(), summary: [] }, UID_RESUME)
+      .ok,
+    false,
+  );
+});
+
+test("chiffreAffaires négatif, NaN, chaîne ou null est refusé", () => {
+  for (const valeur of [-0.01, Number.NaN, "41.49", null, undefined, Number.POSITIVE_INFINITY]) {
+    assert.equal(
+      validerResumeCommercial(payloadResumeValide({ chiffreAffaires: valeur }), UID_RESUME)
+        .ok,
+      false,
+      `chiffreAffaires=${String(valeur)}`,
+    );
+  }
+});
+
+test("chaque compteur absent, négatif, décimal ou mal typé est refusé", () => {
+  for (const compteur of COMPTEURS_RESUME) {
+    const sansCompteur = payloadResumeValide();
+    delete sansCompteur.summary[compteur];
+    assert.equal(
+      validerResumeCommercial(sansCompteur, UID_RESUME).ok,
+      false,
+      `${compteur} absent`,
+    );
+
+    for (const valeur of [-1, 1.5, "1", null, true, undefined]) {
+      assert.equal(
+        validerResumeCommercial(payloadResumeValide({ [compteur]: valeur }), UID_RESUME)
+          .ok,
+        false,
+        `${compteur}=${String(valeur)}`,
+      );
+    }
+  }
+});
+
+test("zéro est valide pour le chiffre d'affaires et tous les compteurs", () => {
+  const data = payloadResumeValide({
+    chiffreAffaires: 0,
+    commandesPayees: 0,
+    commandesExpediees: 0,
+    commandesLivrees: 0,
+    commandesAnnulees: 0,
+    commandesEnAttente: 0,
+    totalCommandes: 0,
+  });
+  const resultat = validerResumeCommercial(data, UID_RESUME);
+
+  assert.equal(resultat.ok, true);
+  assert.equal(resultat.summary.chiffreAffaires, 0);
+  for (const compteur of COMPTEURS_RESUME) {
+    assert.equal(resultat.summary[compteur], 0);
+  }
+});
+
+test("statuts PDF admin autorisés : payée, expédiée, livrée", () => {
+  assert.equal(statutFactureAdminTelechargeable("payée"), true);
+  assert.equal(statutFactureAdminTelechargeable("expédiée"), true);
+  assert.equal(statutFactureAdminTelechargeable("livrée"), true);
+});
+
+test("statuts PDF admin refusés : attente, annulée, inconnu, casse et sous-chaîne pay", () => {
+  assert.equal(statutFactureAdminTelechargeable("en_attente"), false);
+  assert.equal(statutFactureAdminTelechargeable("annulée"), false);
+  assert.equal(statutFactureAdminTelechargeable("inconnu"), false);
+  assert.equal(statutFactureAdminTelechargeable("Payée"), false);
+  assert.equal(statutFactureAdminTelechargeable("PAYÉE"), false);
+  assert.equal(statutFactureAdminTelechargeable("payee"), false);
+  assert.equal(statutFactureAdminTelechargeable("pay"), false);
+  assert.equal(statutFactureAdminTelechargeable("paid"), false);
+  assert.equal(statutFactureAdminTelechargeable("commande payée"), false);
 });
